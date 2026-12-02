@@ -18,6 +18,7 @@ static class AvmpTestRefresher
             _next = EditorApplication.timeSinceStartup + 1.0;
             if (!File.Exists(Trigger)) return;
             File.Delete(Trigger);
+            UnityEditor.PackageManager.Client.Resolve(); // Packages/manifest.json の変更も拾う
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
             UnityEditor.Compilation.CompilationPipeline.RequestScriptCompilation();
         };
