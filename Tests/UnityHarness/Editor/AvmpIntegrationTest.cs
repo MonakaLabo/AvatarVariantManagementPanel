@@ -82,11 +82,17 @@ static class AvmpIntegrationTest
         var w = AvmpIntegrateWindow.Open(family);
         try
         {
-            w.result = result;
             var repaintNow = typeof(EditorWindow).GetMethod("RepaintImmediately", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-            var before = AvmpIntegrateWindow.CompletedGuiCount;
-            repaintNow?.Invoke(w, null);
-            check(AvmpIntegrateWindow.CompletedGuiCount > before && errors.Count == 0, "integrate: proposal window draws " + string.Join(" | ", errors));
+            foreach (var step in new[] { AvmpIntegrateWindow.Step.Prepare, AvmpIntegrateWindow.Step.Review, AvmpIntegrateWindow.Step.Select, AvmpIntegrateWindow.Step.Apply })
+            {
+                w.result = step == AvmpIntegrateWindow.Step.Prepare ? null : result;
+                w.step = step;
+                var before = AvmpIntegrateWindow.CompletedGuiCount;
+                repaintNow?.Invoke(w, null);
+                check(AvmpIntegrateWindow.CompletedGuiCount > before && errors.Count == 0 && w.step == step,
+                    $"integrate: window draws step {step} " + string.Join(" | ", errors));
+            }
+            check(w.selected.Count == AvmpIntegrationApplier.DefaultSelection(result).Count, "integrate: window starts with default selection");
         }
         finally
         {

@@ -387,11 +387,10 @@ namespace MonakaLabo.AVMP.Editor.Windows
             using (new EditorGUI.DisabledScope(family.variants.Count < 2))
             {
                 if (GUILayout.Button(new GUIContent("統合開始",
-                        "各 scene のアバターを調べ、同じ中身のギミックを照合して、共通 / 個別 Module への切り出しを提案します(この段階では何も変更しません)"),
+                        "scene ごとに改変済みのアバターを、AVMP の管理に移します(手順に沿って進めます。確認するまで何も変更しません)"),
                         GUILayout.Height(26)))
                 {
-                    var w = global::MonakaLabo.AVMP.Editor.Integrate.AvmpIntegrateWindow.Open(family);
-                    w.RunScan();
+                    global::MonakaLabo.AVMP.Editor.Integrate.AvmpIntegrateWindow.Open(family);
                 }
             }
             if (family.variants.Count < 2) EditorGUILayout.LabelField("統合開始には scene が2つ以上必要です。", EditorStyles.miniLabel);
