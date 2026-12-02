@@ -51,7 +51,7 @@ namespace MonakaLabo.AVMP.Editor.Validation
         {
             var names = new HashSet<string>();
             var bits = 0;
-            foreach (var p in family.ResolveModules(variant).SelectMany(m => m.parameters))
+            foreach (var p in family.ResolveModules(variant).SelectMany(m => m.parameters).Select(variant.Effective))
             {
                 if (string.IsNullOrEmpty(p.name) || !names.Add(p.name)) continue;
                 bits += p.SyncedBits;

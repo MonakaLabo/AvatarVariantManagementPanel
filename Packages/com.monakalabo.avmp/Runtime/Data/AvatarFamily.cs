@@ -21,6 +21,21 @@ namespace MonakaLabo.AVMP
 
         [Tooltip("任意。ウィンドウから開くためのシーン参照(SceneAsset は Editor 専用なので Object で持つ)")]
         public UnityEngine.Object sceneHint;
+
+        /// <summary>このバリアントでの実効値(上書きを適用したコピー)。Type と Name は上書きしない。</summary>
+        public AvmpParameter Effective(AvmpParameter p)
+        {
+            var o = parameterOverrides.LastOrDefault(x => x.name == p.name);
+            if (o == null) return p;
+            return new AvmpParameter
+            {
+                name = p.name,
+                type = p.type,
+                defaultValue = o.overrideDefault ? o.defaultValue : p.defaultValue,
+                saved = o.overrideSaved ? o.saved : p.saved,
+                synced = o.overrideSynced ? o.synced : p.synced,
+            };
+        }
     }
 
     /// <summary>

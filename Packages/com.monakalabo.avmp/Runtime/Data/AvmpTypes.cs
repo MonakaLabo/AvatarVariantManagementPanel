@@ -63,6 +63,9 @@ namespace MonakaLabo.AVMP
         public float defaultValue;
         public bool overrideSaved;
         public bool saved;
+        [Tooltip("共通パラメータをこのバリアントだけローカル専用にする等。他人から見た挙動が変わる")]
+        public bool overrideSynced;
+        public bool synced;
     }
 
     public enum AvmpBaseMode

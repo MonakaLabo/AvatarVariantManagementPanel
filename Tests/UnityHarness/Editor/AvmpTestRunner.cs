@@ -100,7 +100,7 @@ static class AvmpTestRunner
             family.variants.Add(new AvmpVariant
             {
                 id = "b", displayName = "B", modules = { outfit }, excludedCommon = { common },
-                parameterOverrides = { new AvmpParameterOverride { name = "Outfit_Top", overrideDefault = true, defaultValue = 0 } },
+                parameterOverrides = { new AvmpParameterOverride { name = "Outfit_Top", overrideDefault = true, defaultValue = 0, overrideSynced = true, synced = false } },
             });
             Save(family, "Test.family");
 
@@ -108,7 +108,7 @@ static class AvmpTestRunner
             var issues = AvmpValidator.Validate(family);
             Check(issues.All(i => i.severity != AvmpSeverity.Error), $"validator: no errors ({string.Join(" / ", issues.Select(i => i.message))})");
             Check(AvmpValidator.CountSyncedBits(family, family.variants[0]) == 8 + 1 + 1, "validator: variant a = 10 bits (Int 8 + 2 Bool)");
-            Check(AvmpValidator.CountSyncedBits(family, family.variants[1]) == 8 + 1, "validator: variant b = 9 bits (common excluded)");
+            Check(AvmpValidator.CountSyncedBits(family, family.variants[1]) == 8, "validator: variant b = 8 bits (common excluded, Outfit_Top local via override)");
 
             var bad = ScriptableObject.CreateInstance<AvatarModule>();
             bad.parameters.Add(new AvmpParameter { name = "Common_A", type = AvmpParameterType.Int });
@@ -141,6 +141,8 @@ static class AvmpTestRunner
             var bParams = b.expressionParameters.parameters.ToDictionary(p => p.name);
             Check(!bParams.ContainsKey("Common_A"), "b: excluded common parameter absent");
             Check(bParams.TryGetValue("Outfit_Top", out var btop) && Mathf.Approximately(btop.defaultValue, 0), "b: Outfit_Top default overridden to 0");
+            Check(!btop.networkSynced, "b: Outfit_Top sync overridden to local");
+            Check(top.networkSynced, "a: Outfit_Top still synced (override is per variant)");
             Check(!FxLayers(b).Contains("AVMP_Test_Common"), "b: excluded common layer absent");
         }
         catch (Exception e)

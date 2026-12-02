@@ -45,14 +45,12 @@ namespace MonakaLabo.AVMP.Editor.Build
                 ApplyBase(avatarRoot.GetComponent<VRCAvatarDescriptor>(), family);
             }
 
-            var overrides = variant.parameterOverrides.Where(o => !string.IsNullOrEmpty(o.name))
-                .GroupBy(o => o.name).ToDictionary(g => g.Key, g => g.Last());
 
             foreach (var module in family.ResolveModules(variant))
             {
                 var go = new GameObject($"AVMP_{module.name}");
                 go.transform.SetParent(avatarRoot.transform, false);
-                AddParameters(go, module, overrides);
+                AddParameters(go, module, variant);
                 AddLayers(go, module);
                 AddMenus(go, module, family);
 
@@ -94,22 +92,14 @@ namespace MonakaLabo.AVMP.Editor.Build
             }
         }
 
-        static void AddParameters(GameObject go, AvatarModule module, Dictionary<string, AvmpParameterOverride> overrides)
+        static void AddParameters(GameObject go, AvatarModule module, AvmpVariant variant)
         {
             if (module.parameters.Count == 0) return;
 
             var ma = go.AddComponent<ModularAvatarParameters>();
             ma.parameters = new List<ParameterConfig>();
-            foreach (var p in module.parameters.Where(p => !string.IsNullOrEmpty(p.name)))
+            foreach (var p in module.parameters.Where(p => !string.IsNullOrEmpty(p.name)).Select(variant.Effective))
             {
-                var defaultValue = p.defaultValue;
-                var saved = p.saved;
-                if (overrides.TryGetValue(p.name, out var o))
-                {
-                    if (o.overrideDefault) defaultValue = o.defaultValue;
-                    if (o.overrideSaved) saved = o.saved;
-                }
-
                 ma.parameters.Add(new ParameterConfig
                 {
                     nameOrPrefix = p.name,
@@ -121,9 +111,9 @@ namespace MonakaLabo.AVMP.Editor.Build
                     },
                     // 非同期でも Expression Parameters には載せる(メニューから操作できるように)
                     localOnly = !p.synced,
-                    defaultValue = defaultValue,
+                    defaultValue = p.defaultValue,
                     hasExplicitDefaultValue = true,
-                    saved = saved,
+                    saved = p.saved,
                 });
             }
         }
