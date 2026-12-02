@@ -1,0 +1,137 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using MonakaLabo.AVMP;
+using MonakaLabo.AVMP.Editor.Windows;
+using UnityEditor;
+using UnityEngine;
+
+/// <summary>
+/// Temp/avmp_shot を作ると、AVMP ウィンドウを別に開いて画像(Temp/avmp_shots/*.png)に保存する。見た目の確認用。
+/// 中身: 1行目 Family のパス、2行目以降 "名前,幅,高さ,top(Manage/Edit),sub(Parameter/Menu/Layer/Prefab),variantId,editingModule名"
+/// </summary>
+[InitializeOnLoad]
+static class AvmpWindowShot
+{
+    const string Trigger = "Temp/avmp_shot";
+    const string OutDir = "Temp/avmp_shots";
+    static double _next;
+    static readonly Queue<Action> Steps = new Queue<Action>();
+    static double _stepAt;
+
+    static AvmpWindowShot()
+    {
+        EditorApplication.update += () =>
+        {
+            var now = EditorApplication.timeSinceStartup;
+            if (Steps.Count > 0)
+            {
+                if (now < _stepAt) return;
+                _stepAt = now + 0.6;
+                try { Steps.Dequeue()(); }
+                catch (Exception e) { File.AppendAllText($"{OutDir}/log.txt", "EXCEPTION " + e + "\n"); }
+                return;
+            }
+            if (now < _next || EditorApplication.isCompiling) return;
+            _next = now + 1.0;
+            if (!File.Exists(Trigger)) return;
+            var lines = File.ReadAllLines(Trigger).Where(l => l.Trim().Length > 0).ToArray();
+            File.Delete(Trigger);
+            Directory.CreateDirectory(OutDir);
+            foreach (var f in Directory.GetFiles(OutDir)) File.Delete(f);
+            var family = AssetDatabase.LoadAssetAtPath<AvatarFamily>(lines[0].Trim());
+            if (family == null)
+            {
+                File.WriteAllText($"{OutDir}/log.txt", "family not found\n");
+                return;
+            }
+            if (lines.Length > 1 && lines[1].Trim() == "existing")
+            {
+                var i = 0;
+                foreach (var ew in Resources.FindObjectsOfTypeAll<AvmpWindow>())
+                {
+                    var n = i++;
+                    var parent = typeof(EditorWindow).GetField("m_Parent", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(ew);
+                    if (parent == null || ew.titleContent.text == "AVMP shot")
+                    {
+                        // 撮影用に開いて閉じ損ねたもの
+                        File.AppendAllText($"{OutDir}/log.txt", $"existing{n}: leftover shot window removed\n");
+                        UnityEngine.Object.DestroyImmediate(ew);
+                        continue;
+                    }
+                    File.AppendAllText($"{OutDir}/log.txt", $"existing{n}: pos={ew.position} docked={ew.docked} minSize={ew.minSize} host={parent?.GetType().Name} ppp={EditorGUIUtility.pixelsPerPoint} top={ew.top} sub={ew.sub}\n");
+                    Steps.Enqueue(() => File.WriteAllBytes($"{OutDir}/existing{n}.png", Grab(ew, ew.position).EncodeToPNG()));
+                }
+            }
+            else foreach (var line in lines.Skip(1)) Plan(family, line.Split(','));
+            Steps.Enqueue(() => File.AppendAllText($"{OutDir}/log.txt", "DONE\n"));
+        };
+    }
+
+    static void Plan(AvatarFamily family, string[] a)
+    {
+        AvmpWindow w = null;
+        var name = a[0];
+        Steps.Enqueue(() =>
+        {
+            w = ScriptableObject.CreateInstance<AvmpWindow>();
+            w.titleContent = new GUIContent("AVMP shot");
+            w.family = family;
+            w.top = (AvmpWindow.TopTab)Enum.Parse(typeof(AvmpWindow.TopTab), a[3]);
+            w.sub = (AvmpWindow.SubTab)Enum.Parse(typeof(AvmpWindow.SubTab), a[4]);
+            w.selectedVariantId = a.Length > 5 && a[5].Length > 0 ? a[5] : null;
+            w.editingModule = a.Length > 6 && a[6].Length > 0
+                ? family.commonModules.Concat(family.variants.SelectMany(v => v.modules)).FirstOrDefault(m => m != null && m.name == a[6])
+                : null;
+            w.minSize = new Vector2(100, 100);
+            w.Show();
+            w.position = new Rect(60, 60, float.Parse(a[1]), float.Parse(a[2]));
+            w.Repaint();
+        });
+        Steps.Enqueue(() => w.Repaint());
+        Steps.Enqueue(() =>
+        {
+            var pos = w.position;
+            var tex = Grab(w, pos);
+            File.WriteAllBytes($"{OutDir}/{name}.png", tex.EncodeToPNG());
+            UnityEngine.Object.DestroyImmediate(tex);
+            File.AppendAllText($"{OutDir}/log.txt", $"{name}: {pos}\n");
+            try { w.Close(); }
+            catch { UnityEngine.Object.DestroyImmediate(w); }
+        });
+    }
+
+    static Texture2D Grab(EditorWindow w, Rect pos)
+    {
+        // 画面から読む(ウィンドウが前面にあること)
+        var ppp = EditorGUIUtility.pixelsPerPoint;
+        var width = (int)(pos.width * ppp);
+        var height = (int)(pos.height * ppp);
+        var parent = typeof(EditorWindow).GetField("m_Parent", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(w);
+        var grab = parent?.GetType().GetMethod("GrabPixels", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+        if (grab != null)
+        {
+            var rt = new RenderTexture(width, height, 0, RenderTextureFormat.ARGB32);
+            grab.Invoke(parent, new object[] { rt, new Rect(0, 0, width, height) });
+            var prev = RenderTexture.active;
+            RenderTexture.active = rt;
+            var t = new Texture2D(width, height, TextureFormat.RGB24, false);
+            t.ReadPixels(new Rect(0, 0, width, height), 0, 0);
+            var px = t.GetPixels32();
+            var flipped = new Color32[px.Length];
+            for (var y = 0; y < height; y++) Array.Copy(px, y * width, flipped, (height - 1 - y) * width, width);
+            t.SetPixels32(flipped);
+            t.Apply();
+            RenderTexture.active = prev;
+            rt.Release();
+            return t;
+        }
+        var colors = UnityEditorInternal.InternalEditorUtility.ReadScreenPixel(pos.position, (int)pos.width, (int)pos.height);
+        var tex = new Texture2D((int)pos.width, (int)pos.height, TextureFormat.RGB24, false);
+        tex.SetPixels(colors);
+        tex.Apply();
+        return tex;
+    }
+}

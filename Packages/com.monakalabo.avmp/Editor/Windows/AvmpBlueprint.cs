@@ -40,7 +40,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             return true;
         }
 
-        public static string Short(string id) => string.IsNullOrEmpty(id) ? "" : id.Length > 18 ? id.Substring(0, 18) + "…" : id;
+        public static string Short(string id) => string.IsNullOrEmpty(id) ? "" : id.Length > 15 ? id.Substring(0, 15) + "…" : id;
 
         /// <summary>開いている scene のアバターを探す(開いていなければ null)。</summary>
         public static VRCAvatarDescriptor FindLoadedAvatar(AvatarFamily family, AvmpVariant v)
