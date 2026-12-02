@@ -223,9 +223,14 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             EditorGUILayout.Space(8);
             EditorGUILayout.LabelField("素体の FX(Base Fx)", EditorStyles.boldLabel);
             EditorGUILayout.LabelField(
-                "素体のパッケージに入っている、まだ改変していない FX です。表情や耳など、素体に最初から入っているものを見分ける基準にします。" +
-                "下の候補から「これを使う」で選んでください。",
+                "どこまでを「素体」としてアバターに残すかを決める基準です。この FX に入っているレイヤー(表情・耳・AFK など)は、どの scene でもアバターにそのまま残します。" +
+                "入っていないもの(衣装の切替や追加したギミック)は、Module に切り出して scene ごとに管理します。",
                 EditorStyles.wordWrappedMiniLabel);
+            EditorGUILayout.HelpBox(
+                "選び方: 素体のパッケージに、衣装の切替を含まない「改変ベース用」の FX(着せ替え用・Kisekae など)があれば、それを選んでください。" +
+                "衣装の切替まで入った「全部入り」の FX を選ぶと、衣装の切替も素体扱いになり、scene ごとの衣装の違いを Module で管理しにくくなります。" +
+                "アバターに付けて改変した FX は選ばないでください。\n下の候補から「これを使う」で選べます。",
+                MessageType.None);
             var fx = (RuntimeAnimatorController)EditorGUILayout.ObjectField("Base Fx", family.baseFx, typeof(RuntimeAnimatorController), false);
             if (fx != family.baseFx) SetBaseFx(fx);
             DrawBaseFxCandidates();
@@ -306,7 +311,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             }
             if (family.baseFx == null)
             {
-                EditorGUILayout.HelpBox("空のままでも進めますが、素体の元の FX が改変済みだと、素体に最初から入っているものを見分けられません。", MessageType.None);
+                EditorGUILayout.HelpBox("空のままでも進めますが、その場合は素体の元 Prefab の FX を基準にしようとします。それが改変済みだったり、衣装の切替まで入った版だったりすると、うまく見分けられません。", MessageType.None);
             }
         }
 
