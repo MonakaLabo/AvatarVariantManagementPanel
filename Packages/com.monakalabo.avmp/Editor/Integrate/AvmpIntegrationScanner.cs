@@ -23,6 +23,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
         {
             var result = new IntegrationResult();
             foreach (var v in family.variants) result.scenes.Add(ScanVariant(family, v));
+            DecideBase(family, result);
             Classify(result);
             return result;
         }
@@ -65,7 +66,12 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 if (desc != null)
                 {
                     scan.avatarName = desc.name;
-                    ScanAvatar(desc, family, scan);
+                    var claimed = new HashSet<GameObject>();
+                    ScanPrefabs(desc, scan, claimed);
+                    ScanSceneObjects(desc, scan, claimed);
+                    ScanDescriptor(desc, scan);
+                    foreach (var g in scan.gimmicks.Where(g => g.kind == AvmpGimmickKind.SceneObject)) g.fingerprint = Fingerprint(g);
+                    ScanNotes(desc, scan, claimed);
                 }
             }
             finally
@@ -91,33 +97,40 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             return null;
         }
 
-        void ScanAvatar(VRCAvatarDescriptor desc, AvatarFamily family, SceneScan scan)
-        {
-            var prefabRoots = new HashSet<GameObject>();
-            ScanPrefabs(desc, scan, prefabRoots);
-            ScanDescriptor(desc, family, scan);
-            ScanNotes(desc, scan, prefabRoots);
-        }
-
         // ---------------- Descriptor(FX / パラメータ / メニュー) ----------------
 
-        void ScanDescriptor(VRCAvatarDescriptor desc, AvatarFamily family, SceneScan scan)
+        void ScanDescriptor(VRCAvatarDescriptor desc, SceneScan scan)
         {
             var fx = FxController(desc);
+            scan.sceneFx = fx;
+            (scan.originalFx, scan.originalParams) = OriginalDefinition(desc);
+
             var exprParams = (desc.customExpressions && desc.expressionParameters != null && desc.expressionParameters.parameters != null)
                 ? desc.expressionParameters.parameters.Where(p => p != null && !string.IsNullOrEmpty(p.name))
                     .GroupBy(p => p.name).ToDictionary(g => g.Key, g => g.First())
                 : new Dictionary<string, VRCExpressionParameters.Parameter>();
             var menuItems = desc.customExpressions ? CollectMenu(desc.expressionsMenu) : new List<(VRCExpressionsMenu, int, string)>();
 
-            // Base 判定に使う、素体標準のレイヤー・パラメータ
-            var (baseLayers, baseParams, baseNote) = BaseDefinition(desc, family, fx);
-            if (baseNote != null) scan.notes.Add(baseNote);
+            // シーン内 MA ギミック・Prefab が定義するパラメータは、そちらの候補に任せる
+            var claimedParams = new HashSet<string>(scan.gimmicks.SelectMany(g => g.parameters).Select(p => p.name));
+            foreach (var g in scan.gimmicks.Where(g => g.kind == AvmpGimmickKind.SceneObject))
+            {
+                foreach (var name in g.menuParameters.Where(n => !g.parameters.Any(p => p.name == n)))
+                {
+                    if (!exprParams.ContainsKey(name) || claimedParams.Contains(name)) continue;
+                    g.parameters.Add(Parameter(name, exprParams, new Dictionary<string, AnimatorControllerParameter>()));
+                    g.keys.Add("p:" + name);
+                    claimedParams.Add(name);
+                }
+            }
+            var componentParams = ComponentParameters(desc);
 
             // ノード: p:パラメータ名 / l:レイヤー番号 / m:メニュー項目番号 を union-find でまとめる
             var uf = new UnionFind();
             var layers = fx != null ? fx.layers : new AnimatorControllerLayer[0];
-            var animatorParams = fx != null ? fx.parameters.ToDictionary(p => p.name, p => p) : new Dictionary<string, AnimatorControllerParameter>();
+            var animatorParams = fx != null
+                ? fx.parameters.GroupBy(p => p.name).ToDictionary(g => g.Key, g => g.First())
+                : new Dictionary<string, AnimatorControllerParameter>();
 
             for (var i = 0; i < layers.Length; i++)
             {
@@ -136,10 +149,13 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                     uf.Union($"m:{i}", $"p:{p}");
                 }
             }
-            foreach (var p in exprParams.Keys) uf.Add($"p:{p}");
+            foreach (var p in exprParams.Keys.Where(p => !claimedParams.Contains(p))) uf.Add($"p:{p}");
 
             foreach (var group in uf.Groups())
             {
+                // MA 側で定義されたパラメータ・それを操作するメニューだけのかたまりは、Descriptor の候補にしない
+                if (group.All(n => n[0] != 'l' && (n[0] != 'p' || claimedParams.Contains(n.Substring(2))))) continue;
+
                 var g = new ScannedGimmick { variantId = scan.variantId, kind = AvmpGimmickKind.Descriptor };
                 foreach (var node in group.OrderBy(n => n))
                 {
@@ -152,7 +168,11 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                             break;
                         case 'l':
                             var li = int.Parse(id);
-                            g.layers.Add(new ScannedLayer { controller = fx, index = li, name = layers[li].name, hash = _fp.Layer(layers[li]) });
+                            g.layers.Add(new ScannedLayer
+                            {
+                                controller = fx, index = li, name = layers[li].name, hash = _fp.Layer(layers[li]),
+                                animatedPaths = AvmpFingerprint.AnimatedPaths(layers[li]),
+                            });
                             g.keys.Add("l:" + layers[li].name);
                             break;
                         case 'm':
@@ -165,18 +185,39 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 g.displayName = g.menuItems.Select(m => m.path.Split('/').Last()).FirstOrDefault()
                     ?? g.parameters.Select(p => p.name).FirstOrDefault()
                     ?? g.layers.Select(l => l.name).FirstOrDefault() ?? "(名前なし)";
-                // 既定値・Saved は scene ごとの上書きにできるので、指紋には含めない
-                g.fingerprint = AvmpFingerprint.Sha(
-                    string.Join(";", g.parameters.Select(p => $"{p.name}:{p.type}:{p.animatorOnly}").OrderBy(s => s)) + "#"
-                    + string.Join(";", g.layers.Select(l => $"{l.name}|{l.hash}")) + "#"
-                    + string.Join(";", g.menuItems.Select(m => m.hash).OrderBy(s => s)));
-                g.isBase = (g.layers.Count > 0 || g.parameters.Count > 0)
-                    && g.layers.All(l => baseLayers.Contains($"{l.name}|{l.hash}"))
-                    && g.parameters.All(p => baseParams.Contains(p.name) || p.animatorOnly)
-                    && g.menuItems.Count == 0;
+                g.fingerprint = Fingerprint(g);
+                // パラメータだけで、レイヤー・メニュー・Contact/PhysBone のどこからも使われていないもの
+                g.unused = g.layers.Count == 0 && g.menuItems.Count == 0 && g.parameters.All(p => !componentParams.Contains(p.name));
                 scan.gimmicks.Add(g);
             }
         }
+
+        /// <summary>Contact Receiver / PhysBone などが書き込むパラメータ名(PhysBone は接尾辞付きも含める)。</summary>
+        static HashSet<string> ComponentParameters(VRCAvatarDescriptor desc)
+        {
+            var set = new HashSet<string>();
+            foreach (var c in desc.GetComponentsInChildren<MonoBehaviour>(true))
+            {
+                if (c == null) continue;
+                var type = c.GetType().Name;
+                if (!type.Contains("ContactReceiver") && !type.Contains("PhysBone")) continue;
+                var prop = new SerializedObject(c).FindProperty("parameter");
+                if (prop == null || prop.propertyType != SerializedPropertyType.String || string.IsNullOrEmpty(prop.stringValue)) continue;
+                set.Add(prop.stringValue);
+                if (type.Contains("PhysBone"))
+                {
+                    foreach (var suffix in new[] { "_IsGrabbed", "_IsPosed", "_Angle", "_Stretch", "_Squish" }) set.Add(prop.stringValue + suffix);
+                }
+            }
+            return set;
+        }
+
+        /// <summary>既定値・Saved は scene ごとの上書きにできるので、指紋には含めない。</summary>
+        static string Fingerprint(ScannedGimmick g) => AvmpFingerprint.Sha(
+            g.kind + "#"
+            + string.Join(";", g.parameters.Select(p => $"{p.name}:{p.type}:{p.animatorOnly}").OrderBy(s => s)) + "#"
+            + string.Join(";", g.layers.Select(l => $"{l.name}|{l.hash}")) + "#"
+            + string.Join(";", g.menuItems.Select(m => $"{m.path}|{m.hash}").OrderBy(s => s)));
 
         static ScannedParameter Parameter(string name, Dictionary<string, VRCExpressionParameters.Parameter> expr,
             Dictionary<string, AnimatorControllerParameter> animator)
@@ -235,51 +276,79 @@ namespace MonakaLabo.AVMP.Editor.Integrate
 
         static AnimatorController FxController(VRCAvatarDescriptor desc)
         {
-            if (!desc.customizeAnimationLayers || desc.baseAnimationLayers == null) return null;
+            if (desc == null || !desc.customizeAnimationLayers || desc.baseAnimationLayers == null) return null;
             var fx = desc.baseAnimationLayers.FirstOrDefault(l => l.type == VRCAvatarDescriptor.AnimLayerType.FX);
             return fx.isDefault ? null : fx.animatorController as AnimatorController;
         }
 
-        /// <summary>
-        /// 素体標準のレイヤー("名前|指紋")とパラメータ名。Family の Base FX があればそれを、
-        /// 無ければアバターの元 Prefab をたどって、最も元の Descriptor の FX を使う。
-        /// </summary>
-        (HashSet<string>, HashSet<string>, string) BaseDefinition(VRCAvatarDescriptor desc, AvatarFamily family, AnimatorController sceneFx)
+        /// <summary>アバターの元 Prefab をたどり、最も元の Descriptor の FX とパラメータを返す。</summary>
+        static (AnimatorController, VRCExpressionParameters) OriginalDefinition(VRCAvatarDescriptor desc)
         {
-            var layers = new HashSet<string>();
-            var parameters = new HashSet<string>();
+            AnimatorController fx = null;
+            VRCExpressionParameters prms = null;
+            var src = PrefabUtility.GetCorrespondingObjectFromSource(desc);
+            while (src != null)
+            {
+                var f = FxController(src);
+                if (f != null)
+                {
+                    fx = f;
+                    prms = src.expressionParameters;
+                }
+                src = PrefabUtility.GetCorrespondingObjectFromSource(src);
+            }
+            return (fx, prms);
+        }
+
+        // ---------------- Base(素体標準)の判定: Family 全体で1つの基準 ----------------
+
+        void DecideBase(AvatarFamily family, IntegrationResult result)
+        {
+            var scans = result.scenes.Where(s => s.error == null).ToList();
             AnimatorController baseFx = family.baseFx as AnimatorController;
             VRCExpressionParameters baseParams = family.baseParameters;
 
-            if (baseFx == null)
+            if (baseFx != null)
             {
-                var src = PrefabUtility.GetCorrespondingObjectFromSource(desc);
-                while (src != null)
+                result.notes.Add($"Base(素体標準)は Family の Base FX「{baseFx.name}」を基準に判定しました。");
+            }
+            else
+            {
+                var originals = scans.Select(s => s.originalFx).Where(f => f != null).Distinct().ToList();
+                if (originals.Count == 0)
                 {
-                    var fx = FxController(src);
-                    if (fx != null)
-                    {
-                        baseFx = fx;
-                        baseParams = src.expressionParameters;
-                    }
-                    src = PrefabUtility.GetCorrespondingObjectFromSource(src);
+                    result.notes.Add("素体の元 Prefab の FX が見つからないため、Base の判定をしていません。Family の Base FX に、素体に付属する未改変の FX を設定すると判定できます。");
+                    return;
                 }
+                if (originals.Count > 1)
+                {
+                    result.notes.Add($"scene によって素体の元 Prefab の FX が違う({string.Join(", ", originals.Select(o => o.name))})ため、Base の判定をしていません。Family の Base FX を設定してください。");
+                    return;
+                }
+                var users = scans.Where(s => s.sceneFx == originals[0]).Select(s => s.variantLabel).ToList();
+                if (users.Count > 0)
+                {
+                    result.notes.Add($"{string.Join(", ", users)} のアバターが、素体の元 Prefab の FX「{originals[0].name}」をそのまま使っています。改変で書き換わっている可能性があるため、Base の判定をしていません。素体に付属する未改変の FX を Family の Base FX に設定すると判定できます。");
+                    return;
+                }
+                baseFx = originals[0];
+                baseParams = scans.Select(s => s.originalParams).FirstOrDefault(p => p != null);
+                result.notes.Add($"Base(素体標準)は、素体の元 Prefab の FX「{baseFx.name}」を基準に判定しました。");
             }
 
-            if (baseFx == null) return (layers, parameters, "素体標準(Base)の FX が分からないため、Base の判定をしていません(Family に Base FX を設定すると判定できます)。");
-            if (baseFx == sceneFx) return (layers, parameters, "アバターの FX が素体の元 Prefab の FX と同じアセットのため、Base の判定をしていません。");
-
-            foreach (var l in baseFx.layers) layers.Add($"{l.name}|{_fp.Layer(l)}");
-            if (baseParams != null && baseParams.parameters != null)
+            var baseLayers = new HashSet<string>(baseFx.layers.Select(l => $"{l.name}|{_fp.Layer(l)}"));
+            var baseParamNames = new HashSet<string>(baseParams?.parameters?.Where(p => p != null).Select(p => p.name) ?? new string[0]);
+            foreach (var g in scans.SelectMany(s => s.gimmicks).Where(g => g.kind == AvmpGimmickKind.Descriptor))
             {
-                foreach (var p in baseParams.parameters) if (p != null) parameters.Add(p.name);
+                g.isBase = (g.layers.Count > 0 || g.parameters.Count > 0)
+                    && g.layers.All(l => baseLayers.Contains($"{l.name}|{l.hash}"))
+                    && g.parameters.All(p => baseParamNames.Contains(p.name) || p.animatorOnly);
             }
-            return (layers, parameters, null);
         }
 
         // ---------------- MA 対応 Prefab ----------------
 
-        static void ScanPrefabs(VRCAvatarDescriptor desc, SceneScan scan, HashSet<GameObject> prefabRoots)
+        static void ScanPrefabs(VRCAvatarDescriptor desc, SceneScan scan, HashSet<GameObject> claimed)
         {
             void Walk(Transform t)
             {
@@ -289,13 +358,13 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                     if (go.GetComponentsInChildren<ModularAvatarMergeArmature>(true).Length > 0)
                     {
                         scan.notes.Add($"衣装 Prefab(対象外・シーンに残す): {go.name}");
-                        prefabRoots.Add(go);
+                        claimed.Add(go);
                         return;
                     }
-                    if (HasFeatures(go))
+                    if (HasGimmickComponents(go))
                     {
                         scan.gimmicks.Add(PrefabGimmick(go, scan.variantId, desc.transform));
-                        prefabRoots.Add(go);
+                        claimed.Add(go);
                         return;
                     }
                 }
@@ -304,7 +373,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             Walk(desc.transform);
         }
 
-        static bool HasFeatures(GameObject go) =>
+        static bool HasGimmickComponents(GameObject go) =>
             go.GetComponentsInChildren<ModularAvatarMergeAnimator>(true).Length > 0
             || go.GetComponentsInChildren<ModularAvatarParameters>(true).Length > 0
             || go.GetComponentsInChildren<ModularAvatarMenuInstaller>(true).Length > 0
@@ -326,12 +395,20 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 fingerprint = "prefab:" + guid,
             };
             g.keys.Add("prefab:" + guid);
+            AddMaParameters(g, go);
+            return g;
+        }
+
+        static void AddMaParameters(ScannedGimmick g, GameObject go)
+        {
             foreach (var p in go.GetComponentsInChildren<ModularAvatarParameters>(true).SelectMany(m => m.parameters))
             {
-                if (string.IsNullOrEmpty(p.nameOrPrefix) || p.internalParameter) continue;
+                if (string.IsNullOrEmpty(p.nameOrPrefix) || p.internalParameter || p.isPrefix) continue;
+                var name = string.IsNullOrEmpty(p.remapTo) ? p.nameOrPrefix : p.remapTo;
+                if (g.parameters.Any(x => x.name == name)) continue;
                 g.parameters.Add(new ScannedParameter
                 {
-                    name = string.IsNullOrEmpty(p.remapTo) ? p.nameOrPrefix : p.remapTo,
+                    name = name,
                     type = p.syncType == ParameterSyncType.Int ? AvmpParameterType.Int
                         : p.syncType == ParameterSyncType.Float ? AvmpParameterType.Float : AvmpParameterType.Bool,
                     defaultValue = p.defaultValue,
@@ -340,25 +417,88 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                     animatorOnly = p.syncType == ParameterSyncType.NotSynced,
                 });
             }
-            return g;
+        }
+
+        // ---------------- Prefab 化されていないシーン内の MA ギミック ----------------
+
+        /// <summary>
+        /// アバター直下の子オブジェクトのうち、MA の Merge Animator / Parameters / Menu Installer / Menu Item を含むもの
+        /// (Prefab・衣装 Prefab として扱ったものを除く)を、子オブジェクト単位で候補にする。
+        /// </summary>
+        void ScanSceneObjects(VRCAvatarDescriptor desc, SceneScan scan, HashSet<GameObject> claimed)
+        {
+            foreach (Transform child in desc.transform)
+            {
+                var go = child.gameObject;
+                bool Free(Component c) => !claimed.Any(r => c.transform.IsChildOf(r.transform));
+                var merges = go.GetComponentsInChildren<ModularAvatarMergeAnimator>(true).Where(Free).ToArray();
+                var prms = go.GetComponentsInChildren<ModularAvatarParameters>(true).Where(Free).ToArray();
+                var installers = go.GetComponentsInChildren<ModularAvatarMenuInstaller>(true).Where(Free).ToArray();
+                var items = go.GetComponentsInChildren<ModularAvatarMenuItem>(true).Where(Free).ToArray();
+                if (merges.Length + prms.Length + installers.Length + items.Length == 0) continue;
+                if (go.GetComponentsInChildren<ModularAvatarMergeArmature>(true).Any(Free)) continue; // 衣装は ScanNotes で扱う
+
+                var g = new ScannedGimmick
+                {
+                    variantId = scan.variantId,
+                    kind = AvmpGimmickKind.SceneObject,
+                    displayName = go.name,
+                    prefabInstancePath = go.name,
+                };
+                g.keys.Add("obj:" + go.name);
+                foreach (var m in merges)
+                {
+                    if (!(m.animator is AnimatorController ac)) continue;
+                    for (var i = 0; i < ac.layers.Length; i++)
+                    {
+                        g.layers.Add(new ScannedLayer
+                        {
+                            controller = ac, index = i, name = ac.layers[i].name, hash = $"{m.layerType}:{_fp.Layer(ac.layers[i])}",
+                            animatedPaths = AvmpFingerprint.AnimatedPaths(ac.layers[i]),
+                        });
+                    }
+                }
+                foreach (var p in prms) AddMaParameters(g, p.gameObject);
+                foreach (var inst in installers.Where(i => i.menuToAppend != null))
+                {
+                    foreach (var (menu, ci, path) in CollectMenu(inst.menuToAppend))
+                    {
+                        g.menuItems.Add(new ScannedMenuItem { menu = menu, controlIndex = ci, path = path.Replace("Root", inst.menuToAppend.name), hash = AvmpFingerprint.MenuControl(menu.controls[ci]) });
+                        g.menuParameters.UnionWith(MenuParameters(menu.controls[ci]));
+                    }
+                }
+                foreach (var item in items)
+                {
+                    var ctl = item.Control;
+                    g.menuItems.Add(new ScannedMenuItem
+                    {
+                        path = AnimationUtility.CalculateTransformPath(item.transform, desc.transform),
+                        hash = ctl != null ? AvmpFingerprint.MenuControl(ctl) : "",
+                    });
+                    if (ctl != null) g.menuParameters.UnionWith(MenuParameters(ctl));
+                }
+                g.fingerprint = Fingerprint(g);
+                scan.gimmicks.Add(g);
+                claimed.Add(go);
+            }
         }
 
         // ---------------- 対象外のものの注記 ----------------
 
-        static void ScanNotes(VRCAvatarDescriptor desc, SceneScan scan, HashSet<GameObject> prefabRoots)
+        static void ScanNotes(VRCAvatarDescriptor desc, SceneScan scan, HashSet<GameObject> claimed)
         {
-            bool InPrefab(Component c) => prefabRoots.Any(r => c.transform.IsChildOf(r.transform));
+            bool Free(Component c) => !claimed.Any(r => c.transform.IsChildOf(r.transform));
 
             var vrcFury = desc.GetComponentsInChildren<MonoBehaviour>(true)
                 .Where(c => c != null && c.GetType().FullName != null && c.GetType().FullName.StartsWith("VF.")).ToArray();
             if (vrcFury.Length > 0) scan.notes.Add($"VRCFury のコンポーネント {vrcFury.Length} 個(対象外)");
 
-            var loose = desc.GetComponentsInChildren<AvatarTagComponent>(true).Where(c => !InPrefab(c)).ToArray();
+            var loose = desc.GetComponentsInChildren<AvatarTagComponent>(true).Where(Free).ToArray();
             if (loose.Length > 0)
             {
                 var kinds = loose.GroupBy(c => c.GetType().Name.Replace("ModularAvatar", "MA "))
                     .Select(g => $"{g.Key}×{g.Count()}");
-                scan.notes.Add($"Prefab 外の MA コンポーネント(対象外・シーンに残す): {string.Join(", ", kinds)}");
+                scan.notes.Add($"衣装・素体に付いた MA コンポーネント(対象外・シーンに残す): {string.Join(", ", kinds)}");
             }
         }
 
@@ -367,7 +507,15 @@ namespace MonakaLabo.AVMP.Editor.Integrate
         public static void Classify(IntegrationResult result)
         {
             var scanned = result.scenes.Where(s => s.error == null).Select(s => s.variantId).ToList();
-            var all = result.scenes.SelectMany(s => s.gimmicks).ToList();
+            foreach (var s in result.scenes)
+            {
+                var unused = s.gimmicks.Where(g => g.unused).SelectMany(g => g.parameters).Select(p => p.name).ToList();
+                if (unused.Count > 0)
+                {
+                    s.notes.Add($"使われていないパラメータ(FX・メニュー・Contact/PhysBone から参照なし。候補から除外): {string.Join(", ", unused)}");
+                }
+            }
+            var all = result.scenes.SelectMany(s => s.gimmicks).Where(g => !g.unused).ToList();
 
             // 名前キーを共有するギミック同士を、scene をまたいで1つのかたまりにする
             var uf = new UnionFind();
@@ -382,8 +530,10 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 }
             }
 
+            var clusterNo = 0;
             foreach (var cluster in uf.Groups())
             {
+                clusterNo++;
                 var gimmicks = cluster.Select(int.Parse).OrderBy(i => i).Select(i => all[i]).ToList();
                 var byFingerprint = gimmicks.GroupBy(g => g.fingerprint).ToList();
                 var conflict = byFingerprint.Count > 1;
@@ -393,7 +543,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                     var pending = fpGroup.ToList();
                     while (pending.Count > 0)
                     {
-                        var cand = new IntegrationCandidate { conflict = conflict };
+                        var cand = new IntegrationCandidate { conflict = conflict, cluster = clusterNo };
                         foreach (var g in pending.ToList())
                         {
                             if (cand.members.ContainsKey(g.variantId)) continue;
@@ -418,6 +568,58 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 return c != 0 ? c : string.CompareOrdinal(a.name, b.name);
             });
         }
+
+        /// <summary>同じかたまりにある2つの候補の、中身の違いを説明する。</summary>
+        public static List<string> DescribeDifferences(IntegrationCandidate a, IntegrationCandidate b)
+        {
+            var diffs = new List<string>();
+            var ga = a.Representative;
+            var gb = b.Representative;
+            if (ga.kind != gb.kind) diffs.Add($"種類が違う({ga.kind} / {gb.kind})");
+
+            var pa = ga.parameters.ToDictionary(p => p.name);
+            var pb = gb.parameters.ToDictionary(p => p.name);
+            foreach (var n in pa.Keys.Except(pb.Keys)) diffs.Add($"パラメータ {n} がこちらにだけある");
+            foreach (var n in pb.Keys.Except(pa.Keys)) diffs.Add($"パラメータ {n} が相手にだけある");
+            foreach (var n in pa.Keys.Intersect(pb.Keys))
+            {
+                if (pa[n].type != pb[n].type) diffs.Add($"パラメータ {n} の型が違う({pa[n].type} / {pb[n].type})");
+                else if (pa[n].animatorOnly != pb[n].animatorOnly) diffs.Add($"パラメータ {n} が片方では Expression Parameters に無い");
+            }
+
+            var la = ga.layers.GroupBy(l => l.name).ToDictionary(g => g.Key, g => g.First());
+            var lb = gb.layers.GroupBy(l => l.name).ToDictionary(g => g.Key, g => g.First());
+            foreach (var n in la.Keys.Except(lb.Keys)) diffs.Add($"レイヤー {n} がこちらにだけある");
+            foreach (var n in lb.Keys.Except(la.Keys)) diffs.Add($"レイヤー {n} が相手にだけある");
+            foreach (var n in la.Keys.Intersect(lb.Keys).Where(n => la[n].hash != lb[n].hash))
+            {
+                var onlyA = la[n].animatedPaths.Except(lb[n].animatedPaths).ToList();
+                var onlyB = lb[n].animatedPaths.Except(la[n].animatedPaths).ToList();
+                if (onlyA.Count + onlyB.Count > 0)
+                {
+                    diffs.Add($"レイヤー {n} の animation が動かす対象が違う(こちら: {Short(onlyA)} / 相手: {Short(onlyB)})");
+                }
+                else
+                {
+                    diffs.Add($"レイヤー {n} の中身(State・遷移・animation の値)が違う");
+                }
+            }
+
+            var ma = new HashSet<string>(ga.menuItems.Select(m => m.path));
+            var mb = new HashSet<string>(gb.menuItems.Select(m => m.path));
+            foreach (var n in ma.Except(mb)) diffs.Add($"メニュー項目 {n} がこちらにだけある");
+            foreach (var n in mb.Except(ma)) diffs.Add($"メニュー項目 {n} が相手にだけある");
+            foreach (var n in ma.Intersect(mb))
+            {
+                if (ga.menuItems.First(m => m.path == n).hash != gb.menuItems.First(m => m.path == n).hash) diffs.Add($"メニュー項目 {n} の設定が違う");
+            }
+            if (ga.kind == AvmpGimmickKind.Prefab && ga.prefabAsset != gb.prefabAsset) diffs.Add("Prefab アセットが違う");
+            if (diffs.Count == 0) diffs.Add("細部が違う(詳細はレポートを参照)");
+            return diffs;
+        }
+
+        static string Short(List<string> paths) =>
+            paths.Count == 0 ? "なし" : string.Join(", ", paths.Take(3)) + (paths.Count > 3 ? $" ほか{paths.Count - 3}件" : "");
 
         // ======================= union-find =======================
 

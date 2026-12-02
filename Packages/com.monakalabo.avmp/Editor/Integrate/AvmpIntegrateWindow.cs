@@ -64,6 +64,14 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 if (GUILayout.Button("スキャン", EditorStyles.toolbarButton, GUILayout.Width(70))) RunScan();
                 if (result != null) GUILayout.Label($"{_scannedAt:HH:mm:ss} にスキャン", EditorStyles.miniLabel);
                 GUILayout.FlexibleSpace();
+                using (new EditorGUI.DisabledScope(result == null))
+                {
+                    if (GUILayout.Button("レポートをコピー", EditorStyles.toolbarButton, GUILayout.Width(100)))
+                    {
+                        EditorGUIUtility.systemCopyBuffer = AvmpScanReport.Build(result);
+                        ShowNotification(new GUIContent("クリップボードにコピーしました"));
+                    }
+                }
             }
 
             if (family == null)
@@ -118,6 +126,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             EditorGUILayout.HelpBox($"scene {Scanned.Count()} 個を調べました: {counts}" +
                 (conflicts.Length > 0 ? $"\n同名で中身が違うもの: {string.Join(", ", conflicts)}(中身ごとに別の Module にします)" : ""),
                 MessageType.None);
+            foreach (var n in result.notes) EditorGUILayout.HelpBox(n, MessageType.Info);
             foreach (var s in result.scenes.Where(s => s.error != null))
             {
                 EditorGUILayout.HelpBox($"{s.variantLabel}: {s.error}", MessageType.Warning);
@@ -142,7 +151,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             var row = GUILayoutUtility.GetRect(0, EditorGUIUtility.singleLineHeight + 2, GUILayout.ExpandWidth(true));
             var scenes = Scanned.ToList();
             var labelW = row.width - SceneColW * scenes.Count;
-            var kind = c.kind == AvmpGimmickKind.Prefab ? "[Prefab] " : "";
+            var kind = c.kind == AvmpGimmickKind.Prefab ? "[Prefab] " : c.kind == AvmpGimmickKind.SceneObject ? "[シーン内MA] " : "";
             var badge = c.conflict ? "  ⚠ 同名で中身違いあり" : "";
             var open = EditorGUI.Foldout(new Rect(row.x + 4, row.y, labelW - 4, row.height), _open.Contains(c), kind + c.name + badge, true);
             if (open) _open.Add(c); else _open.Remove(c);
@@ -159,6 +168,10 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             using (new EditorGUI.IndentLevelScope(2))
             {
                 var rep = c.Representative;
+                if (rep.kind == AvmpGimmickKind.SceneObject)
+                {
+                    EditorGUILayout.LabelField($"アバター直下のオブジェクト: {rep.prefabInstancePath}", EditorStyles.miniLabel);
+                }
                 if (rep.kind == AvmpGimmickKind.Prefab)
                 {
                     EditorGUILayout.ObjectField("Prefab", rep.prefabAsset, typeof(GameObject), false);
@@ -182,7 +195,11 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 }
                 if (c.conflict)
                 {
-                    EditorGUILayout.HelpBox("同じ名前で中身(animation が動かす対象など)が違うものが、別の候補として並んでいます。", MessageType.None);
+                    foreach (var other in result.candidates.Where(o => o != c && o.cluster == c.cluster))
+                    {
+                        var diffs = AvmpIntegrationScanner.DescribeDifferences(c, other);
+                        EditorGUILayout.HelpBox($"{string.Join(", ", other.members.Keys.Select(Label))} の「{other.name}」との違い:\n・" + string.Join("\n・", diffs), MessageType.None);
+                    }
                 }
             }
         }

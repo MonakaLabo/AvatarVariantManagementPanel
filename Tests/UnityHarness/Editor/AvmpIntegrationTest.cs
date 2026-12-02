@@ -69,6 +69,10 @@ static class AvmpIntegrationTest
         check(Find("Wing", "a")?.verdict == AvmpVerdict.Individual, "integrate: Wing is Individual in A");
         var sparkle = Find("Sparkle", "a", "b");
         check(sparkle?.verdict == AvmpVerdict.Shared && sparkle.kind == AvmpGimmickKind.Prefab, "integrate: MA prefab is Shared (Prefab)");
+        check(result.candidates.All(x => x.name != "Leftover") && result.scenes.First(s => s.variantId == "b").notes.Any(n => n.Contains("Leftover")),
+            "integrate: unused parameter is reported as a note, not a candidate");
+        var report = AvmpScanReport.Build(result);
+        check(report.Contains("CONFLICT") && report.Contains("animation が動かす対象が違う"), "integrate: report describes conflict differences");
         check(result.scenes.First(s => s.variantId == "c").notes.Any(n => n.Contains("Costume_C")), "integrate: costume prefab reported as out of scope");
 
         // 提案画面の描画
@@ -122,6 +126,11 @@ static class AvmpIntegrationTest
             name = ctl.name, valueType = VRCExpressionParameters.ValueType.Bool, saved = true, networkSynced = true,
             defaultValue = ctl.name == "Hat" ? hatDefault : 0,
         }).ToArray();
+        if (name == "B")
+        {
+            // レイヤーもメニューも無い、残っているだけのパラメータ
+            prms.parameters = prms.parameters.Concat(new[] { new VRCExpressionParameters.Parameter { name = "Leftover", valueType = VRCExpressionParameters.ValueType.Bool, saved = true, networkSynced = true } }).ToArray();
+        }
         AssetDatabase.CreateAsset(prms, $"{dir}/Params_{name}.asset");
 
         desc.customizeAnimationLayers = true;

@@ -182,7 +182,9 @@ Optimizing フェーズ(MAの後)
   - レイヤーとパラメータのつながり: 遷移条件、BlendTree のパラメータ、State の Speed/Time 等のパラメータ、Parameter Driver
   - VRChat 組み込みパラメータ(`GestureLeft` 等)はつながりに使わない(表情系のレイヤーが全部1つになるのを防ぐ)
 - MA 対応 Prefab(Merge Animator / Parameters / Menu Installer / Menu Item を含むもの)は、Prefab 単位で1候補。Merge Armature を含む Prefab は衣装とみなして対象外(シーンに残す)。
-- VRCFury のコンポーネント、Prefab 外にある MA コンポーネントは「検出したが対象外」として表示する。
+- Prefab 化されていない MA ギミックは、アバター直下の子オブジェクト単位で1候補(「シーン内MA」)。MA Menu Item / Menu Installer が操作するパラメータもその候補に含める。
+- 衣装・素体に付いた MA コンポーネント(Shape Changer・Object Toggle 等)と VRCFury は「検出したが対象外」として表示する。
+- パラメータだけで、FX レイヤー・メニュー・Contact/PhysBone のどこからも使われていないものは「使われていないパラメータ」として注記し、候補にしない(改変でレイヤーを消したあとの残りなど)。
 
 **比較(指紋)**
 - 候補の同一性は名前ではなく中身で判定する。指紋 = パラメータ(名前・型)+ レイヤー構造(State・遷移・条件)+ animation の中身(動かすオブジェクトのパス・プロパティ・キー値)+ メニュー項目。
@@ -193,11 +195,15 @@ Optimizing フェーズ(MAの後)
 
 | 判定 | 条件 | 移行先 |
 | --- | --- | --- |
-| Base | 素体の元 Prefab(または Family の Base FX)に同じレイヤーがある | Base |
+| Base | 基準の FX に同じレイヤーがある(基準は Family 全体で1つ。下記) | Base |
 | 共通 | 全 scene に同じ中身がある | 共通 Module |
 | 一部共通 | 2つ以上の scene に同じ中身がある | 個別 Module(複数 scene で共有) |
 | 個別 | 1つの scene にだけある | 個別 Module |
 | 衝突(注記) | 同名だが中身が違う | 中身ごとに別の個別 Module |
+
+- Base の基準: Family の Base FX が設定されていればそれ。無ければ、全 scene の素体の元 Prefab の FX が1つに定まり、かつどの scene もそれを直接使っていない(=書き換えられていない)場合に限りそれを使う。それ以外は Base 判定をせず、Base FX の設定を促す注記を出す。
+- 衝突している候補には、相手との違い(パラメータの有無・型、レイヤーの有無、animation が動かす対象の差、メニュー項目の差)を表示する。
+- 「レポートをコピー」でスキャン結果をテキストにできる(不具合報告・診断用)。
 
 **適用(第2段階、方針 A)**
 - Module アセットを作って Family に登録する。

@@ -139,6 +139,31 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             return hash;
         }
 
+        /// <summary>レイヤー内の animation が動かす対象("パス:プロパティ")。</summary>
+        public static HashSet<string> AnimatedPaths(AnimatorControllerLayer layer)
+        {
+            var set = new HashSet<string>();
+            void Motion(Motion m)
+            {
+                if (m is AnimationClip clip)
+                {
+                    foreach (var b in AnimationUtility.GetCurveBindings(clip)) set.Add($"{b.path}:{b.propertyName}");
+                    foreach (var b in AnimationUtility.GetObjectReferenceCurveBindings(clip)) set.Add($"{b.path}:{b.propertyName}");
+                }
+                else if (m is BlendTree bt)
+                {
+                    foreach (var c in bt.children) Motion(c.motion);
+                }
+            }
+            void Machine(AnimatorStateMachine sm)
+            {
+                foreach (var cs in sm.states) Motion(cs.state.motion);
+                foreach (var child in sm.stateMachines) Machine(child.stateMachine);
+            }
+            if (layer.stateMachine != null) Machine(layer.stateMachine);
+            return set;
+        }
+
         // ---------------- メニュー ----------------
 
         public static string MenuControl(VRCExpressionsMenu.Control c) =>

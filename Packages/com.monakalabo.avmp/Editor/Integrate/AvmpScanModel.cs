@@ -11,6 +11,8 @@ namespace MonakaLabo.AVMP.Editor.Integrate
         Descriptor,
         /// <summary>シーン内の MA 対応 Prefab</summary>
         Prefab,
+        /// <summary>Prefab 化されていない、シーン内の MA ギミック(アバター直下の子オブジェクト単位)</summary>
+        SceneObject,
     }
 
     public class ScannedParameter
@@ -30,6 +32,8 @@ namespace MonakaLabo.AVMP.Editor.Integrate
         public int index;
         public string name;
         public string hash;
+        /// <summary>animation が動かす対象("パス:プロパティ")。衝突の理由の表示に使う</summary>
+        public HashSet<string> animatedPaths = new HashSet<string>();
     }
 
     public class ScannedMenuItem
@@ -58,6 +62,10 @@ namespace MonakaLabo.AVMP.Editor.Integrate
         public readonly HashSet<string> keys = new HashSet<string>();
         /// <summary>中身の指紋。同じなら同一とみなす</summary>
         public string fingerprint;
+        /// <summary>メニュー(MA Menu Item / Menu Installer)が操作するパラメータ名</summary>
+        public readonly HashSet<string> menuParameters = new HashSet<string>();
+        /// <summary>パラメータだけで、どこからも使われていない(候補にしない)</summary>
+        public bool unused;
         /// <summary>素体標準(Base)のレイヤーだけでできているか</summary>
         public bool isBase;
     }
@@ -69,6 +77,9 @@ namespace MonakaLabo.AVMP.Editor.Integrate
         public string scenePath;
         public string avatarName;
         public string error;
+        public AnimatorController sceneFx;
+        public AnimatorController originalFx;
+        public VRCExpressionParameters originalParams;
         public readonly List<ScannedGimmick> gimmicks = new List<ScannedGimmick>();
         /// <summary>検出したが対象外のもの(VRCFury、衣装 Prefab など)</summary>
         public readonly List<string> notes = new List<string>();
@@ -90,6 +101,8 @@ namespace MonakaLabo.AVMP.Editor.Integrate
         public AvmpVerdict verdict;
         /// <summary>同じ名前キーで中身が違うものが他にある</summary>
         public bool conflict;
+        /// <summary>名前キーでつながったかたまりの番号。衝突している候補同士は同じ番号</summary>
+        public int cluster;
         /// <summary>variantId → その scene でのギミック</summary>
         public readonly Dictionary<string, ScannedGimmick> members = new Dictionary<string, ScannedGimmick>();
         public ScannedGimmick Representative
@@ -106,5 +119,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
     {
         public readonly List<SceneScan> scenes = new List<SceneScan>();
         public readonly List<IntegrationCandidate> candidates = new List<IntegrationCandidate>();
+        /// <summary>全体への注記(Base の判定基準など)</summary>
+        public readonly List<string> notes = new List<string>();
     }
 }
