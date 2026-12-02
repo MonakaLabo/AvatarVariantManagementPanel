@@ -11,7 +11,7 @@ import subprocess
 import sys
 import tempfile
 
-REPO = os.environ.get("GITHUB_REPOSITORY", "MonakaLabo/AvatarVariantComposer")
+REPO = os.environ.get("GITHUB_REPOSITORY", "MonakaLabo/AvatarVariantManagementPanel")
 OWNER, NAME = REPO.split("/")
 PKG_ID = os.environ.get("PKG_ID", "com.monakalabo.avatar-variant-composer")
 LISTING_URL = f"https://{OWNER.lower()}.github.io/{NAME}/index.json"

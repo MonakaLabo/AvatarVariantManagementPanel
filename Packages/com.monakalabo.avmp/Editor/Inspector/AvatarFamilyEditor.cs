@@ -1,8 +1,8 @@
-using MonakaLabo.AvatarVariantComposer.Editor.Validation;
+using MonakaLabo.AVMP.Editor.Validation;
 using UnityEditor;
 using UnityEngine;
 
-namespace MonakaLabo.AvatarVariantComposer.Editor.Inspector
+namespace MonakaLabo.AVMP.Editor.Inspector
 {
     /// <summary>Family Window ができるまでの暫定 UI: 既定のインスペクター + 検証結果。</summary>
     [CustomEditor(typeof(AvatarFamily))]
@@ -17,15 +17,15 @@ namespace MonakaLabo.AvatarVariantComposer.Editor.Inspector
             EditorGUILayout.LabelField("Synced bits", EditorStyles.boldLabel);
             foreach (var v in family.variants)
             {
-                var bits = AvcValidator.CountSyncedBits(family, v);
+                var bits = AvmpValidator.CountSyncedBits(family, v);
                 var rect = EditorGUILayout.GetControlRect();
-                EditorGUI.ProgressBar(rect, Mathf.Clamp01(bits / (float)AvcValidator.MaxSyncedBits),
-                    $"{(string.IsNullOrEmpty(v.displayName) ? v.id : v.displayName)}: {bits} / {AvcValidator.MaxSyncedBits}");
+                EditorGUI.ProgressBar(rect, Mathf.Clamp01(bits / (float)AvmpValidator.MaxSyncedBits),
+                    $"{(string.IsNullOrEmpty(v.displayName) ? v.id : v.displayName)}: {bits} / {AvmpValidator.MaxSyncedBits}");
             }
 
             EditorGUILayout.Space();
             EditorGUILayout.LabelField("Validation", EditorStyles.boldLabel);
-            var issues = AvcValidator.Validate(family);
+            var issues = AvmpValidator.Validate(family);
             if (issues.Count == 0)
             {
                 EditorGUILayout.HelpBox("問題は見つかりませんでした。", MessageType.Info);
@@ -34,8 +34,8 @@ namespace MonakaLabo.AvatarVariantComposer.Editor.Inspector
             {
                 var type = issue.severity switch
                 {
-                    AvcSeverity.Error => MessageType.Error,
-                    AvcSeverity.Warning => MessageType.Warning,
+                    AvmpSeverity.Error => MessageType.Error,
+                    AvmpSeverity.Warning => MessageType.Warning,
                     _ => MessageType.Info,
                 };
                 EditorGUILayout.HelpBox(issue.message, type);

@@ -1,4 +1,4 @@
-# AvatarVariantComposer 設計書
+# AVMP (Avatar Variant Management Panel) 設計書
 
 状態: ドラフト v0.1(2026-12-02)
 
@@ -46,7 +46,7 @@ AvatarModule (asset)  ─┬─ Parameters[]   … name / type / default / saved
                        ├─ MenuEntries[]  … 入れ先Slot + メニュー(VRCExpressionsMenu)
                        └─ Prefab (任意)  … ビルド時にアバター直下へ生成するPrefab(MAコンポーネント入りの外部ギミック等)
 
-シーン側: アバタールートに [AVC Variant] コンポーネント(Family + VariantId を指すだけ)
+シーン側: アバタールートに [AVMP Variant] コンポーネント(Family + VariantId を指すだけ)
 ```
 
 ### 3.1 AvatarFamily
@@ -93,7 +93,7 @@ Moduleアセットとその付随アセットは、1フォルダにまとめる�
 - Moduleは「Slot ID」を指すので、メニューアセットの差し替えや階層変更をしてもModule側は直さなくてよい。
 - 8項目制限(VRChatのメニュー1階層の上限)を超える場合は検証で警告し、MAの自動「次へ」分割に任せるか、Slotを分けるよう促す。
 
-### 3.5 AVC Variant(シーン側コンポーネント)
+### 3.5 AVMP Variant(シーン側コンポーネント)
 
 アバタールート(VRC Avatar Descriptor と同じGameObject)に1つだけ付ける。
 
@@ -106,17 +106,17 @@ Moduleアセットとその付随アセットは、1フォルダにまとめる�
 
 ```
 Resolving フェーズ(MAより前: BeforePlugin("nadena.dev.modular-avatar"))
-  1. AVC Variant を探す。無ければ何もしない
+  1. AVMP Variant を探す。無ければ何もしない
   2. Family から「有効なModule一覧」を確定
        = Base + CommonModules − ExcludedCommon + Variant.Modules
   3. BaseMode=OverrideDescriptor なら Descriptor の参照を差し替え
-  4. Moduleごとに、アバター直下へ子GameObject「AVC_<moduleName>」を生成し、
+  4. Moduleごとに、アバター直下へ子GameObject「AVMP_<moduleName>」を生成し、
        - MA Parameters(ParameterOverrides を適用済み)
        - MA Merge Animator(Layersの数だけ)
        - MA Menu Installer(MenuEntriesの数だけ、installTarget = Slotのメニュー)
        - Prefab があれば Instantiate
      を付ける
-  5. AVC Variant コンポーネントを削除
+  5. AVMP Variant コンポーネントを削除
 ↓
 (以降は MA が通常どおり合成)
 ↓
@@ -133,7 +133,7 @@ Optimizing フェーズ(MAの後)
 
 ### 5.1 Family ウィンドウ(メイン画面)
 
-`Tools > AvatarVariantComposer > Family Window`。Familyアセットをダブルクリックでも開く。タブ構成:
+`Tools > AVMP > Family Window`。Familyアセットをダブルクリックでも開く。タブ構成:
 
 1. **Matrix**: 行 = Module、列 = バリアント。セルは「共通(✔ グレー)」「個別(✔)」「除外(✕)」「なし」の4状態をクリックで切り替え。共通⇄個別の昇格・降格もここで行う。
 2. **Parameters**: バリアントを選ぶと、最終的に入るパラメータを一覧(どのModule由来か、同期ビット数、Saved、既定値)。上部に `xx / 256 bit` のバー。
@@ -185,21 +185,21 @@ Assets/MyAvatars/Lulune/
       Salt/       Salt.module.asset, FX_SaltToggle.controller, …
       Hoodie/     …
   Scenes/
-    Lulune_Salt.unity          … AVC Variant(variantId = salt)
-    Lulune_Hoodie.unity        … AVC Variant(variantId = hoodie)
+    Lulune_Salt.unity          … AVMP Variant(variantId = salt)
+    Lulune_Hoodie.unity        … AVMP Variant(variantId = hoodie)
 ```
 
 ## 8. パッケージ構成と配布
 
 ```
-Packages/com.monakalabo.avatar-variant-composer/
+Packages/com.monakalabo.avmp/
   package.json
   Runtime/
-    AvcVariantBinding.cs … AVC Variant コンポーネント(IEditorOnly)
+    AvmpVariantBinding.cs … AVMP Variant コンポーネント(IEditorOnly)
     Data/                … AvatarFamily, AvatarModule, 各種定義型(ScriptableObject)
   Editor/
-    Build/       … NDMF プラグイン(AvcPlugin)
-    Validation/  … 検証(AvcValidator)
+    Build/       … NDMF プラグイン(AvmpPlugin)
+    Validation/  … 検証(AvmpValidator)
     Inspector/   … インスペクター(Family Window ができるまでの暫定UIを兼ねる)
     Windows/     … Family Window, 切り出しウィザード(v0.2〜)
 ```
@@ -207,7 +207,7 @@ Packages/com.monakalabo.avatar-variant-composer/
 データ定義(ScriptableObject)は、シーン上のコンポーネントから参照されるため Runtime アセンブリに置く(Editor アセンブリの型はコンポーネントから参照できない)。
 
 - MA Merge Animator は `pathMode = Absolute`(アバタールート基準)で生成する。Module のアニメーションはアバタールートからのパスで作る規約。
-- 生成するMAコンポーネントは1オブジェクトに1つ(`AVC_<Module>/Layer_FX_xxx`, `AVC_<Module>/Menu_outfit_xxx` のように子を分ける)。
+- 生成するMAコンポーネントは1オブジェクトに1つ(`AVMP_<Module>/Layer_FX_xxx`, `AVMP_<Module>/Menu_outfit_xxx` のように子を分ける)。
 
 - 依存(`vpmDependencies`): `com.vrchat.avatars`, `nadena.dev.ndmf`, `nadena.dev.modular-avatar`
 - 配布: GitHub Actions でタグ push → Release(zip + package.json)→ VPMリスティング(index.json)を生成。lilToonExMain と同じ方式。
@@ -228,7 +228,7 @@ Packages/com.monakalabo.avatar-variant-composer/
 
 | 版 | 内容 |
 | --- | --- |
-| v0.1 | データモデル、AVC Variant、NDMFプラグイン(MAコンポーネント生成)、最小のインスペクター |
+| v0.1 | データモデル、AVMP Variant、NDMFプラグイン(MAコンポーネント生成)、最小のインスペクター |
 | v0.2 | Family ウィンドウ(Matrix / Parameters / Validate) |
 | v0.3 | Menu タブ(プレビュー)、Slot入れ子 |
 | v0.4 | 既存アバターからの切り出しウィザード |
@@ -236,7 +236,7 @@ Packages/com.monakalabo.avatar-variant-composer/
 
 ## 11. 決めてほしいこと
 
-1. ツール名「AvatarVariantComposer」(略称 AVC)でよいか
+1. ツール名「AVMP」(略称 AVC)でよいか
 2. 依存先を MA 必須としてよいか(VRCFury 主体の運用ではない前提)
 3. バリアントは「別Blueprint ID(別アバターとしてアップロード)」か「同一IDに上書き」か。同一IDの場合、Savedパラメータの値がバリアント間で引き継がれるので、パラメータ名の付け方に方針が要る
 4. 配布時に本リポジトリをPublicにするか、共通VPMリスティング(8.1)を作るか

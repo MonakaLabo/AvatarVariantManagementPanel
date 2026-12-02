@@ -4,11 +4,11 @@ using System.Linq;
 using UnityEngine;
 using VRC.SDK3.Avatars.ScriptableObjects;
 
-namespace MonakaLabo.AvatarVariantComposer
+namespace MonakaLabo.AVMP
 {
     /// <summary>衣装ごとの定義。</summary>
     [Serializable]
-    public class AvcVariant
+    public class AvmpVariant
     {
         [Tooltip("内部ID(英数字)。作成後は変更しない")]
         public string id;
@@ -17,7 +17,7 @@ namespace MonakaLabo.AvatarVariantComposer
         public List<AvatarModule> modules = new List<AvatarModule>();
         [Tooltip("共通Moduleのうち、このバリアントでは外すもの")]
         public List<AvatarModule> excludedCommon = new List<AvatarModule>();
-        public List<AvcParameterOverride> parameterOverrides = new List<AvcParameterOverride>();
+        public List<AvmpParameterOverride> parameterOverrides = new List<AvmpParameterOverride>();
 
         [Tooltip("任意。ウィンドウから開くためのシーン参照(SceneAsset は Editor 専用なので Object で持つ)")]
         public UnityEngine.Object sceneHint;
@@ -26,11 +26,11 @@ namespace MonakaLabo.AvatarVariantComposer
     /// <summary>
     /// 1つの素体アバターについて、共通部分とバリアント(衣装違い)をまとめた定義。
     /// </summary>
-    [CreateAssetMenu(menuName = "AvatarVariantComposer/Avatar Family", fileName = "NewFamily")]
+    [CreateAssetMenu(menuName = "AVMP/Avatar Family", fileName = "NewFamily")]
     public class AvatarFamily : ScriptableObject
     {
         [Header("Base(素体標準)")]
-        public AvcBaseMode baseMode = AvcBaseMode.UseDescriptor;
+        public AvmpBaseMode baseMode = AvmpBaseMode.UseDescriptor;
         public RuntimeAnimatorController baseFx;
         public RuntimeAnimatorController baseGesture;
         public RuntimeAnimatorController baseAction;
@@ -38,20 +38,20 @@ namespace MonakaLabo.AvatarVariantComposer
         public VRCExpressionParameters baseParameters;
 
         [Header("Menu")]
-        public List<AvcMenuSlot> menuSlots = new List<AvcMenuSlot>();
+        public List<AvmpMenuSlot> menuSlots = new List<AvmpMenuSlot>();
 
         [Header("Modules")]
         public List<AvatarModule> commonModules = new List<AvatarModule>();
-        public List<AvcVariant> variants = new List<AvcVariant>();
+        public List<AvmpVariant> variants = new List<AvmpVariant>();
 
-        public AvcVariant FindVariant(string variantId) => variants.FirstOrDefault(v => v.id == variantId);
+        public AvmpVariant FindVariant(string variantId) => variants.FirstOrDefault(v => v.id == variantId);
 
-        public AvcMenuSlot FindSlot(string slotId) => menuSlots.FirstOrDefault(s => s.id == slotId);
+        public AvmpMenuSlot FindSlot(string slotId) => menuSlots.FirstOrDefault(s => s.id == slotId);
 
         /// <summary>
         /// バリアントに入る Module を合成順で返す(共通 − 除外 → 個別)。
         /// </summary>
-        public IEnumerable<AvatarModule> ResolveModules(AvcVariant variant)
+        public IEnumerable<AvatarModule> ResolveModules(AvmpVariant variant)
         {
             var excluded = new HashSet<AvatarModule>(variant?.excludedCommon ?? new List<AvatarModule>());
             foreach (var m in commonModules)

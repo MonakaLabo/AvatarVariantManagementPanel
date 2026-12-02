@@ -2,16 +2,16 @@ using System.Linq;
 using UnityEditor;
 using UnityEngine;
 
-namespace MonakaLabo.AvatarVariantComposer.Editor.Inspector
+namespace MonakaLabo.AVMP.Editor.Inspector
 {
-    [CustomEditor(typeof(AvcVariantBinding))]
-    public class AvcVariantBindingEditor : UnityEditor.Editor
+    [CustomEditor(typeof(AvmpVariantBinding))]
+    public class AvmpVariantBindingEditor : UnityEditor.Editor
     {
         public override void OnInspectorGUI()
         {
             serializedObject.Update();
-            var familyProp = serializedObject.FindProperty(nameof(AvcVariantBinding.family));
-            var idProp = serializedObject.FindProperty(nameof(AvcVariantBinding.variantId));
+            var familyProp = serializedObject.FindProperty(nameof(AvmpVariantBinding.family));
+            var idProp = serializedObject.FindProperty(nameof(AvmpVariantBinding.variantId));
 
             EditorGUILayout.PropertyField(familyProp);
 
@@ -36,8 +36,8 @@ namespace MonakaLabo.AvatarVariantComposer.Editor.Inspector
                 else
                 {
                     var variant = family.variants[index];
-                    var bits = Validation.AvcValidator.CountSyncedBits(family, variant);
-                    EditorGUILayout.LabelField("Synced bits", $"{bits} / {Validation.AvcValidator.MaxSyncedBits}");
+                    var bits = Validation.AvmpValidator.CountSyncedBits(family, variant);
+                    EditorGUILayout.LabelField("Synced bits", $"{bits} / {Validation.AvmpValidator.MaxSyncedBits}");
                     EditorGUILayout.LabelField("Modules", EditorStyles.boldLabel);
                     using (new EditorGUI.IndentLevelScope())
                     {

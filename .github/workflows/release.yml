@@ -44,14 +44,14 @@ jobs:
           V="${{ steps.ver.outputs.version }}"
           (cd "$PKG_DIR" && zip -r -q "$GITHUB_WORKSPACE/dist/$PKG_ID-$V.zip" .)
           cp "$PKG_DIR/package.json" dist/package.json
-          python3 .github/scripts/build_unitypackage.py "$PKG_DIR" "$PKG_DIR" "dist/AvatarVariantComposer-$V.unitypackage"
+          python3 .github/scripts/build_unitypackage.py "$PKG_DIR" "$PKG_DIR" "dist/AVMP-$V.unitypackage"
 
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" dist/*.zip dist/*.unitypackage dist/package.json \
-            --title "AvatarVariantComposer ${{ steps.ver.outputs.version }}" --generate-notes
+            --title "AVMP ${{ steps.ver.outputs.version }}" --generate-notes
 
   listing:
     needs: release

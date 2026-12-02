@@ -1,46 +1,46 @@
 using System.Collections.Generic;
 using System.Linq;
-using MonakaLabo.AvatarVariantComposer.Editor.Build;
+using MonakaLabo.AVMP.Editor.Build;
 using nadena.dev.modular_avatar.core;
 using nadena.dev.ndmf;
 using UnityEngine;
 using VRC.SDK3.Avatars.Components;
 
-[assembly: ExportsPlugin(typeof(AvcPlugin))]
+[assembly: ExportsPlugin(typeof(AvmpPlugin))]
 
-namespace MonakaLabo.AvatarVariantComposer.Editor.Build
+namespace MonakaLabo.AVMP.Editor.Build
 {
     /// <summary>
-    /// AVC Variant を Modular Avatar のコンポーネントへ展開する。
+    /// AVMP Variant を Modular Avatar のコンポーネントへ展開する。
     /// 合成そのものは MA に任せるため、MA より前(Resolving フェーズ)で動く。
     /// </summary>
-    public class AvcPlugin : Plugin<AvcPlugin>
+    public class AvmpPlugin : Plugin<AvmpPlugin>
     {
-        public override string QualifiedName => "com.monakalabo.avatar-variant-composer";
-        public override string DisplayName => "AvatarVariantComposer";
+        public override string QualifiedName => "com.monakalabo.avmp";
+        public override string DisplayName => "Avatar Variant Management Panel";
 
         protected override void Configure()
         {
             InPhase(BuildPhase.Resolving)
                 .BeforePlugin("nadena.dev.modular-avatar")
-                .Run("Expand AVC Variant", ctx => Expand(ctx.AvatarRootObject));
+                .Run("Expand AVMP Variant", ctx => Expand(ctx.AvatarRootObject));
         }
 
         internal static void Expand(GameObject avatarRoot)
         {
-            var binding = avatarRoot.GetComponent<AvcVariantBinding>();
+            var binding = avatarRoot.GetComponent<AvmpVariantBinding>();
             if (binding == null) return;
 
             var family = binding.family;
             var variant = binding.Variant;
             if (family == null || variant == null)
             {
-                Debug.LogError($"[AVC] Family またはバリアント '{binding.variantId}' が見つかりません: {avatarRoot.name}");
+                Debug.LogError($"[AVMP] Family またはバリアント '{binding.variantId}' が見つかりません: {avatarRoot.name}");
                 Object.DestroyImmediate(binding);
                 return;
             }
 
-            if (family.baseMode == AvcBaseMode.OverrideDescriptor)
+            if (family.baseMode == AvmpBaseMode.OverrideDescriptor)
             {
                 ApplyBase(avatarRoot.GetComponent<VRCAvatarDescriptor>(), family);
             }
@@ -50,7 +50,7 @@ namespace MonakaLabo.AvatarVariantComposer.Editor.Build
 
             foreach (var module in family.ResolveModules(variant))
             {
-                var go = new GameObject($"AVC_{module.name}");
+                var go = new GameObject($"AVMP_{module.name}");
                 go.transform.SetParent(avatarRoot.transform, false);
                 AddParameters(go, module, overrides);
                 AddLayers(go, module);
@@ -94,7 +94,7 @@ namespace MonakaLabo.AvatarVariantComposer.Editor.Build
             }
         }
 
-        static void AddParameters(GameObject go, AvatarModule module, Dictionary<string, AvcParameterOverride> overrides)
+        static void AddParameters(GameObject go, AvatarModule module, Dictionary<string, AvmpParameterOverride> overrides)
         {
             if (module.parameters.Count == 0) return;
 
@@ -115,8 +115,8 @@ namespace MonakaLabo.AvatarVariantComposer.Editor.Build
                     nameOrPrefix = p.name,
                     syncType = p.type switch
                     {
-                        AvcParameterType.Int => ParameterSyncType.Int,
-                        AvcParameterType.Float => ParameterSyncType.Float,
+                        AvmpParameterType.Int => ParameterSyncType.Int,
+                        AvmpParameterType.Float => ParameterSyncType.Float,
                         _ => ParameterSyncType.Bool,
                     },
                     // 非同期でも Expression Parameters には載せる(メニューから操作できるように)
@@ -156,7 +156,7 @@ namespace MonakaLabo.AvatarVariantComposer.Editor.Build
                 var slot = family.FindSlot(entry.slotId);
                 if (slot == null || slot.menu == null)
                 {
-                    Debug.LogError($"[AVC] Module '{module.name}' の Slot '{entry.slotId}' が見つかりません");
+                    Debug.LogError($"[AVMP] Module '{module.name}' の Slot '{entry.slotId}' が見つかりません");
                     continue;
                 }
 

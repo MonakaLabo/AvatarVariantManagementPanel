@@ -3,8 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
-using MonakaLabo.AvatarVariantComposer;
-using MonakaLabo.AvatarVariantComposer.Editor.Validation;
+using MonakaLabo.AVMP;
+using MonakaLabo.AVMP.Editor.Validation;
 using nadena.dev.ndmf;
 using UnityEditor;
 using UnityEditor.Animations;
@@ -14,18 +14,18 @@ using VRC.SDK3.Avatars.ScriptableObjects;
 using Object = UnityEngine.Object;
 
 /// <summary>
-/// Temp/avc_run_test を作ると実行。テスト用の Family / Module / アバターを生成し、
-/// NDMF でビルドして結果を検証、Temp/avc_test_result.txt に書き出す。
+/// Temp/avmp_run_test を作ると実行。テスト用の Family / Module / アバターを生成し、
+/// NDMF でビルドして結果を検証、Temp/avmp_test_result.txt に書き出す。
 /// </summary>
 [InitializeOnLoad]
-static class AvcTestRunner
+static class AvmpTestRunner
 {
-    const string Trigger = "Temp/avc_run_test";
-    const string ResultPath = "Temp/avc_test_result.txt";
-    const string Dir = "Assets/AvcTest/Generated";
+    const string Trigger = "Temp/avmp_run_test";
+    const string ResultPath = "Temp/avmp_test_result.txt";
+    const string Dir = "Assets/AvmpTest/Generated";
     static double _next;
 
-    static AvcTestRunner()
+    static AvmpTestRunner()
     {
         EditorApplication.update += () =>
         {
@@ -37,7 +37,7 @@ static class AvcTestRunner
         };
     }
 
-    [MenuItem("Tools/AvatarVariantComposer/Run Self Test")]
+    [MenuItem("Tools/AVMP/Run Self Test")]
     static void Run()
     {
         var log = new StringBuilder();
@@ -52,7 +52,7 @@ static class AvcTestRunner
         try
         {
             if (AssetDatabase.IsValidFolder(Dir)) AssetDatabase.DeleteAsset(Dir);
-            AssetDatabase.CreateFolder("Assets/AvcTest", "Generated");
+            AssetDatabase.CreateFolder("Assets/AvmpTest", "Generated");
 
             // --- Base ---
             var baseFx = MakeController("BaseFx", "Base_Face", "BaseParam");
@@ -75,48 +75,48 @@ static class AvcTestRunner
 
             // --- Modules ---
             var common = ScriptableObject.CreateInstance<AvatarModule>();
-            common.parameters.Add(new AvcParameter { name = "Common_A", type = AvcParameterType.Bool, saved = true, synced = true });
-            common.layers.Add(new AvcLayer { controller = MakeController("FX_Common", "AVC_Test_Common", "Common_A") });
-            common.menuEntries.Add(new AvcMenuEntry { slotId = "root", menu = Save(MakeMenu(("Common A", "Common_A")), "Menu_Common") });
+            common.parameters.Add(new AvmpParameter { name = "Common_A", type = AvmpParameterType.Bool, saved = true, synced = true });
+            common.layers.Add(new AvmpLayer { controller = MakeController("FX_Common", "AVMP_Test_Common", "Common_A") });
+            common.menuEntries.Add(new AvmpMenuEntry { slotId = "root", menu = Save(MakeMenu(("Common A", "Common_A")), "Menu_Common") });
             Save(common, "Common.module");
 
             var outfit = ScriptableObject.CreateInstance<AvatarModule>();
-            outfit.parameters.Add(new AvcParameter { name = "Outfit_Top", type = AvcParameterType.Bool, defaultValue = 1, saved = true, synced = true });
-            outfit.parameters.Add(new AvcParameter { name = "Outfit_Local", type = AvcParameterType.Float, synced = false });
-            outfit.layers.Add(new AvcLayer { controller = MakeController("FX_Outfit", "AVC_Test_Outfit", "Outfit_Top") });
-            outfit.menuEntries.Add(new AvcMenuEntry { slotId = "outfit", menu = Save(MakeMenu(("Top", "Outfit_Top")), "Menu_Outfit") });
+            outfit.parameters.Add(new AvmpParameter { name = "Outfit_Top", type = AvmpParameterType.Bool, defaultValue = 1, saved = true, synced = true });
+            outfit.parameters.Add(new AvmpParameter { name = "Outfit_Local", type = AvmpParameterType.Float, synced = false });
+            outfit.layers.Add(new AvmpLayer { controller = MakeController("FX_Outfit", "AVMP_Test_Outfit", "Outfit_Top") });
+            outfit.menuEntries.Add(new AvmpMenuEntry { slotId = "outfit", menu = Save(MakeMenu(("Top", "Outfit_Top")), "Menu_Outfit") });
             Save(outfit, "Outfit.module");
 
             // --- Family ---
             var family = ScriptableObject.CreateInstance<AvatarFamily>();
-            family.baseMode = AvcBaseMode.OverrideDescriptor;
+            family.baseMode = AvmpBaseMode.OverrideDescriptor;
             family.baseFx = baseFx;
             family.baseMenu = rootMenu;
             family.baseParameters = baseParams;
-            family.menuSlots.Add(new AvcMenuSlot { id = "root", menu = rootMenu });
-            family.menuSlots.Add(new AvcMenuSlot { id = "outfit", menu = outfitMenu, parentSlotId = "root" });
+            family.menuSlots.Add(new AvmpMenuSlot { id = "root", menu = rootMenu });
+            family.menuSlots.Add(new AvmpMenuSlot { id = "outfit", menu = outfitMenu, parentSlotId = "root" });
             family.commonModules.Add(common);
-            family.variants.Add(new AvcVariant { id = "a", displayName = "A", modules = { outfit } });
-            family.variants.Add(new AvcVariant
+            family.variants.Add(new AvmpVariant { id = "a", displayName = "A", modules = { outfit } });
+            family.variants.Add(new AvmpVariant
             {
                 id = "b", displayName = "B", modules = { outfit }, excludedCommon = { common },
-                parameterOverrides = { new AvcParameterOverride { name = "Outfit_Top", overrideDefault = true, defaultValue = 0 } },
+                parameterOverrides = { new AvmpParameterOverride { name = "Outfit_Top", overrideDefault = true, defaultValue = 0 } },
             });
             Save(family, "Test.family");
 
             // --- Validator ---
-            var issues = AvcValidator.Validate(family);
-            Check(issues.All(i => i.severity != AvcSeverity.Error), $"validator: no errors ({string.Join(" / ", issues.Select(i => i.message))})");
-            Check(AvcValidator.CountSyncedBits(family, family.variants[0]) == 8 + 1 + 1, "validator: variant a = 10 bits (Int 8 + 2 Bool)");
-            Check(AvcValidator.CountSyncedBits(family, family.variants[1]) == 8 + 1, "validator: variant b = 9 bits (common excluded)");
+            var issues = AvmpValidator.Validate(family);
+            Check(issues.All(i => i.severity != AvmpSeverity.Error), $"validator: no errors ({string.Join(" / ", issues.Select(i => i.message))})");
+            Check(AvmpValidator.CountSyncedBits(family, family.variants[0]) == 8 + 1 + 1, "validator: variant a = 10 bits (Int 8 + 2 Bool)");
+            Check(AvmpValidator.CountSyncedBits(family, family.variants[1]) == 8 + 1, "validator: variant b = 9 bits (common excluded)");
 
             var bad = ScriptableObject.CreateInstance<AvatarModule>();
-            bad.parameters.Add(new AvcParameter { name = "Common_A", type = AvcParameterType.Int });
-            bad.menuEntries.Add(new AvcMenuEntry { slotId = "nope", menu = outfitMenu });
+            bad.parameters.Add(new AvmpParameter { name = "Common_A", type = AvmpParameterType.Int });
+            bad.menuEntries.Add(new AvmpMenuEntry { slotId = "nope", menu = outfitMenu });
             family.variants[0].modules.Add(bad);
-            var badIssues = AvcValidator.Validate(family);
-            Check(badIssues.Any(i => i.severity == AvcSeverity.Error && i.message.Contains("型")), "validator: detects type conflict");
-            Check(badIssues.Any(i => i.severity == AvcSeverity.Error && i.message.Contains("nope")), "validator: detects missing slot");
+            var badIssues = AvmpValidator.Validate(family);
+            Check(badIssues.Any(i => i.severity == AvmpSeverity.Error && i.message.Contains("型")), "validator: detects type conflict");
+            Check(badIssues.Any(i => i.severity == AvmpSeverity.Error && i.message.Contains("nope")), "validator: detects missing slot");
             family.variants[0].modules.Remove(bad);
 
             // --- Build variant a ---
@@ -128,20 +128,20 @@ static class AvcTestRunner
             Check(aParams.TryGetValue("Outfit_Local", out var loc) && !loc.networkSynced, "a: Outfit_Local is local-only");
             var aLayers = FxLayers(a);
             Check(aLayers.Contains("Base_Face"), $"a: base FX layer present ({string.Join(",", aLayers)})");
-            Check(aLayers.Contains("AVC_Test_Common") && aLayers.Contains("AVC_Test_Outfit"), "a: module FX layers merged");
-            Check(aLayers.IndexOf("AVC_Test_Common") < aLayers.IndexOf("AVC_Test_Outfit"), "a: common layer below variant layer");
+            Check(aLayers.Contains("AVMP_Test_Common") && aLayers.Contains("AVMP_Test_Outfit"), "a: module FX layers merged");
+            Check(aLayers.IndexOf("AVMP_Test_Common") < aLayers.IndexOf("AVMP_Test_Outfit"), "a: common layer below variant layer");
             var aRoot = a.expressionsMenu.controls.Select(c => c.name).ToList();
             Check(aRoot.Contains("Common A"), $"a: common menu installed at root ({string.Join(",", aRoot)})");
             var aOutfit = a.expressionsMenu.controls.FirstOrDefault(c => c.name == "Outfit")?.subMenu;
             Check(aOutfit != null && aOutfit.controls.Any(c => c.name == "Top"), "a: outfit menu installed into outfit slot");
-            Check(a.GetComponentInChildren<AvcVariantBinding>(true) == null, "a: AVC Variant component removed");
+            Check(a.GetComponentInChildren<AvmpVariantBinding>(true) == null, "a: AVMP Variant component removed");
 
             // --- Build variant b ---
             var b = BuildAvatar(family, "b", created);
             var bParams = b.expressionParameters.parameters.ToDictionary(p => p.name);
             Check(!bParams.ContainsKey("Common_A"), "b: excluded common parameter absent");
             Check(bParams.TryGetValue("Outfit_Top", out var btop) && Mathf.Approximately(btop.defaultValue, 0), "b: Outfit_Top default overridden to 0");
-            Check(!FxLayers(b).Contains("AVC_Test_Common"), "b: excluded common layer absent");
+            Check(!FxLayers(b).Contains("AVMP_Test_Common"), "b: excluded common layer absent");
         }
         catch (Exception e)
         {
@@ -155,12 +155,12 @@ static class AvcTestRunner
 
         log.Insert(0, $"RESULT {(failed == 0 ? "OK" : $"{failed} FAILED")}\n");
         File.WriteAllText(ResultPath, log.ToString());
-        Debug.Log("[AvcTest]\n" + log);
+        Debug.Log("[AvmpTest]\n" + log);
     }
 
     static VRCAvatarDescriptor BuildAvatar(AvatarFamily family, string variantId, List<GameObject> created)
     {
-        var go = new GameObject($"AvcTestAvatar_{variantId}");
+        var go = new GameObject($"AvmpTestAvatar_{variantId}");
         created.Add(go);
         go.AddComponent<Animator>();
         var desc = go.AddComponent<VRCAvatarDescriptor>();
@@ -179,7 +179,7 @@ static class AvcTestRunner
             Layer(VRCAvatarDescriptor.AnimLayerType.TPose),
             Layer(VRCAvatarDescriptor.AnimLayerType.IKPose),
         };
-        var binding = go.AddComponent<AvcVariantBinding>();
+        var binding = go.AddComponent<AvmpVariantBinding>();
         binding.family = family;
         binding.variantId = variantId;
 

@@ -3,9 +3,9 @@ using UnityEngine;
 using VRC.SDK3.Avatars.Components;
 using VRC.SDK3.Avatars.ScriptableObjects;
 
-namespace MonakaLabo.AvatarVariantComposer
+namespace MonakaLabo.AVMP
 {
-    public enum AvcParameterType
+    public enum AvmpParameterType
     {
         Bool,
         Int,
@@ -14,21 +14,21 @@ namespace MonakaLabo.AvatarVariantComposer
 
     /// <summary>Module が持つパラメータ定義。MA Parameters の1行に変換される。</summary>
     [Serializable]
-    public class AvcParameter
+    public class AvmpParameter
     {
         public string name;
-        public AvcParameterType type = AvcParameterType.Bool;
+        public AvmpParameterType type = AvmpParameterType.Bool;
         public float defaultValue;
         public bool saved = true;
         public bool synced = true;
 
         /// <summary>同期に使うビット数(同期しないなら0)。</summary>
-        public int SyncedBits => !synced ? 0 : type == AvcParameterType.Bool ? 1 : 8;
+        public int SyncedBits => !synced ? 0 : type == AvmpParameterType.Bool ? 1 : 8;
     }
 
     /// <summary>どのPlayableLayerにどのcontrollerを合成するか。MA Merge Animator に変換される。</summary>
     [Serializable]
-    public class AvcLayer
+    public class AvmpLayer
     {
         public VRCAvatarDescriptor.AnimLayerType layerType = VRCAvatarDescriptor.AnimLayerType.FX;
         public RuntimeAnimatorController controller;
@@ -37,7 +37,7 @@ namespace MonakaLabo.AvatarVariantComposer
 
     /// <summary>どのSlotにどのメニューを差し込むか。MA Menu Installer に変換される。</summary>
     [Serializable]
-    public class AvcMenuEntry
+    public class AvmpMenuEntry
     {
         public string slotId;
         public VRCExpressionsMenu menu;
@@ -45,7 +45,7 @@ namespace MonakaLabo.AvatarVariantComposer
 
     /// <summary>メニューの差し込み口。外部ギミックのインストール先メニューもここに登録する。</summary>
     [Serializable]
-    public class AvcMenuSlot
+    public class AvmpMenuSlot
     {
         public string id;
         public string displayName;
@@ -56,7 +56,7 @@ namespace MonakaLabo.AvatarVariantComposer
 
     /// <summary>バリアント単位でのパラメータ上書き。</summary>
     [Serializable]
-    public class AvcParameterOverride
+    public class AvmpParameterOverride
     {
         public string name;
         public bool overrideDefault;
@@ -65,7 +65,7 @@ namespace MonakaLabo.AvatarVariantComposer
         public bool saved;
     }
 
-    public enum AvcBaseMode
+    public enum AvmpBaseMode
     {
         /// <summary>Descriptor に設定済みの FX/Menu/Params をそのまま使う。</summary>
         UseDescriptor,

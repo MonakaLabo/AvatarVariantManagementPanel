@@ -2,22 +2,22 @@ using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 
-namespace MonakaLabo.AvatarVariantComposer.Editor.Validation
+namespace MonakaLabo.AVMP.Editor.Validation
 {
-    public enum AvcSeverity
+    public enum AvmpSeverity
     {
         Info,
         Warning,
         Error,
     }
 
-    public class AvcIssue
+    public class AvmpIssue
     {
-        public AvcSeverity severity;
+        public AvmpSeverity severity;
         public string message;
         public Object context;
 
-        public AvcIssue(AvcSeverity severity, string message, Object context = null)
+        public AvmpIssue(AvmpSeverity severity, string message, Object context = null)
         {
             this.severity = severity;
             this.message = message;
@@ -26,14 +26,14 @@ namespace MonakaLabo.AvatarVariantComposer.Editor.Validation
     }
 
     /// <summary>Family 全体を静的に検証する(設計書 6章)。</summary>
-    public static class AvcValidator
+    public static class AvmpValidator
     {
         public const int MaxSyncedBits = 256;
         public const int MaxMenuControls = 8;
 
-        public static List<AvcIssue> Validate(AvatarFamily family)
+        public static List<AvmpIssue> Validate(AvatarFamily family)
         {
-            var issues = new List<AvcIssue>();
+            var issues = new List<AvmpIssue>();
             if (family == null) return issues;
 
             var allModules = family.commonModules.Concat(family.variants.SelectMany(v => v.modules))
@@ -47,7 +47,7 @@ namespace MonakaLabo.AvatarVariantComposer.Editor.Validation
         }
 
         /// <summary>バリアントの同期ビット数(Base の Expression Parameters を含む)。</summary>
-        public static int CountSyncedBits(AvatarFamily family, AvcVariant variant)
+        public static int CountSyncedBits(AvatarFamily family, AvmpVariant variant)
         {
             var names = new HashSet<string>();
             var bits = 0;
@@ -67,14 +67,14 @@ namespace MonakaLabo.AvatarVariantComposer.Editor.Validation
             return bits;
         }
 
-        static void CheckSlots(AvatarFamily family, List<AvatarModule> modules, List<AvcIssue> issues)
+        static void CheckSlots(AvatarFamily family, List<AvatarModule> modules, List<AvmpIssue> issues)
         {
             var slotIds = new HashSet<string>(family.menuSlots.Select(s => s.id));
             foreach (var m in modules)
             {
                 foreach (var e in m.menuEntries.Where(e => !slotIds.Contains(e.slotId)))
                 {
-                    issues.Add(new AvcIssue(AvcSeverity.Error, $"{m.name}: 存在しない Slot '{e.slotId}' を指しています", m));
+                    issues.Add(new AvmpIssue(AvmpSeverity.Error, $"{m.name}: 存在しない Slot '{e.slotId}' を指しています", m));
                 }
             }
 
@@ -84,13 +84,13 @@ namespace MonakaLabo.AvatarVariantComposer.Editor.Validation
                     .Where(e => e.slotId == slot.id && e.menu != null).Sum(e => e.menu.controls.Count);
                 if (count > MaxMenuControls)
                 {
-                    issues.Add(new AvcIssue(AvcSeverity.Warning,
+                    issues.Add(new AvmpIssue(AvmpSeverity.Warning,
                         $"Slot '{slot.id}' の項目数が最大 {count} 個になります(1階層 {MaxMenuControls} 個まで)", slot.menu));
                 }
             }
         }
 
-        static void CheckParameterConsistency(List<AvatarModule> modules, List<AvcIssue> issues)
+        static void CheckParameterConsistency(List<AvatarModule> modules, List<AvmpIssue> issues)
         {
             var defs = modules
                 .SelectMany(m => m.parameters.Where(p => !string.IsNullOrEmpty(p.name)).Select(p => (module: m, param: p)))
@@ -103,37 +103,37 @@ namespace MonakaLabo.AvatarVariantComposer.Editor.Validation
                 var where = string.Join(", ", list.Select(x => x.module.name));
                 if (list.Select(x => x.param.type).Distinct().Count() > 1)
                 {
-                    issues.Add(new AvcIssue(AvcSeverity.Error, $"パラメータ '{g.Key}' の型が Module 間で異なります({where})", list[0].module));
+                    issues.Add(new AvmpIssue(AvmpSeverity.Error, $"パラメータ '{g.Key}' の型が Module 間で異なります({where})", list[0].module));
                 }
                 else if (list.Select(x => (x.param.defaultValue, x.param.saved, x.param.synced)).Distinct().Count() > 1)
                 {
-                    issues.Add(new AvcIssue(AvcSeverity.Warning, $"パラメータ '{g.Key}' の既定値/Saved/Synced が Module 間で異なります({where})", list[0].module));
+                    issues.Add(new AvmpIssue(AvmpSeverity.Warning, $"パラメータ '{g.Key}' の既定値/Saved/Synced が Module 間で異なります({where})", list[0].module));
                 }
             }
         }
 
-        static void CheckVariant(AvatarFamily family, AvcVariant variant, List<AvcIssue> issues)
+        static void CheckVariant(AvatarFamily family, AvmpVariant variant, List<AvmpIssue> issues)
         {
             if (string.IsNullOrEmpty(variant.id))
             {
-                issues.Add(new AvcIssue(AvcSeverity.Error, $"バリアント '{variant.displayName}' の id が空です", family));
+                issues.Add(new AvmpIssue(AvmpSeverity.Error, $"バリアント '{variant.displayName}' の id が空です", family));
             }
 
             var bits = CountSyncedBits(family, variant);
             if (bits > MaxSyncedBits)
             {
-                issues.Add(new AvcIssue(AvcSeverity.Error, $"{variant.id}: 同期パラメータが {bits}/{MaxSyncedBits} bit で上限を超えています", family));
+                issues.Add(new AvmpIssue(AvmpSeverity.Error, $"{variant.id}: 同期パラメータが {bits}/{MaxSyncedBits} bit で上限を超えています", family));
             }
 
             foreach (var m in variant.excludedCommon.Where(m => m != null && !family.commonModules.Contains(m)))
             {
-                issues.Add(new AvcIssue(AvcSeverity.Warning, $"{variant.id}: '{m.name}' は共通 Module ではないため除外指定は無効です", m));
+                issues.Add(new AvmpIssue(AvmpSeverity.Warning, $"{variant.id}: '{m.name}' は共通 Module ではないため除外指定は無効です", m));
             }
 
             var names = new HashSet<string>(family.ResolveModules(variant).SelectMany(m => m.parameters).Select(p => p.name));
             foreach (var o in variant.parameterOverrides.Where(o => !names.Contains(o.name)))
             {
-                issues.Add(new AvcIssue(AvcSeverity.Warning, $"{variant.id}: 上書き対象のパラメータ '{o.name}' がどの Module にもありません", family));
+                issues.Add(new AvmpIssue(AvmpSeverity.Warning, $"{variant.id}: 上書き対象のパラメータ '{o.name}' がどの Module にもありません", family));
             }
         }
     }

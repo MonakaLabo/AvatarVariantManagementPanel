@@ -1,5 +1,5 @@
 {
-    "name": "AvcTest.Refresher",
+    "name": "AvmpTest.Refresher",
     "references": [],
     "includePlatforms": ["Editor"],
     "excludePlatforms": [],

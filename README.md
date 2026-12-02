@@ -1,4 +1,4 @@
-# AvatarVariantComposer
+# AVMP — Avatar Variant Management Panel
 
 同じVRChatアバターの「衣装違い」改変を、**共通 / 個別** のパラメータ・メニュー・FXレイヤーに分けて一元管理するツールです。
 定義はアセットにまとめ、ビルド時に [NDMF](https://github.com/bdunderscore/ndmf) + [Modular Avatar](https://modular-avatar.nadena.dev/) で非破壊に合成します。
@@ -9,7 +9,7 @@
 
 - **Module**: 1ギミック分の「パラメータ + アニメーターレイヤー + メニュー + 付随Prefab」の束
 - **Avatar Family**: 素体1体分の定義。Base(素体標準)、Menu Slot(メニューの差し込み口)、共通Module、バリアント(衣装)一覧を持つ
-- **AVC Variant**: シーンのアバターに付けるコンポーネント。「どの Family のどのバリアントか」だけを指す
+- **AVMP Variant**: シーンのアバターに付けるコンポーネント。「どの Family のどのバリアントか」だけを指す
 
 共通Moduleを直せば、全バリアントのシーンを開かずに次のビルドから反映されます。
 
@@ -18,21 +18,21 @@
 ### ALCOM / VCC(推奨)
 
 1. ALCOM / VCC の Packages → Add Repository に VPM リスティングの URL を追加(公開時に案内)
-2. プロジェクトの Manage Project から **AvatarVariantComposer** を追加
+2. プロジェクトの Manage Project から **AVMP** を追加
 
 依存パッケージ(VRChat Avatars SDK / NDMF / Modular Avatar)は自動で入ります。
 
 ### unitypackage
 
-[Releases](https://github.com/MonakaLabo/AvatarVariantComposer/releases) から `AvatarVariantComposer-x.y.z.unitypackage` をダウンロードしてインポートします。NDMF と Modular Avatar は別途導入が必要です。
+[Releases](https://github.com/MonakaLabo/AvatarVariantManagementPanel/releases) から `AVMP-x.y.z.unitypackage` をダウンロードしてインポートします。NDMF と Modular Avatar は別途導入が必要です。
 
 ## 使い方(v0.1)
 
-1. Project ウィンドウで Create → AvatarVariantComposer → **Avatar Family** を作成
+1. Project ウィンドウで Create → AVMP → **Avatar Family** を作成
 2. Menu Slot を登録(例: `root` = ルートメニュー、`outfit` = 衣装トグル用サブメニュー)
-3. Create → AvatarVariantComposer → **Module** を作り、パラメータ・FX controller・メニューを登録
+3. Create → AVMP → **Module** を作り、パラメータ・FX controller・メニューを登録
 4. Family の Common Modules / 各 Variant の Modules に追加
-5. 各シーンのアバタールートに **AVC Variant** を付け、Family とバリアントを選択
+5. 各シーンのアバタールートに **AVMP Variant** を付け、Family とバリアントを選択
 6. Play またはアップロードで合成される。Family のインスペクターで同期ビット数と検証結果を確認できる
 
 ## リリース手順(開発者向け)

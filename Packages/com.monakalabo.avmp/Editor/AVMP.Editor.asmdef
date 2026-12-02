@@ -1,16 +1,21 @@
 {
-    "name": "AvatarVariantComposer.Runtime",
-    "rootNamespace": "MonakaLabo.AvatarVariantComposer",
+    "name": "AVMP.Editor",
+    "rootNamespace": "MonakaLabo.AVMP.Editor",
     "references": [
+        "AVMP.Runtime",
+        "nadena.dev.ndmf",
+        "nadena.dev.modular-avatar.core",
         "VRC.SDKBase",
         "VRC.SDK3A"
     ],
-    "includePlatforms": [],
+    "includePlatforms": [
+        "Editor"
+    ],
     "excludePlatforms": [],
     "allowUnsafeCode": false,
     "overrideReferences": false,
     "precompiledReferences": [],
-    "autoReferenced": true,
+    "autoReferenced": false,
     "defineConstraints": [],
     "versionDefines": [],
     "noEngineReferences": false

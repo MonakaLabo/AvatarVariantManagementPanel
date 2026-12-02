@@ -3,14 +3,14 @@ using System.IO;
 using UnityEditor;
 
 // 依存なしの独立アセンブリ。パッケージ側がコンパイルエラーでも動く。
-// Temp/avc_refresh を作ると、Unity が非フォーカスでも AssetDatabase.Refresh を実行する。
+// Temp/avmp_refresh を作ると、Unity が非フォーカスでも AssetDatabase.Refresh を実行する。
 [InitializeOnLoad]
-static class AvcTestRefresher
+static class AvmpTestRefresher
 {
-    const string Trigger = "Temp/avc_refresh";
+    const string Trigger = "Temp/avmp_refresh";
     static double _next;
 
-    static AvcTestRefresher()
+    static AvmpTestRefresher()
     {
         EditorApplication.update += () =>
         {

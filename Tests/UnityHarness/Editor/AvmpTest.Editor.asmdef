@@ -1,8 +1,8 @@
 {
-    "name": "AvcTest.Editor",
+    "name": "AvmpTest.Editor",
     "references": [
-        "AvatarVariantComposer.Runtime",
-        "AvatarVariantComposer.Editor",
+        "AVMP.Runtime",
+        "AVMP.Editor",
         "nadena.dev.ndmf",
         "VRC.SDKBase",
         "VRC.SDK3A"
