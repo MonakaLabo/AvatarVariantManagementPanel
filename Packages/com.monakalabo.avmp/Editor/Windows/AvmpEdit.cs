@@ -85,6 +85,28 @@ namespace MonakaLabo.AVMP.Editor.Windows
             EditorUtility.SetDirty(family);
         }
 
+        /// <summary>この scene の値の上書きをすべて解除する。</summary>
+        public static void ClearAllOverrides(AvatarFamily family, AvmpVariant v)
+        {
+            if (v.parameterOverrides.Count == 0) return;
+            Undo.RecordObject(family, "AVMP: 上書きをすべて解除");
+            v.parameterOverrides.Clear();
+            EditorUtility.SetDirty(family);
+        }
+
+        // ---------- Prefab ----------
+
+        /// <summary>Module の Prefab 設定を変更する(全 scene に適用)。</summary>
+        public static void SetPrefab(AvatarModule m, GameObject prefab, string objectName, string parentPath)
+        {
+            if (m.prefab == prefab && m.prefabObjectName == objectName && m.prefabParentPath == parentPath) return;
+            Undo.RecordObject(m, "AVMP: Prefab を編集");
+            m.prefab = prefab;
+            m.prefabObjectName = objectName ?? "";
+            m.prefabParentPath = (parentPath ?? "").Trim().Trim('/');
+            EditorUtility.SetDirty(m);
+        }
+
         static void Prune(AvmpVariant v) =>
             v.parameterOverrides.RemoveAll(o => !o.overrideDefault && !o.overrideSaved && !o.overrideSynced);
 

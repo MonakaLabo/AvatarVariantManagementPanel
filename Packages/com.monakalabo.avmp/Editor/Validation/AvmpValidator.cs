@@ -42,6 +42,7 @@ namespace MonakaLabo.AVMP.Editor.Validation
             CheckSlots(family, allModules, issues);
             CheckParameterConsistency(allModules, issues);
             foreach (var variant in family.variants) CheckVariant(family, variant, issues);
+            CheckBlueprints(family, issues);
 
             return issues;
         }
@@ -65,6 +66,22 @@ namespace MonakaLabo.AVMP.Editor.Validation
                 }
             }
             return bits;
+        }
+
+        /// <summary>scene ごとの Blueprint ID(最後に確認した値)の重複・未設定。</summary>
+        static void CheckBlueprints(AvatarFamily family, List<AvmpIssue> issues)
+        {
+            string Label(AvmpVariant v) => string.IsNullOrEmpty(v.displayName) ? v.id : v.displayName;
+            foreach (var g in family.variants.Where(v => !string.IsNullOrEmpty(v.knownBlueprintId)).GroupBy(v => v.knownBlueprintId).Where(g => g.Count() > 1))
+            {
+                issues.Add(new AvmpIssue(AvmpSeverity.Warning,
+                    $"{string.Join(", ", g.Select(Label))} のアバターが同じ Blueprint ID({g.Key})です。このままアップロードすると、後からアップロードした衣装で上書きされます。" +
+                    "片方の scene で Blueprint ID を外して(scene カードの右クリック →「Blueprint ID を外す」)、新しいアバターとしてアップロードしてください。"));
+            }
+            foreach (var v in family.variants.Where(v => !string.IsNullOrEmpty(v.blueprintCheckedAt) && string.IsNullOrEmpty(v.knownBlueprintId)))
+            {
+                issues.Add(new AvmpIssue(AvmpSeverity.Info, $"{Label(v)}: Blueprint ID が未設定です(初めてアップロードしたときに発行されます)。"));
+            }
         }
 
         static void CheckSlots(AvatarFamily family, List<AvatarModule> modules, List<AvmpIssue> issues)

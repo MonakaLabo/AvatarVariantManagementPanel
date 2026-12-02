@@ -172,6 +172,52 @@ static class AvmpTestRunner
             Check(AssetDatabase.GetAssetPath(created1) == $"{Dir}/Modules/Hoodie.asset" && v1.modules.Contains(created1), "edit: create module asset next to family");
             Check(AvmpEdit.UsedBy(family, outfit).Length == 2 && AvmpEdit.UsedBy(family, common).Length == 3, "edit: UsedBy");
 
+            // --- v0.6: 上書きの一括解除 ---
+            var vb = family.FindVariant("b");
+            var bOverrides = vb.parameterOverrides.Count;
+            Undo.IncrementCurrentGroup();
+            AvmpEdit.ClearAllOverrides(family, vb);
+            Check(bOverrides > 0 && vb.parameterOverrides.Count == 0, "v0.6: clear all overrides of a scene");
+            Undo.PerformUndo();
+            Check(family.FindVariant("b").parameterOverrides.Count == bOverrides, "v0.6: clear all overrides is undoable");
+            vb = family.FindVariant("b");
+            va = family.FindVariant("a");
+
+            // --- v0.6: Prefab ---
+            var gimmick = new GameObject("AvmpTestGimmick");
+            created.Add(gimmick);
+            var gimmickPrefab = PrefabUtility.SaveAsPrefabAsset(gimmick, $"{Dir}/Gimmick.prefab");
+            Undo.IncrementCurrentGroup();
+            AvmpEdit.SetPrefab(outfit, gimmickPrefab, "Gimmick_A", " /Armature/Hips/ ");
+            Check(outfit.prefab == gimmickPrefab && outfit.prefabObjectName == "Gimmick_A" && outfit.prefabParentPath == "Armature/Hips", "v0.6: set prefab (parent path trimmed)");
+            Undo.PerformUndo();
+            Check(outfit.prefab == null && string.IsNullOrEmpty(outfit.prefabParentPath), "v0.6: set prefab is undoable");
+
+            // --- v0.6: Blueprint ID ---
+            var pmType = AppDomain.CurrentDomain.GetAssemblies().Select(asm => asm.GetType("VRC.Core.PipelineManager")).FirstOrDefault(t => t != null);
+            Check(pmType != null, "v0.6: PipelineManager type found");
+            if (pmType != null)
+            {
+                var bpAvatar = new GameObject("AvmpTestBlueprint");
+                created.Add(bpAvatar);
+                var pm = bpAvatar.AddComponent(pmType);
+                var so = new SerializedObject(pm);
+                so.FindProperty("blueprintId").stringValue = "avtr_test_0001";
+                so.ApplyModifiedPropertiesWithoutUndo();
+                Check(AvmpBlueprint.Read(bpAvatar) == "avtr_test_0001", "v0.6: read blueprint id");
+                Check(AvmpBlueprint.Clear(bpAvatar) && AvmpBlueprint.Read(bpAvatar) == "", "v0.6: clear (detach) blueprint id");
+                var noPipeline = new GameObject("NoPipeline"); created.Add(noPipeline);
+                Check(AvmpBlueprint.Read(noPipeline) == "", "v0.6: no pipeline manager → empty");
+            }
+            va.knownBlueprintId = vb.knownBlueprintId = "avtr_dup";
+            va.blueprintCheckedAt = vb.blueprintCheckedAt = "2026-12-02 00:00";
+            Check(AvmpValidator.Validate(family).Any(i => i.severity == AvmpSeverity.Warning && i.message.Contains("avtr_dup")), "v0.6: duplicate blueprint id warning");
+            vb.knownBlueprintId = "";
+            var bpIssues = AvmpValidator.Validate(family);
+            Check(!bpIssues.Any(i => i.message.Contains("avtr_dup")) && bpIssues.Any(i => i.severity == AvmpSeverity.Info && i.message.Contains("Blueprint")), "v0.6: no duplicate after detach, unset is info");
+            AvmpBlueprint.SyncLoaded(family); // scene 未設定でも例外にならない
+            Check(AvmpBlueprint.Refresh(family).Contains("scene 未設定"), "v0.6: refresh reports scenes without a scene asset");
+
             // --- ウィンドウ描画(非フォーカスでも OnGUI を同期実行して例外を拾う) ---
             var errors = new List<string>();
             Application.LogCallback onLog = (msg, stack, type) =>
@@ -195,8 +241,13 @@ static class AvmpTestRunner
                 w.selectedVariantId = "a"; Draw("manage / scene a (with override)");
                 w.selectedVariantId = "b"; Draw("manage / scene b (excluded common)");
                 w.sub = AvmpWindow.SubTab.Menu; Draw("manage / menu placeholder");
+                AvmpEdit.SetPrefab(outfit, gimmickPrefab, "Gimmick_A", "Armature");
+                w.sub = AvmpWindow.SubTab.Prefab; w.selectedVariantId = null; Draw("manage / prefab / no scene");
+                w.selectedVariantId = "a"; Draw("manage / prefab / scene a (shared outfit)");
+                w.selectedVariantId = "b"; Draw("manage / prefab / scene b (excluded common)");
                 w.top = AvmpWindow.TopTab.Edit; w.sub = AvmpWindow.SubTab.Parameter; w.editingModule = common; Draw("edit / parameter");
                 w.sub = AvmpWindow.SubTab.Layer; Draw("edit / layer");
+                w.sub = AvmpWindow.SubTab.Prefab; w.editingModule = outfit; Draw("edit / prefab");
                 w.editingModule = null; Draw("edit / no module");
             }
             finally

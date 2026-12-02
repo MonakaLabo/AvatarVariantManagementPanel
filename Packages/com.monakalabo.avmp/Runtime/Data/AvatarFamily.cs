@@ -22,6 +22,11 @@ namespace MonakaLabo.AVMP
         [Tooltip("任意。ウィンドウから開くためのシーン参照(SceneAsset は Editor 専用なので Object で持つ)")]
         public UnityEngine.Object sceneHint;
 
+        [Tooltip("最後に確認した、この scene のアバターの Blueprint ID(重複チェック用。AVMP が自動で更新する)")]
+        public string knownBlueprintId;
+        [Tooltip("Blueprint ID を最後に確認した日時(空なら未確認)")]
+        public string blueprintCheckedAt;
+
         /// <summary>このバリアントでの実効値(上書きを適用したコピー)。Type と Name は上書きしない。</summary>
         public AvmpParameter Effective(AvmpParameter p)
         {
