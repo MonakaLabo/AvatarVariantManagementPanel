@@ -257,8 +257,8 @@ Packages/com.monakalabo.avmp/
 
 | 版 | 内容 |
 | --- | --- |
-| v0.1 | データモデル、AVMP Variant、NDMFプラグイン(MAコンポーネント生成)、最小のインスペクター |
-| v0.2 | AVMP ウィンドウ: 管理画面の Parameter タブ(3ペイン、sceneごとの上書き編集)、sceneの追加 |
+| v0.1 ✅ | データモデル、AVMP Variant、NDMFプラグイン(MAコンポーネント生成)、最小のインスペクター |
+| v0.2 ✅ | AVMP ウィンドウ: 管理画面の Parameter タブ(3ペイン、sceneごとの上書き編集)、sceneの追加 |
 | v0.3 | 共通Moduleの編集タブ、Menu / Layer タブ(animationのパス検証含む) |
 | v0.4 | 既存アバターからの切り出しウィザード |
 | v0.5 | Prefab Module、パラメータ上書きUIの充実、Release/VPM公開 |

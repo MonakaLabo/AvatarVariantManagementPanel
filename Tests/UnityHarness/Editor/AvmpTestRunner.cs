@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using MonakaLabo.AVMP;
 using MonakaLabo.AVMP.Editor.Validation;
+using MonakaLabo.AVMP.Editor.Windows;
 using nadena.dev.ndmf;
 using UnityEditor;
 using UnityEditor.Animations;
@@ -144,6 +145,62 @@ static class AvmpTestRunner
             Check(!btop.networkSynced, "b: Outfit_Top sync overridden to local");
             Check(top.networkSynced, "a: Outfit_Top still synced (override is per variant)");
             Check(!FxLayers(b).Contains("AVMP_Test_Common"), "b: excluded common layer absent");
+
+            // --- AvmpEdit(ウィンドウからのデータ変更) ---
+            var va = family.FindVariant("a");
+            var commonA = common.parameters[0];
+            AvmpEdit.SetOverride(family, va, commonA, AvmpOverrideField.Default, 1);
+            Check(AvmpEdit.IsOverridden(va, "Common_A", AvmpOverrideField.Default) && Mathf.Approximately(va.Effective(commonA).defaultValue, 1), "edit: override default");
+            AvmpEdit.SetOverride(family, va, commonA, AvmpOverrideField.Default, 0);
+            Check(AvmpEdit.FindOverride(va, "Common_A") == null, "edit: setting the definition value removes the override");
+            AvmpEdit.SetOverride(family, va, commonA, AvmpOverrideField.Synced, 0);
+            Check(AvmpValidator.CountSyncedBits(family, va) == 9, "edit: sync override reduces bits");
+            AvmpEdit.ClearOverride(family, va, "Common_A", AvmpOverrideField.Synced);
+            Check(va.parameterOverrides.Count == 0, "edit: clear override");
+            AvmpEdit.SetExcluded(family, va, common, true);
+            Check(!family.ResolveModules(va).Contains(common), "edit: exclude common module");
+            AvmpEdit.SetExcluded(family, va, common, false);
+            Check(family.ResolveModules(va).Contains(common), "edit: un-exclude common module");
+            var v1 = AvmpEdit.AddVariant(family, null, "My Scene!");
+            var v2 = AvmpEdit.AddVariant(family, null, "My Scene!");
+            Check(v1.id == "My_Scene" && v2.id == "My_Scene_2", $"edit: unique variant ids ({v1.id}, {v2.id})");
+            var created1 = AvmpEdit.CreateModule(family, "Hoodie");
+            AvmpEdit.AddVariantModule(family, v1, created1);
+            Check(AssetDatabase.GetAssetPath(created1) == $"{Dir}/Modules/Hoodie.asset" && v1.modules.Contains(created1), "edit: create module asset next to family");
+            Check(AvmpEdit.UsedBy(family, outfit).Length == 2 && AvmpEdit.UsedBy(family, common).Length == 3, "edit: UsedBy");
+
+            // --- ウィンドウ描画(非フォーカスでも OnGUI を同期実行して例外を拾う) ---
+            var errors = new List<string>();
+            Application.LogCallback onLog = (msg, stack, type) =>
+            {
+                if (type == LogType.Exception || type == LogType.Error) errors.Add(msg);
+            };
+            Application.logMessageReceived += onLog;
+            var w = AvmpWindow.Open(family);
+            var repaintNow = typeof(EditorWindow).GetMethod("RepaintImmediately", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            void Draw(string what)
+            {
+                errors.Clear();
+                var before = AvmpWindow.CompletedGuiCount;
+                repaintNow?.Invoke(w, null);
+                Check(AvmpWindow.CompletedGuiCount > before && errors.Count == 0, $"window: {what} {(errors.Count > 0 ? string.Join(" | ", errors) : "")}");
+            }
+            try
+            {
+                w.top = AvmpWindow.TopTab.Manage; w.sub = AvmpWindow.SubTab.Parameter; w.selectedVariantId = null; Draw("manage / no scene");
+                AvmpEdit.SetOverride(family, va, commonA, AvmpOverrideField.Synced, 0);
+                w.selectedVariantId = "a"; Draw("manage / scene a (with override)");
+                w.selectedVariantId = "b"; Draw("manage / scene b (excluded common)");
+                w.sub = AvmpWindow.SubTab.Menu; Draw("manage / menu placeholder");
+                w.top = AvmpWindow.TopTab.Edit; w.sub = AvmpWindow.SubTab.Parameter; w.editingModule = common; Draw("edit / parameter");
+                w.sub = AvmpWindow.SubTab.Layer; Draw("edit / layer");
+                w.editingModule = null; Draw("edit / no module");
+            }
+            finally
+            {
+                Application.logMessageReceived -= onLog;
+                w.Close();
+            }
         }
         catch (Exception e)
         {

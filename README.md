@@ -26,15 +26,17 @@
 
 [Releases](https://github.com/MonakaLabo/AvatarVariantManagementPanel/releases) から `AVMP-x.y.z.unitypackage` をダウンロードしてインポートします。NDMF と Modular Avatar は別途導入が必要です。
 
-## 使い方(v0.1)
+## 使い方(v0.2)
 
-1. Project ウィンドウで Create → AVMP → **Avatar Family** を作成
-2. Menu Slot を登録(例: `root` = ルートメニュー、`outfit` = 衣装トグル用サブメニュー)
-3. Create → AVMP → **Module** を作り、パラメータ・FX controller・メニューを登録
-4. Family の Common Modules / 各 Variant の Modules に追加
-5. 各シーンのアバタールートに **AVMP Variant** を付け、Family とバリアントを選択
-6. Play またはアップロードで合成される。Family のインスペクターで同期ビット数と検証結果を確認できる
-
+1. Project ウィンドウで Create → AVMP → **Avatar Family** を作成し、ダブルクリック(または Tools → AVMP → Panel)で AVMP ウィンドウを開く
+2. 「sceneの追加・共通Moduleの編集」タブ
+   - scene(衣装ごとのシーン)を追加し、「付ける」でシーンのアバターに **AVMP Variant** を付けて保存
+   - 共通 Module を作成し、パラメータを編集(全 scene に適用)。Menu / Layer / Prefab は暫定でアセットの項目をそのまま編集
+3. 「管理画面」タブ
+   - 中央の scene カードで、共通除外の件数・個別 Module の件数・同期 bit 数(256 超で赤)を確認
+   - scene を選ぶと、左ペインでその scene だけの値(Default / Saved / Sync)を上書きできる。上書きしたセルはオレンジ、右クリックで解除。見出しのチェックで共通 Module を除外
+   - 右ペインで、その scene の個別 Module のパラメータを編集・新規作成
+4. Play またはアップロードで合成される(Menu Slot や Base は、今は Family のインスペクターで設定)
 ## リリース手順(開発者向け)
 
 `package.json` の version を上げてコミットし、同じ番号のタグ(`v0.1.0` など)を push すると、GitHub Actions が zip / unitypackage を Release に添付します。VPM リスティングは [MonakaLabo/vpm](https://github.com/MonakaLabo/vpm) が全パッケージの Release から生成します。

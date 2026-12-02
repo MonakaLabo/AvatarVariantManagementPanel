@@ -10,6 +10,11 @@ namespace MonakaLabo.AVMP.Editor.Inspector
     {
         public override void OnInspectorGUI()
         {
+            if (GUILayout.Button("AVMP ウィンドウで開く", GUILayout.Height(28)))
+            {
+                global::MonakaLabo.AVMP.Editor.Windows.AvmpWindow.Open((AvatarFamily)target);
+            }
+            EditorGUILayout.Space();
             DrawDefaultInspector();
 
             var family = (AvatarFamily)target;
