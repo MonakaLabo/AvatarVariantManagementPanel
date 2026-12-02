@@ -17,7 +17,7 @@
 
 ### ALCOM / VCC(推奨)
 
-1. ALCOM / VCC の Packages → Add Repository に VPM リスティングの URL を追加(公開時に案内)
+1. ALCOM / VCC の Packages → Add Repository に `https://monakalabo.github.io/vpm/index.json` を追加
 2. プロジェクトの Manage Project から **AVMP** を追加
 
 依存パッケージ(VRChat Avatars SDK / NDMF / Modular Avatar)は自動で入ります。
@@ -37,7 +37,7 @@
 
 ## リリース手順(開発者向け)
 
-`package.json` の version を上げてコミットし、同じ番号のタグ(`v0.1.0` など)を push すると、GitHub Actions が zip / unitypackage を Release に添付します。VPM リスティング(GitHub Pages)の更新は、リポジトリが Public のときだけ行われます。
+`package.json` の version を上げてコミットし、同じ番号のタグ(`v0.1.0` など)を push すると、GitHub Actions が zip / unitypackage を Release に添付します。VPM リスティングは [MonakaLabo/vpm](https://github.com/MonakaLabo/vpm) が全パッケージの Release から生成します。
 
 ## ライセンス
 

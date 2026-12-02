@@ -166,6 +166,8 @@ Optimizing フェーズ(MAの後)
 | Warning | controller内で使われているパラメータがModule(とVRChat組み込みパラメータ)に無い |
 | Warning | メニュー1階層の項目数が8を超える |
 | Warning | Module内のレイヤーでWrite Defaultsが混在している |
+| Warning | 2つのバリアントのシーンが同じ Blueprint ID を指している / 未設定 |
+| Warning | アニメーションが参照するパス(例: `Outfit/Hoodie`)が、そのバリアントのシーンのアバターに存在しない(共通Moduleが特定衣装にしかないオブジェクトを触っている、などの検出) |
 | Info | どのバリアントにも使われていないModule |
 
 VRChat組み込みパラメータ(`GestureLeft`, `IsLocal`, `Viseme` など)は内蔵リストで除外する。
@@ -213,10 +215,10 @@ Packages/com.monakalabo.avmp/
 - 配布: GitHub Actions でタグ push → Release(zip + package.json)→ VPMリスティング(index.json)を生成。lilToonExMain と同じ方式。
 - 導入: ALCOM/VCC に リポジトリURL を追加 → パッケージ追加(推奨)。Release の unitypackage も併記する。
 
-### 8.1 配布に関する注意(要判断)
+### 8.1 配布
 
-1. **Privateリポジトリのままでは VPM 配布できない**。Releaseのzipが外部からダウンロードできず、また無料プランではPrivateリポジトリでGitHub Pagesが使えないため。公開時にPublicへ切り替えるか、別の公開リポジトリへ配布物だけ載せる必要がある。
-2. **VPMリスティングの統合を推奨**。lilToonExMain のリスティングID が `com.monakalabo.vpm` なので、同じIDで別のindex.jsonを作るとALCOM/VCC上で衝突する。`MonakaLabo/vpm` のような共通リスティング用リポジトリを1つ作り、各パッケージのReleaseを集約して1つのindex.jsonにするのが筋が良い(利用者もURL1つで全パッケージを追加できる)。
+- 本リポジトリは開発中Private、配布開始時にPublicへ切り替える(Privateのままだと、Releaseのzipを ALCOM/VCC がダウンロードできないため)。
+- VPMリスティングは MonakaLabo 共通のもの(`MonakaLabo/vpm`、ID `com.monakalabo.listing`)に集約する。各パッケージのリポジトリは Release(zip + package.json)を作るだけで、index.json は共通リスティング側が全パッケージのReleaseから生成する。利用者は URL 1つで MonakaLabo の全パッケージを追加できる。
 
 ## 9. スコープ外(v1)
 
@@ -234,9 +236,12 @@ Packages/com.monakalabo.avmp/
 | v0.4 | 既存アバターからの切り出しウィザード |
 | v0.5 | Prefab Module、パラメータ上書きUIの充実、Release/VPM公開 |
 
-## 11. 決めてほしいこと
+## 11. 決定事項(2026-12-02)
 
-1. ツール名「AVMP」(略称 AVC)でよいか
-2. 依存先を MA 必須としてよいか(VRCFury 主体の運用ではない前提)
-3. バリアントは「別Blueprint ID(別アバターとしてアップロード)」か「同一IDに上書き」か。同一IDの場合、Savedパラメータの値がバリアント間で引き継がれるので、パラメータ名の付け方に方針が要る
-4. 配布時に本リポジトリをPublicにするか、共通VPMリスティング(8.1)を作るか
+1. 名称は **Avatar Variant Management Panel(AVMP)**。パッケージID `com.monakalabo.avmp`、リポジトリ `MonakaLabo/AvatarVariantManagementPanel`
+2. Modular Avatar を必須依存とする
+3. **バリアント(衣装)ごとに別の Blueprint ID** でアップロードする。帰結:
+   - Saved パラメータの値はバリアント間で引き継がれない(衣装ごとに独立)。各衣装の初期状態は既定値で決まるので、`ParameterOverrides` で衣装ごとの既定値を指定できることが重要になる
+   - パラメータ名はバリアント間で揃っていなくても動作上は問題ない。ただし共通Moduleのパラメータ名は全衣装で同一になるので、OSCツール等の外部連携は共通Moduleに寄せると扱いやすい
+   - Family ウィンドウでは、各バリアントのシーン上の Blueprint ID(Pipeline Manager)を表示し、未設定や重複(2つの衣装が同じIDを指している)を検証で警告する
+4. 配布時に本リポジトリを Public にする。リスティングは共通リスティング(8.1)
