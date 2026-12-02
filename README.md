@@ -36,7 +36,8 @@
    - 中央の scene カードで、共通除外の件数・個別 Module の件数・同期 bit 数(256 超で赤)を確認
    - scene を選ぶと、左ペインでその scene だけの値(Default / Saved / Sync)を上書きできる。上書きしたセルはオレンジ、右クリックで解除。見出しのチェックで共通 Module を除外
    - 右ペインで、その scene の個別 Module のパラメータを編集・新規作成
-4. Play またはアップロードで合成される(Menu Slot や Base は、今は Family のインスペクターで設定)
+4. 既存の改変から移行するときは、scene を2つ以上追加して **統合開始** を押す。各 scene のアバターを調べ、同じ中身のギミック(パラメータ・FXレイヤー・メニュー項目のまとまり、MA 対応 Prefab)を照合して、Base / 共通 / 一部共通 / 個別 に分類した提案を表示する(今は表示のみ。適用は v0.5 予定)
+5. Play またはアップロードで合成される(Menu Slot や Base は、今は Family のインスペクターで設定)
 ## リリース手順(開発者向け)
 
 `package.json` の version を上げてコミットし、同じ番号のタグ(`v0.1.0` など)を push すると、GitHub Actions が zip / unitypackage を Release に添付します。VPM リスティングは [MonakaLabo/vpm](https://github.com/MonakaLabo/vpm) が全パッケージの Release から生成します。

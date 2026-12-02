@@ -146,6 +146,9 @@ static class AvmpTestRunner
             Check(top.networkSynced, "a: Outfit_Top still synced (override is per variant)");
             Check(!FxLayers(b).Contains("AVMP_Test_Common"), "b: excluded common layer absent");
 
+            // --- 統合 第1段階 ---
+            AvmpIntegrationTest.Run(Dir, Check);
+
             // --- AvmpEdit(ウィンドウからのデータ変更) ---
             var va = family.FindVariant("a");
             var commonA = common.parameters[0];
