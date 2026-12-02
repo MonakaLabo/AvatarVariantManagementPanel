@@ -22,11 +22,18 @@ static class AvmpScanReportTrigger
             if (EditorApplication.timeSinceStartup < _next || EditorApplication.isCompiling) return;
             _next = EditorApplication.timeSinceStartup + 1.0;
             if (!File.Exists(Trigger)) return;
-            var path = File.ReadAllText(Trigger).Trim();
+            // 中身: "Family のパス" または "Family のパス|試しに使う Base FX のパス"(アセットは書き換えない)
+            var parts = File.ReadAllText(Trigger).Trim().Split('|');
+            var path = parts[0];
             File.Delete(Trigger);
             try
             {
                 var family = AssetDatabase.LoadAssetAtPath<AvatarFamily>(path);
+                if (family != null && parts.Length > 1)
+                {
+                    family = UnityEngine.Object.Instantiate(family);
+                    family.baseFx = AssetDatabase.LoadAssetAtPath<UnityEngine.RuntimeAnimatorController>(parts[1]);
+                }
                 File.WriteAllText(ReportPath, family == null
                     ? $"Family が見つかりません: {path}"
                     : AvmpScanReport.Build(new AvmpIntegrationScanner().Scan(family)));

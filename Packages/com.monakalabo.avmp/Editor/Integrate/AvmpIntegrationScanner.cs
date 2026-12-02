@@ -310,6 +310,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
 
             if (baseFx != null)
             {
+                if (baseParams == null) baseParams = scans.Select(s => s.originalParams).FirstOrDefault(p => p != null);
                 result.notes.Add($"Base(素体標準)は Family の Base FX「{baseFx.name}」を基準に判定しました。");
             }
             else
