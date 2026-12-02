@@ -218,6 +218,69 @@ static class AvmpTestRunner
             AvmpBlueprint.SyncLoaded(family); // scene 未設定でも例外にならない
             Check(AvmpBlueprint.Refresh(family).Contains("scene 未設定"), "v0.6: refresh reports scenes without a scene asset");
 
+            // --- v0.7: Menu タブ ---
+            var planA = AvmpMenuLayer.Plan(family, va, rootMenu);
+            var rootDest = planA.FirstOrDefault(d => d.menu == rootMenu);
+            var outfitDest = planA.FirstOrDefault(d => d.menu == outfitMenu);
+            Check(rootDest != null && rootDest.baseCount == 1 && rootDest.AddedCount == 1 && rootDest.added[0].module == common, "v0.7: menu plan root slot = base 1 + common 1");
+            Check(outfitDest != null && outfitDest.depth == 1 && outfitDest.Total == 1 && outfitDest.added[0].module == outfit, "v0.7: menu plan outfit slot is a child with 1 item");
+            Check(AvmpMenuLayer.Plan(family, vb, rootMenu).First(d => d.menu == rootMenu).AddedCount == 0, "v0.7: menu plan of b has no excluded common item");
+            Check(AvmpMenuLayer.SubMenuPaths(rootMenu).SequenceEqual(new[] { "Outfit" }), "v0.7: sub menu paths");
+            Undo.IncrementCurrentGroup();
+            var pathEntry = AvmpEdit.AddMenuEntry(outfit);
+            AvmpEdit.SetMenuEntry(outfit, pathEntry, "", "/Outfit/", Save(MakeMenu(("Extra", "Outfit_Top")), "Menu_Extra"));
+            Check(pathEntry.targetPath == "Outfit" && string.IsNullOrEmpty(pathEntry.slotId), "v0.7: menu entry by path (trimmed)");
+            var planPath = AvmpMenuLayer.Plan(family, va, rootMenu);
+            Check(planPath.Count == 2 && planPath.First(d => d.menu == outfitMenu).AddedCount == 2, "v0.7: path entry to the same menu merges into the slot");
+            AvmpEdit.SetMenuEntry(outfit, pathEntry, "", "Nope", pathEntry.menu);
+            Check(AvmpMenuLayer.Plan(family, va, rootMenu).Any(d => d.label.Contains("見つからない")), "v0.7: unknown path is reported (goes to root)");
+            AvmpEdit.SetMenuEntry(outfit, pathEntry, "outfit", "ignored", pathEntry.menu);
+            Check(pathEntry.slotId == "outfit" && pathEntry.targetPath == "", "v0.7: slot entry clears the path");
+            Undo.IncrementCurrentGroup();
+            AvmpEdit.RemoveMenuEntry(outfit, pathEntry);
+            Check(outfit.menuEntries.Count == 1, "v0.7: remove menu entry");
+            Undo.PerformUndo();
+            Check(outfit.menuEntries.Count == 2, "v0.7: menu entry edits are undoable");
+            Undo.PerformUndo();
+            Check(outfit.menuEntries.Count == 1, "v0.7: undo back to the original menu entries");
+            var slotX = AvmpEdit.AddSlot(family, "衣装 X", outfitMenu, "outfit");
+            var slotY = AvmpEdit.AddSlot(family, "", outfitMenu, slotX.id);
+            Check(slotX.id != slotY.id && !string.IsNullOrEmpty(slotX.id) && family.menuSlots.Count(s => s.id == slotX.id) == 1, $"v0.7: add slot with unique id ({slotX.id}, {slotY.id})");
+            AvmpEdit.RemoveSlot(family, slotX);
+            Check(slotY.parentSlotId == "outfit" && family.FindSlot(slotX.id) == null, "v0.7: remove slot re-parents children");
+            AvmpEdit.RemoveSlot(family, slotY);
+            Check(AvmpEdit.ModulesUsingSlot(family, "outfit").SequenceEqual(new[] { outfit }), "v0.7: modules using slot");
+
+            // --- v0.7: Layer タブ ---
+            var commonLayers = AvmpMenuLayer.Layers(common.layers[0].controller);
+            Check(commonLayers.Count == 1 && commonLayers[0].layer == "AVMP_Test_Common", "v0.7: list controller layers");
+            var lay = AvmpEdit.AddLayer(outfit);
+            AvmpEdit.SetLayer(outfit, lay, VRCAvatarDescriptor.AnimLayerType.Gesture, baseFx, false);
+            Check(outfit.layers.Count == 2 && lay.layerType == VRCAvatarDescriptor.AnimLayerType.Gesture && lay.controller == baseFx && !lay.matchAvatarWriteDefaults, "v0.7: add / set layer");
+            AvmpEdit.RemoveLayer(outfit, lay);
+            Check(outfit.layers.Count == 1, "v0.7: remove layer");
+
+            var pathAvatar = new GameObject("AvmpTestPaths");
+            created.Add(pathAvatar);
+            new GameObject("Body").transform.SetParent(pathAvatar.transform);
+            new GameObject("Armature").transform.SetParent(pathAvatar.transform);
+            var gimmick2 = new GameObject("Gimmick2");
+            created.Add(gimmick2);
+            new GameObject("Child").transform.SetParent(gimmick2.transform);
+            var gimmick2Prefab = PrefabUtility.SaveAsPrefabAsset(gimmick2, $"{Dir}/Gimmick2.prefab");
+            var pathModule = ScriptableObject.CreateInstance<AvatarModule>();
+            pathModule.prefab = gimmick2Prefab; pathModule.prefabObjectName = "Gimmick_B"; pathModule.prefabParentPath = "Armature";
+            var clip = new AnimationClip { name = "PathTest" };
+            foreach (var p in new[] { "", "Body", "Nope", "Armature/Gimmick_B", "Armature/Gimmick_B/Child", "Armature/Gimmick_B/Missing" })
+            {
+                AnimationUtility.SetEditorCurve(clip, EditorCurveBinding.FloatCurve(p, typeof(GameObject), "m_IsActive"), AnimationCurve.Constant(0, 1, 1));
+            }
+            var missingPaths = AvmpMenuLayer.MissingPaths(clip, pathAvatar.transform, new[] { pathModule });
+            Check(missingPaths.OrderBy(x => x).SequenceEqual(new[] { "Armature/Gimmick_B/Missing", "Nope" }), $"v0.7: missing animation paths (prefab-generated objects count) ({string.Join(", ", missingPaths)})");
+            Check(AvmpMenuLayer.MissingPaths(clip, pathAvatar.transform, new AvatarModule[0]).Count == 4, "v0.7: without the module, prefab paths are missing");
+            Object.DestroyImmediate(pathModule);
+            Object.DestroyImmediate(clip);
+
             // --- ウィンドウ描画(非フォーカスでも OnGUI を同期実行して例外を拾う) ---
             var errors = new List<string>();
             Application.LogCallback onLog = (msg, stack, type) =>
@@ -240,13 +303,17 @@ static class AvmpTestRunner
                 AvmpEdit.SetOverride(family, va, commonA, AvmpOverrideField.Synced, 0);
                 w.selectedVariantId = "a"; Draw("manage / scene a (with override)");
                 w.selectedVariantId = "b"; Draw("manage / scene b (excluded common)");
-                w.sub = AvmpWindow.SubTab.Menu; Draw("manage / menu placeholder");
+                w.sub = AvmpWindow.SubTab.Menu; w.selectedVariantId = null; Draw("manage / menu / no scene");
+                w.selectedVariantId = "a"; Draw("manage / menu / scene a (plan)");
+                w.sub = AvmpWindow.SubTab.Layer; Draw("manage / layer / scene a");
+                w.selectedVariantId = null; Draw("manage / layer / no scene");
                 AvmpEdit.SetPrefab(outfit, gimmickPrefab, "Gimmick_A", "Armature");
                 w.sub = AvmpWindow.SubTab.Prefab; w.selectedVariantId = null; Draw("manage / prefab / no scene");
                 w.selectedVariantId = "a"; Draw("manage / prefab / scene a (shared outfit)");
                 w.selectedVariantId = "b"; Draw("manage / prefab / scene b (excluded common)");
                 w.top = AvmpWindow.TopTab.Edit; w.sub = AvmpWindow.SubTab.Parameter; w.editingModule = common; Draw("edit / parameter");
                 w.sub = AvmpWindow.SubTab.Layer; Draw("edit / layer");
+                w.sub = AvmpWindow.SubTab.Menu; Draw("edit / menu (slot editor)");
                 w.sub = AvmpWindow.SubTab.Prefab; w.editingModule = outfit; Draw("edit / prefab");
                 w.editingModule = null; Draw("edit / no module");
             }

@@ -5,6 +5,7 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using VRC.SDK3.Avatars.Components;
+using VRC.SDK3.Avatars.ScriptableObjects;
 
 namespace MonakaLabo.AVMP.Editor.Windows
 {
@@ -104,6 +105,104 @@ namespace MonakaLabo.AVMP.Editor.Windows
             m.prefab = prefab;
             m.prefabObjectName = objectName ?? "";
             m.prefabParentPath = (parentPath ?? "").Trim().Trim('/');
+            EditorUtility.SetDirty(m);
+        }
+
+        // ---------- Menu ----------
+
+        public static AvmpMenuEntry AddMenuEntry(AvatarModule m, string slotId = "", string targetPath = "")
+        {
+            Undo.RecordObject(m, "AVMP: メニューを追加");
+            var e = new AvmpMenuEntry { slotId = slotId ?? "", targetPath = targetPath ?? "" };
+            m.menuEntries.Add(e);
+            EditorUtility.SetDirty(m);
+            return e;
+        }
+
+        /// <summary>差し込み先とメニューを変更する。slotId を指定すると targetPath は使わない。</summary>
+        public static void SetMenuEntry(AvatarModule m, AvmpMenuEntry e, string slotId, string targetPath, VRCExpressionsMenu menu)
+        {
+            slotId = slotId ?? "";
+            targetPath = string.IsNullOrEmpty(slotId) ? (targetPath ?? "").Trim().Trim('/') : "";
+            if (e.slotId == slotId && (e.targetPath ?? "") == targetPath && e.menu == menu) return;
+            Undo.RecordObject(m, "AVMP: メニューを編集");
+            e.slotId = slotId;
+            e.targetPath = targetPath;
+            e.menu = menu;
+            EditorUtility.SetDirty(m);
+        }
+
+        public static void RemoveMenuEntry(AvatarModule m, AvmpMenuEntry e)
+        {
+            Undo.RecordObject(m, "AVMP: メニューを外す");
+            m.menuEntries.Remove(e);
+            EditorUtility.SetDirty(m);
+        }
+
+        public static AvmpMenuSlot AddSlot(AvatarFamily family, string displayName, VRCExpressionsMenu menu, string parentSlotId = "")
+        {
+            Undo.RecordObject(family, "AVMP: Menu Slot を追加");
+            var baseId = Regex.Replace(displayName ?? "", "[^A-Za-z0-9_-]", "_").Trim('_');
+            if (string.IsNullOrEmpty(baseId)) baseId = menu != null ? Regex.Replace(menu.name, "[^A-Za-z0-9_-]", "_").Trim('_') : "";
+            if (string.IsNullOrEmpty(baseId)) baseId = "slot";
+            var id = baseId;
+            for (var i = 2; family.menuSlots.Any(s => s.id == id); i++) id = $"{baseId}_{i}";
+            var slot = new AvmpMenuSlot { id = id, displayName = displayName ?? "", menu = menu, parentSlotId = parentSlotId ?? "" };
+            family.menuSlots.Add(slot);
+            EditorUtility.SetDirty(family);
+            return slot;
+        }
+
+        public static void SetSlot(AvatarFamily family, AvmpMenuSlot s, string displayName, VRCExpressionsMenu menu, string parentSlotId)
+        {
+            parentSlotId = parentSlotId == s.id ? "" : parentSlotId ?? "";
+            if (s.displayName == displayName && s.menu == menu && (s.parentSlotId ?? "") == parentSlotId) return;
+            Undo.RecordObject(family, "AVMP: Menu Slot を編集");
+            s.displayName = displayName ?? "";
+            s.menu = menu;
+            s.parentSlotId = parentSlotId;
+            EditorUtility.SetDirty(family);
+        }
+
+        /// <summary>Slot を外す。子 Slot は1つ上の親に付け替える(外す前の確認には ModulesUsingSlot を使う)。</summary>
+        public static void RemoveSlot(AvatarFamily family, AvmpMenuSlot s)
+        {
+            Undo.RecordObject(family, "AVMP: Menu Slot を外す");
+            family.menuSlots.Remove(s);
+            foreach (var c in family.menuSlots.Where(c => c.parentSlotId == s.id)) c.parentSlotId = s.parentSlotId;
+            EditorUtility.SetDirty(family);
+        }
+
+        /// <summary>この Slot にメニューを入れている Module。</summary>
+        public static AvatarModule[] ModulesUsingSlot(AvatarFamily family, string slotId) =>
+            family.commonModules.Concat(family.variants.SelectMany(v => v.modules)).Where(m => m != null).Distinct()
+                .Where(m => m.menuEntries.Any(e => e.slotId == slotId)).ToArray();
+
+        // ---------- Layer ----------
+
+        public static AvmpLayer AddLayer(AvatarModule m)
+        {
+            Undo.RecordObject(m, "AVMP: レイヤーを追加");
+            var l = new AvmpLayer();
+            m.layers.Add(l);
+            EditorUtility.SetDirty(m);
+            return l;
+        }
+
+        public static void SetLayer(AvatarModule m, AvmpLayer l, VRCAvatarDescriptor.AnimLayerType type, RuntimeAnimatorController controller, bool matchWriteDefaults)
+        {
+            if (l.layerType == type && l.controller == controller && l.matchAvatarWriteDefaults == matchWriteDefaults) return;
+            Undo.RecordObject(m, "AVMP: レイヤーを編集");
+            l.layerType = type;
+            l.controller = controller;
+            l.matchAvatarWriteDefaults = matchWriteDefaults;
+            EditorUtility.SetDirty(m);
+        }
+
+        public static void RemoveLayer(AvatarModule m, AvmpLayer l)
+        {
+            Undo.RecordObject(m, "AVMP: レイヤーを外す");
+            m.layers.Remove(l);
             EditorUtility.SetDirty(m);
         }
 

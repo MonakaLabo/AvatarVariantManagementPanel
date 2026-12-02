@@ -151,8 +151,8 @@ Optimizing フェーズ(MAの後)
 - sceneカードの右クリック(v0.6): 「この scene の値の上書きをすべて解除」(確認あり、Undo 可) / 「Blueprint ID を確認(全 scene)」 / 「Blueprint ID を外す…」(SDK の Detach と同じ。確認あり、scene は保存しない)。
 - 2段目タブごとの中身:
   - **Parameter**: Name / Type / Default / Saved / Sync の表
-  - **Menu**: Slot構造のツリー。各Moduleのメニュー項目がどのSlotに入るか、Slotごとの項目数(8超で警告)
-  - **Layer**: controller ごとのレイヤー一覧と、その下に animation(読み取り専用)。参照パスが選択中sceneのアバターに無ければ警告
+  - **Menu**(v0.7): 左右のペインで、各Moduleのメニューの差し込み先(Slot、またはサブメニュー名のパス。▼でアバターのメニューから選べる)とメニューを編集。scene を選ぶと右ペインの下に**その scene のメニュー構成**(Slot の親子順、もとからある項目数 + 各Moduleが入れる項目、8超で赤)を出す。パス指定の先が Slot と同じメニューなら、その Slot にまとめて数える。アバターのメニューは、Base を差し替える設定なら Family の Base Menu、そうでなければ開いている scene のアバターのもの
+  - **Layer**(v0.7): Moduleごとの controller(Playable Layer の種類・WD合わせ)を編集し、折りたたみの中に controller のレイヤーと animation の一覧(読み取り専用。ダブルクリックで ping)。scene を選んでいて、その scene が開いていれば、animation が動かすオブジェクトのパスがアバターにあるか確認し、無ければ ⚠。ビルド時に Module の Prefab として生成されるオブジェクト(置き場所/生成名 以下)は Prefab の中を探す。結果はシーン・アセットの変更や Undo まで覚えておく
   - **Prefab**(v0.6): Moduleに付いたPrefab・生成名・置き場所(アバタールートからのパス)。Prefab は Module ごとの設定なので、scene ごとの上書きはない(変更は使っている全 scene に適用)
 - 右ペインの共有 Module(v0.6): 個別 Module が複数の scene で使われているときは、既定で**この scene だけの値(上書き)**を編集する行を出す。「定義を編集(全 scene に影響)」をオンにしたときだけ定義値を直接編集する。1つの scene だけで使う Module は、従来どおり定義値を直接編集する。
 - 左ペインの動作は、sceneの選択状態で変わる:
@@ -166,7 +166,7 @@ Optimizing フェーズ(MAの後)
 #### sceneの追加・共通Moduleの編集
 
 - **sceneの追加**: シーンアセットを指定 → そのシーン内のアバター(VRC Avatar Descriptor)を選ぶ → バリアントを作成し、アバターに AVMP Variant を付ける(付けるときはシーンを開き、保存前に確認する)。
-- **共通Moduleの編集**: Moduleを選び、2段目タブでその中身(パラメータ・メニュー・レイヤー・Prefab)を編集する。ここで変えた値は全sceneに適用される(sceneごとの上書きがある項目は、その上書きが優先される旨を表示)。
+- **共通Moduleの編集**: Moduleを選び、2段目タブでその中身(パラメータ・メニュー・レイヤー・Prefab)を編集する。Menu タブでは左に **Menu Slot** の一覧(表示名・メニュー・親 Slot。追加・外す。外すと子 Slot は1つ上の親に付け替え、使っている Module があれば確認)も出す。ここで変えた値は全sceneに適用される(sceneごとの上書きがある項目は、その上書きが優先される旨を表示)。
 - 個別Moduleの編集も同じ画面で行う(Module一覧に「どのsceneで使っているか」を併記)。
 
 #### Blueprint ID(v0.6)
@@ -334,11 +334,12 @@ Packages/com.monakalabo.avmp/
 | --- | --- |
 | v0.1 ✅ | データモデル、AVMP Variant、NDMFプラグイン(MAコンポーネント生成)、最小のインスペクター |
 | v0.2 ✅ | AVMP ウィンドウ: 管理画面の Parameter タブ(3ペイン、sceneごとの上書き編集)、sceneの追加 |
-| v0.3 | 共通Moduleの編集タブ、Menu / Layer タブ(animationのパス検証含む) |
+| v0.3 ✅ | 共通Moduleの編集タブ(Menu / Layer の専用UIは v0.7) |
 | v0.4 ✅ | 統合 第1段階: スキャンと提案画面(読み取りのみ) |
 | v0.5 ✅ | 統合 第2段階: 適用(Module作成、シーンの片付け) |
 | v0.6 ✅ | Prefab タブ(管理画面・編集タブ)、共有 Module の scene ごとの上書き、上書きの一括解除、Blueprint ID の表示・重複警告・Detach |
-| 次 | Menu / Layer タブの専用UI、Release/VPM公開 |
+| v0.7 ✅ | Menu タブ(差し込み先の編集、scene ごとのメニュー構成、Menu Slot の編集)、Layer タブ(controller の編集、レイヤー・animation 一覧、パス確認) |
+| 次 | Release/VPM公開 |
 
 ## 11. 決定事項(2026-12-02)
 

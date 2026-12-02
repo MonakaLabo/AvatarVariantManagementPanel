@@ -46,6 +46,12 @@ namespace MonakaLabo.AVMP.Editor.Windows
         double _nextBlueprintSync;
         /// <summary>共有 Module のうち、scene ごとの値ではなく定義そのものを編集中のもの</summary>
         readonly HashSet<AvatarModule> _editDefinition = new HashSet<AvatarModule>();
+        /// <summary>選択中の scene のアバター(開いているときだけ)</summary>
+        VRC.SDK3.Avatars.Components.VRCAvatarDescriptor _avatar;
+        /// <summary>animation のパス確認の結果(シーン・アセットが変わったら捨てる)</summary>
+        readonly Dictionary<(RuntimeAnimatorController, int, string), Dictionary<AnimationClip, List<string>>> _missingCache =
+            new Dictionary<(RuntimeAnimatorController, int, string), Dictionary<AnimationClip, List<string>>>();
+        readonly HashSet<string> _openKeys = new HashSet<string>();
 
         [MenuItem("Tools/AVMP/Panel")]
         public static AvmpWindow Open()
@@ -71,8 +77,25 @@ namespace MonakaLabo.AVMP.Editor.Windows
             return true;
         }
 
-        void OnEnable() => Undo.undoRedoPerformed += Repaint;
-        void OnDisable() => Undo.undoRedoPerformed -= Repaint;
+        void OnEnable()
+        {
+            Undo.undoRedoPerformed += OnChanged;
+            EditorApplication.hierarchyChanged += OnChanged;
+            EditorApplication.projectChanged += OnChanged;
+        }
+
+        void OnDisable()
+        {
+            Undo.undoRedoPerformed -= OnChanged;
+            EditorApplication.hierarchyChanged -= OnChanged;
+            EditorApplication.projectChanged -= OnChanged;
+        }
+
+        void OnChanged()
+        {
+            _missingCache.Clear();
+            Repaint();
+        }
 
         AvmpVariant SelectedVariant => family != null ? family.FindVariant(selectedVariantId) : null;
 
@@ -118,11 +141,11 @@ namespace MonakaLabo.AVMP.Editor.Windows
 
         void DrawManage()
         {
-            if (sub == SubTab.Menu || sub == SubTab.Layer)
+            // 選択中の scene のアバター(開いているときだけ。Menu の階層・Layer のパスの確認に使う)
+            if (Event.current.type == EventType.Layout)
             {
-                EditorGUILayout.HelpBox($"管理画面の {SubLabels[(int)sub]} タブは今後のバージョンで実装予定です。それまでは「共通Moduleの編集」タブで編集できます。", MessageType.Info);
-                GUILayout.FlexibleSpace();
-                return;
+                var sv = SelectedVariant;
+                _avatar = sv != null ? AvmpBlueprint.FindLoadedAvatar(family, sv) : null;
             }
 
             using (new EditorGUILayout.HorizontalScope(GUILayout.ExpandHeight(true)))
@@ -143,9 +166,23 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 DrawBorder(rect, new Color(OverrideTint.r, OverrideTint.g, OverrideTint.b, 0.9f));
             }
 
-            if (sub == SubTab.Prefab)
+            if (sub != SubTab.Parameter)
             {
-                DrawCommonPrefabs(v);
+                switch (sub)
+                {
+                    case SubTab.Prefab:
+                        DrawCommonModules(v, "全sceneで共通のPrefab",
+                            "ビルド時にアバターへ生成する Prefab です(MA 対応の外部ギミックなど)。変更は全 scene に適用されます。", DrawPrefabFields);
+                        break;
+                    case SubTab.Menu:
+                        DrawCommonModules(v, "全sceneで共通のMenu",
+                            "各 Module のメニューを、どこ(Slot またはメニューの階層)に入れるか。変更は全 scene に適用されます。scene を選ぶと、右にその scene のメニュー構成が出ます。", DrawMenuEntries);
+                        break;
+                    case SubTab.Layer:
+                        DrawCommonModules(v, "全sceneで共通のLayer",
+                            "各 Module がアバターに合成する Animator Controller。変更は全 scene に適用されます。scene を選んで開いていると、animation が動かすオブジェクトがアバターにあるか確認します。", m => DrawLayerEntries(m, v));
+                        break;
+                }
                 EditorGUILayout.EndVertical();
                 return;
             }
@@ -335,7 +372,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
         void DrawVariantPane()
         {
             var v = SelectedVariant;
-            var what = sub == SubTab.Prefab ? "Prefab" : "Parameter";
+            var what = SubLabels[(int)sub];
             if (v == null)
             {
                 EditorGUILayout.LabelField($"選択中の scene に個別の {what}", EditorStyles.boldLabel);
@@ -359,14 +396,21 @@ namespace MonakaLabo.AVMP.Editor.Windows
                         menu.ShowAsContext();
                     }))
                 {
-                    if (sub == SubTab.Prefab)
+                    if (sub != SubTab.Parameter)
                     {
-                        if (shared) EditorGUILayout.LabelField("   Prefab は Module ごとの設定です(変更すると共有している scene すべてに適用)。", EditorStyles.wordWrappedMiniLabel);
-                        DrawPrefabFields(m);
+                        if (shared) EditorGUILayout.LabelField($"   {what} は Module ごとの設定です(変更すると共有している scene すべてに適用)。", EditorStyles.wordWrappedMiniLabel);
+                        if (sub == SubTab.Prefab) DrawPrefabFields(m);
+                        else if (sub == SubTab.Menu) DrawMenuEntries(m);
+                        else DrawLayerEntries(m, v);
                     }
                     else if (!shared) DrawDefinitionRows(m);
                     else DrawSharedModuleRows(v, m);
                 }
+            }
+            if (sub == SubTab.Menu)
+            {
+                EditorGUILayout.Space(8);
+                DrawMenuPlan(v);
             }
 
             EditorGUILayout.Space(6);
@@ -407,16 +451,17 @@ namespace MonakaLabo.AVMP.Editor.Windows
             if (m.parameters.Count == 0) EmptyRow();
         }
 
-        void DrawCommonPrefabs(AvmpVariant v)
+        /// <summary>左ペイン(Prefab / Menu / Layer): 共通 Module ごとに中身を描く。定義の編集(全 scene に適用)。</summary>
+        void DrawCommonModules(AvmpVariant v, string title, string description, System.Action<AvatarModule> body)
         {
-            EditorGUILayout.LabelField("全sceneで共通のPrefab", EditorStyles.boldLabel);
-            EditorGUILayout.LabelField("ビルド時にアバターへ生成する Prefab です(MA 対応の外部ギミックなど)。変更は全 scene に適用されます。scene を選ぶと、その scene で除外している Module が分かります。", EditorStyles.wordWrappedMiniLabel);
+            EditorGUILayout.LabelField(title, EditorStyles.boldLabel);
+            EditorGUILayout.LabelField(description, EditorStyles.wordWrappedMiniLabel);
             _scrollLeft = EditorGUILayout.BeginScrollView(_scrollLeft);
             foreach (var m in family.commonModules.Where(m => m != null).ToList())
             {
                 var excluded = v != null && AvmpEdit.IsExcluded(v, m);
                 if (!ModuleHeader(m, v, excluded)) continue;
-                using (new EditorGUI.DisabledScope(excluded)) DrawPrefabFields(m);
+                using (new EditorGUI.DisabledScope(excluded)) body(m);
             }
             if (family.commonModules.Count == 0)
             {
@@ -449,6 +494,223 @@ namespace MonakaLabo.AVMP.Editor.Windows
             }
         }
 
+        // ===================== Menu =====================
+
+        /// <summary>Module のメニュー(差し込み先・メニュー・中の項目)。定義の編集(全 scene に適用)。</summary>
+        void DrawMenuEntries(AvatarModule m)
+        {
+            var slots = family.menuSlots;
+            var options = new[] { "メニューの階層を指定" }.Concat(slots.Select(s => "Slot: " + AvmpMenuLayer.SlotLabel(s))).ToArray();
+            using (new EditorGUI.IndentLevelScope(2))
+            {
+                foreach (var e in m.menuEntries.ToList())
+                {
+                    using (new EditorGUILayout.HorizontalScope())
+                    {
+                        EditorGUI.BeginChangeCheck();
+                        var opts = options;
+                        var slotIndex = string.IsNullOrEmpty(e.slotId) ? 0 : slots.FindIndex(s => s.id == e.slotId) + 1;
+                        if (slotIndex == 0 && !string.IsNullOrEmpty(e.slotId))
+                        {
+                            // 存在しない Slot: そのまま表示して選び直してもらう
+                            opts = options.Concat(new[] { $"Slot: {e.slotId}(見つかりません)" }).ToArray();
+                            slotIndex = opts.Length - 1;
+                        }
+                        var newIndex = EditorGUILayout.Popup(slotIndex, opts, GUILayout.MinWidth(120));
+                        var menu = (VRCExpressionsMenu)EditorGUILayout.ObjectField(e.menu, typeof(VRCExpressionsMenu), false, GUILayout.MinWidth(100));
+                        var remove = GUILayout.Button("×", EditorStyles.miniButton, GUILayout.Width(RemoveW));
+                        if (remove)
+                        {
+                            AvmpEdit.RemoveMenuEntry(m, e);
+                            GUIUtility.ExitGUI();
+                        }
+                        if (EditorGUI.EndChangeCheck())
+                        {
+                            var slotId = newIndex == 0 ? "" : newIndex <= slots.Count ? slots[newIndex - 1].id : e.slotId;
+                            AvmpEdit.SetMenuEntry(m, e, slotId, e.targetPath, menu);
+                        }
+                    }
+                    if (string.IsNullOrEmpty(e.slotId))
+                    {
+                        using (new EditorGUILayout.HorizontalScope())
+                        {
+                            var path = EditorGUILayout.DelayedTextField(new GUIContent("階層",
+                                "サブメニューの名前を / で区切って指定(例: 衣装/上着)。空ならルート。scene ごとにメニューのコピーが違っても、名前で同じ場所に入ります"), e.targetPath ?? "");
+                            if (path != (e.targetPath ?? "")) AvmpEdit.SetMenuEntry(m, e, "", path, e.menu);
+                            if (GUILayout.Button(new GUIContent("▼", "アバターのメニューから選ぶ"), EditorStyles.miniButton, GUILayout.Width(22)))
+                            {
+                                var root = AvmpMenuLayer.RootMenu(family, _avatar);
+                                var gm = new GenericMenu();
+                                gm.AddItem(new GUIContent("ルート"), string.IsNullOrEmpty(e.targetPath), () => AvmpEdit.SetMenuEntry(m, e, "", "", e.menu));
+                                foreach (var p in AvmpMenuLayer.SubMenuPaths(root))
+                                {
+                                    gm.AddItem(new GUIContent(p), p == e.targetPath, () => AvmpEdit.SetMenuEntry(m, e, "", p, e.menu));
+                                }
+                                if (root == null) gm.AddDisabledItem(new GUIContent("(scene を選んで開くか、Family の Base Menu を設定すると候補が出ます)"));
+                                gm.ShowAsContext();
+                            }
+                        }
+                    }
+                    var items = e.menu != null ? e.menu.controls.Select(c => c.name).ToArray() : new string[0];
+                    EditorGUILayout.LabelField(e.menu == null ? "メニュー未設定" : $"項目 {items.Length}: {string.Join(", ", items)}", EditorStyles.miniLabel);
+                }
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    GUILayout.Space(EditorGUI.indentLevel * 15);
+                    if (GUILayout.Button("+ メニュー", EditorStyles.miniButton, GUILayout.Width(120))) AvmpEdit.AddMenuEntry(m);
+                }
+            }
+        }
+
+        /// <summary>選択中の scene のメニュー構成(Slot・階層ごとに、どの Module の項目が入るか)。</summary>
+        void DrawMenuPlan(AvmpVariant v)
+        {
+            EditorGUILayout.LabelField($"{Label(v)} のメニュー構成(共通 + 個別)", EditorStyles.boldLabel);
+            var root = AvmpMenuLayer.RootMenu(family, _avatar);
+            if (root == null)
+            {
+                EditorGUILayout.LabelField("アバターのメニューが分からないので、階層指定の項目数は数えられません(scene を開くか、Family の Base Menu を設定してください)。", EditorStyles.wordWrappedMiniLabel);
+            }
+            var plan = AvmpMenuLayer.Plan(family, v, root);
+            if (plan.Count == 0) EditorGUILayout.LabelField("   (メニューに入る項目はありません)", EditorStyles.miniLabel);
+            var red = new GUIStyle(EditorStyles.boldLabel) { normal = { textColor = new Color(1f, 0.3f, 0.3f) } };
+            foreach (var d in plan)
+            {
+                var count = d.baseCount < 0 ? $"? + {d.AddedCount}" : $"{d.Total} / {AvmpValidator.MaxMenuControls}";
+                var label = $"{new string(' ', d.depth * 4)}{d.label}  ({count})";
+                EditorGUILayout.LabelField(d.Over ? "⚠ " + label + " 1階層 8 個まで" : label, d.Over ? red : EditorStyles.boldLabel);
+                if (d.baseCount > 0) EditorGUILayout.LabelField($"{new string(' ', d.depth * 4 + 4)}もとからある項目 {d.baseCount}", EditorStyles.miniLabel);
+                foreach (var (module, menu) in d.added)
+                {
+                    var names = menu.controls.Select(c => c.name).ToArray();
+                    EditorGUILayout.LabelField($"{new string(' ', d.depth * 4 + 4)}+ {module.name}: {string.Join(", ", names)}", EditorStyles.miniLabel);
+                }
+            }
+        }
+
+        /// <summary>Menu Slot(メニューの差し込み口)の一覧と編集。</summary>
+        void DrawSlotEditor()
+        {
+            EditorGUILayout.LabelField("Menu Slot(メニューの差し込み口)", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField("Module のメニューを入れる先のメニューに名前を付けておくものです(衣装・ギミックなど)。メニューの階層を名前で指定する方法もあります。", EditorStyles.wordWrappedMiniLabel);
+            var slots = family.menuSlots;
+            foreach (var s in slots.ToList())
+            {
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    EditorGUI.BeginChangeCheck();
+                    var name = EditorGUILayout.DelayedTextField(s.displayName ?? "", GUILayout.MinWidth(60));
+                    var menu = (VRCExpressionsMenu)EditorGUILayout.ObjectField(s.menu, typeof(VRCExpressionsMenu), false, GUILayout.MinWidth(80));
+                    var parents = slots.Where(p => p != s).ToList();
+                    var parentOptions = new[] { "(親なし)" }.Concat(parents.Select(p => "親: " + AvmpMenuLayer.SlotLabel(p))).ToArray();
+                    var pi = EditorGUILayout.Popup(parents.FindIndex(p => p.id == s.parentSlotId) + 1, parentOptions, GUILayout.Width(90));
+                    if (EditorGUI.EndChangeCheck()) AvmpEdit.SetSlot(family, s, name, menu, pi == 0 ? "" : parents[pi - 1].id);
+                    if (GUILayout.Button("×", EditorStyles.miniButton, GUILayout.Width(RemoveW)))
+                    {
+                        var users = AvmpEdit.ModulesUsingSlot(family, s.id);
+                        if (users.Length == 0 || EditorUtility.DisplayDialog("AVMP",
+                                $"Slot「{AvmpMenuLayer.SlotLabel(s)}」は {string.Join(", ", users.Select(u => u.name))} が使っています。外すと、それらのメニューは入らなくなります(検証でエラーになります)。外しますか？(Undo で戻せます)", "外す", "キャンセル"))
+                        {
+                            AvmpEdit.RemoveSlot(family, s);
+                        }
+                        GUIUtility.ExitGUI();
+                    }
+                }
+                var used = AvmpEdit.ModulesUsingSlot(family, s.id).Length;
+                EditorGUILayout.LabelField($"   id: {s.id}   項目 {(s.menu != null ? s.menu.controls.Count : 0)} 個 / 使っている Module {used} 個", EditorStyles.miniLabel);
+            }
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                var add = (VRCExpressionsMenu)EditorGUILayout.ObjectField("Slot を追加", null, typeof(VRCExpressionsMenu), false);
+                if (add != null) AvmpEdit.AddSlot(family, add.name, add);
+            }
+        }
+
+        // ===================== Layer =====================
+
+        /// <summary>Module のレイヤー(controller)と、中のレイヤー・animation。scene のアバターが開いていればパスを確認する。</summary>
+        void DrawLayerEntries(AvatarModule m, AvmpVariant v)
+        {
+            var avatar = v != null ? _avatar : null;
+            var modules = v != null ? family.ResolveModules(v).ToList() : new List<AvatarModule>();
+            using (new EditorGUI.IndentLevelScope(2))
+            {
+                foreach (var l in m.layers.ToList())
+                {
+                    using (new EditorGUILayout.HorizontalScope())
+                    {
+                        EditorGUI.BeginChangeCheck();
+                        var type = (VRC.SDK3.Avatars.Components.VRCAvatarDescriptor.AnimLayerType)EditorGUILayout.EnumPopup(l.layerType, GUILayout.Width(110));
+                        var controller = (RuntimeAnimatorController)EditorGUILayout.ObjectField(l.controller, typeof(RuntimeAnimatorController), false, GUILayout.MinWidth(100));
+                        var wd = GUILayout.Toggle(l.matchAvatarWriteDefaults, new GUIContent("WD合わせ", "Write Defaults をアバターに合わせる(MA Merge Animator の設定)"), GUILayout.Width(72));
+                        if (EditorGUI.EndChangeCheck()) AvmpEdit.SetLayer(m, l, type, controller, wd);
+                        if (GUILayout.Button("×", EditorStyles.miniButton, GUILayout.Width(RemoveW)))
+                        {
+                            AvmpEdit.RemoveLayer(m, l);
+                            GUIUtility.ExitGUI();
+                        }
+                    }
+                    if (l.controller == null)
+                    {
+                        EditorGUILayout.LabelField("controller 未設定", EditorStyles.miniLabel);
+                        continue;
+                    }
+
+                    var layers = AvmpMenuLayer.Layers(l.controller);
+                    Dictionary<AnimationClip, List<string>> missing = null;
+                    if (avatar != null)
+                    {
+                        var key = (l.controller, avatar.GetInstanceID(), v.id);
+                        if (!_missingCache.TryGetValue(key, out missing))
+                        {
+                            missing = AvmpMenuLayer.MissingPaths(l.controller, avatar.transform, modules);
+                            _missingCache[key] = missing;
+                        }
+                    }
+                    var summary = $"レイヤー {layers.Count} 個 / animation {layers.SelectMany(x => x.clips).Distinct().Count()} 個";
+                    if (missing != null) summary += missing.Count == 0 ? " / パス OK" : $" / ⚠ 見つからないパスのある animation {missing.Count} 個";
+                    else if (v != null) summary += " / scene を開くとパスを確認します";
+                    var openKey = $"{m.GetInstanceID()}/{l.controller.GetInstanceID()}";
+                    var open = _openKeys.Contains(openKey);
+                    var style = new GUIStyle(EditorStyles.foldout);
+                    if (missing != null && missing.Count > 0) style.normal.textColor = style.onNormal.textColor = new Color(1f, 0.55f, 0.2f);
+                    var nowOpen = EditorGUILayout.Foldout(open, summary, true, style);
+                    if (nowOpen != open)
+                    {
+                        if (nowOpen) _openKeys.Add(openKey);
+                        else _openKeys.Remove(openKey);
+                    }
+                    if (!nowOpen) continue;
+                    using (new EditorGUI.IndentLevelScope())
+                    {
+                        foreach (var (name, clips) in layers)
+                        {
+                            EditorGUILayout.LabelField(name, clips.Count == 0 ? "(animation なし)" : $"animation {clips.Count}", EditorStyles.miniBoldLabel);
+                            using (new EditorGUI.IndentLevelScope())
+                            {
+                                foreach (var clip in clips)
+                                {
+                                    var rect = EditorGUILayout.GetControlRect(false, EditorGUIUtility.singleLineHeight);
+                                    if (missing != null && missing.TryGetValue(clip, out var paths))
+                                    {
+                                        var shown = string.Join(", ", paths.Take(3)) + (paths.Count > 3 ? $" ほか {paths.Count - 3} 個" : "");
+                                        EditorGUI.LabelField(rect, new GUIContent($"⚠ {clip.name}: 見つからない {shown}", string.Join("\n", paths)), EditorStyles.miniLabel);
+                                    }
+                                    else EditorGUI.LabelField(rect, clip.name, EditorStyles.miniLabel);
+                                    HandlePing(rect, clip);
+                                }
+                            }
+                        }
+                    }
+                }
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    GUILayout.Space(EditorGUI.indentLevel * 15);
+                    if (GUILayout.Button("+ レイヤー", EditorStyles.miniButton, GUILayout.Width(120))) AvmpEdit.AddLayer(m);
+                }
+            }
+        }
+
         // ===================== scene の追加・共通 Module の編集 =====================
 
         void DrawEdit()
@@ -461,6 +723,11 @@ namespace MonakaLabo.AVMP.Editor.Windows
                     DrawSceneList();
                     EditorGUILayout.Space(10);
                     DrawCommonModuleList();
+                    if (sub == SubTab.Menu)
+                    {
+                        EditorGUILayout.Space(10);
+                        DrawSlotEditor();
+                    }
                     EditorGUILayout.EndScrollView();
                 }
                 using (new EditorGUILayout.VerticalScope())
@@ -604,14 +871,12 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 case SubTab.Prefab:
                     DrawPrefabFields(m);
                     break;
+                case SubTab.Menu:
+                    DrawMenuEntries(m);
+                    break;
                 default:
-                    // 専用 UI ができるまでは、アセットの項目をそのまま編集できるようにしておく
-                    var so = new SerializedObject(m);
-                    so.Update();
-                    var prop = sub == SubTab.Menu ? nameof(AvatarModule.menuEntries) : nameof(AvatarModule.layers);
-                    EditorGUILayout.PropertyField(so.FindProperty(prop), true);
-                    so.ApplyModifiedProperties();
-                    EditorGUILayout.HelpBox("専用の編集画面は今後のバージョンで実装予定です。", MessageType.None);
+                    DrawLayerEntries(m, null);
+                    EditorGUILayout.LabelField("animation が動かすオブジェクトがアバターにあるかは、管理画面で scene を選ぶと確認できます。", EditorStyles.wordWrappedMiniLabel);
                     break;
             }
         }
