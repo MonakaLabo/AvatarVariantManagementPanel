@@ -194,13 +194,20 @@ Assets/MyAvatars/Lulune/
 ```
 Packages/com.monakalabo.avatar-variant-composer/
   package.json
-  Runtime/   … AvatarVariant(コンポーネント)。VRChat SDKのアップロード時に消えるよう IEditorOnly 実装
+  Runtime/
+    AvcVariantBinding.cs … AVC Variant コンポーネント(IEditorOnly)
+    Data/                … AvatarFamily, AvatarModule, 各種定義型(ScriptableObject)
   Editor/
-    Data/      … AvatarFamily, AvatarModule, MenuSlot(ScriptableObject)
-    Build/     … NDMF Plugin
-    Windows/   … Family Window, 切り出しウィザード
-    Validation/
+    Build/       … NDMF プラグイン(AvcPlugin)
+    Validation/  … 検証(AvcValidator)
+    Inspector/   … インスペクター(Family Window ができるまでの暫定UIを兼ねる)
+    Windows/     … Family Window, 切り出しウィザード(v0.2〜)
 ```
+
+データ定義(ScriptableObject)は、シーン上のコンポーネントから参照されるため Runtime アセンブリに置く(Editor アセンブリの型はコンポーネントから参照できない)。
+
+- MA Merge Animator は `pathMode = Absolute`(アバタールート基準)で生成する。Module のアニメーションはアバタールートからのパスで作る規約。
+- 生成するMAコンポーネントは1オブジェクトに1つ(`AVC_<Module>/Layer_FX_xxx`, `AVC_<Module>/Menu_outfit_xxx` のように子を分ける)。
 
 - 依存(`vpmDependencies`): `com.vrchat.avatars`, `nadena.dev.ndmf`, `nadena.dev.modular-avatar`
 - 配布: GitHub Actions でタグ push → Release(zip + package.json)→ VPMリスティング(index.json)を生成。lilToonExMain と同じ方式。

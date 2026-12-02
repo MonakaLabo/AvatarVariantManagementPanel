@@ -1,0 +1,78 @@
+name: Release & VPM listing
+
+# Push a tag like v0.1.0 (must match package.json "version") to publish a release.
+# The VPM listing (GitHub Pages) is only rebuilt while the repository is public:
+# release assets of a private repository cannot be downloaded by ALCOM / VCC.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+env:
+  PKG_ID: com.monakalabo.avatar-variant-composer
+  PKG_DIR: Packages/com.monakalabo.avatar-variant-composer
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check version matches tag
+        id: ver
+        run: |
+          VERSION=$(jq -r .version "$PKG_DIR/package.json")
+          TAG="${GITHUB_REF_NAME#v}"
+          if [ "$VERSION" != "$TAG" ]; then
+            echo "package.json version ($VERSION) does not match tag ($TAG)"; exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Build zip and unitypackage
+        run: |
+          mkdir -p dist
+          V="${{ steps.ver.outputs.version }}"
+          (cd "$PKG_DIR" && zip -r -q "$GITHUB_WORKSPACE/dist/$PKG_ID-$V.zip" .)
+          cp "$PKG_DIR/package.json" dist/package.json
+          python3 .github/scripts/build_unitypackage.py "$PKG_DIR" "$PKG_DIR" "dist/AvatarVariantComposer-$V.unitypackage"
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.zip dist/*.unitypackage dist/package.json \
+            --title "AvatarVariantComposer ${{ steps.ver.outputs.version }}" --generate-notes
+
+  listing:
+    needs: release
+    if: >-
+      always() && !github.event.repository.private &&
+      (needs.release.result == 'success' || needs.release.result == 'skipped')
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build index.json from all releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/build_listing.py site
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
