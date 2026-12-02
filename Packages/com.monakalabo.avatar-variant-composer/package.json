@@ -1,0 +1,20 @@
+{
+  "name": "com.monakalabo.avatar-variant-composer",
+  "displayName": "AvatarVariantComposer",
+  "version": "0.1.0",
+  "unity": "2022.3",
+  "description": "Manage outfit variants of one VRChat avatar: define common and per-variant parameters, menus and animator layers as modules, and compose them non-destructively at build time via NDMF and Modular Avatar.",
+  "author": {
+    "name": "MonakaLabo",
+    "url": "https://github.com/MonakaLabo"
+  },
+  "license": "MIT",
+  "licensesUrl": "https://github.com/MonakaLabo/AvatarVariantComposer/blob/main/LICENSE",
+  "url": "",
+  "vpmDependencies": {
+    "com.vrchat.avatars": ">=3.7.0",
+    "nadena.dev.ndmf": ">=1.5.0",
+    "nadena.dev.modular-avatar": ">=1.10.0"
+  },
+  "keywords": ["VRChat", "Avatar", "Modular Avatar", "NDMF", "Outfit"]
+}
