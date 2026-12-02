@@ -52,11 +52,18 @@ namespace MonakaLabo.AVMP.Editor.Build
                 go.transform.SetParent(avatarRoot.transform, false);
                 AddParameters(go, module, variant);
                 AddLayers(go, module);
-                AddMenus(go, module, family);
+                AddMenus(go, module, family, avatarRoot.GetComponent<VRCAvatarDescriptor>());
 
                 if (module.prefab != null)
                 {
-                    Object.Instantiate(module.prefab, go.transform).name = module.prefab.name;
+                    // 元のシーンと同じ親・同じ名前で置く(FX のアニメーションが参照するパスを保つ)
+                    var parent = string.IsNullOrEmpty(module.prefabParentPath) ? null : avatarRoot.transform.Find(module.prefabParentPath);
+                    if (parent == null && !string.IsNullOrEmpty(module.prefabParentPath))
+                    {
+                        Debug.LogWarning($"[AVMP] Module '{module.name}' の生成先 '{module.prefabParentPath}' が見つからないため、アバター直下に置きます");
+                    }
+                    var instance = Object.Instantiate(module.prefab, parent != null ? parent : avatarRoot.transform);
+                    instance.name = string.IsNullOrEmpty(module.prefabObjectName) ? module.prefab.name : module.prefabObjectName;
                 }
             }
 
@@ -139,10 +146,24 @@ namespace MonakaLabo.AVMP.Editor.Build
             return go;
         }
 
-        static void AddMenus(GameObject go, AvatarModule module, AvatarFamily family)
+        static void AddMenus(GameObject go, AvatarModule module, AvatarFamily family, VRCAvatarDescriptor descriptor)
         {
             foreach (var entry in module.menuEntries.Where(e => e.menu != null))
             {
+                if (string.IsNullOrEmpty(entry.slotId))
+                {
+                    // 階層をメニュー名で指定(空ならルート)。scene ごとにメニューのコピーが違っても同じ場所に入る
+                    var target = ResolveMenuPath(descriptor, entry.targetPath);
+                    if (target == null && !string.IsNullOrEmpty(entry.targetPath))
+                    {
+                        Debug.LogWarning($"[AVMP] Module '{module.name}' のメニュー階層 '{entry.targetPath}' が見つからないため、ルートに入れます");
+                    }
+                    var rootInstaller = Child(go, $"Menu_{entry.menu.name}").AddComponent<ModularAvatarMenuInstaller>();
+                    rootInstaller.menuToAppend = entry.menu;
+                    rootInstaller.installTargetMenu = target;
+                    continue;
+                }
+
                 var slot = family.FindSlot(entry.slotId);
                 if (slot == null || slot.menu == null)
                 {
@@ -154,6 +175,20 @@ namespace MonakaLabo.AVMP.Editor.Build
                 installer.menuToAppend = entry.menu;
                 installer.installTargetMenu = slot.menu;
             }
+        }
+
+        /// <summary>Descriptor のメニューを、サブメニューの名前で辿る。空ならルート(null = MA がルートとして扱う)。</summary>
+        internal static VRC.SDK3.Avatars.ScriptableObjects.VRCExpressionsMenu ResolveMenuPath(VRCAvatarDescriptor descriptor, string path)
+        {
+            if (string.IsNullOrEmpty(path) || descriptor == null) return null;
+            var menu = descriptor.expressionsMenu;
+            foreach (var name in path.Split('/'))
+            {
+                if (menu == null) return null;
+                var c = menu.controls.FirstOrDefault(x => x.type == VRC.SDK3.Avatars.ScriptableObjects.VRCExpressionsMenu.Control.ControlType.SubMenu && x.name == name);
+                menu = c?.subMenu;
+            }
+            return menu;
         }
     }
 }

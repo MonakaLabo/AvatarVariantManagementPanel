@@ -93,7 +93,92 @@ static class AvmpIntegrationTest
             Application.logMessageReceived -= onLog;
             w.Close();
         }
+
+        Apply(family, result, gimmickPrefab, $"{sub}/FX_A.controller", check);
     }
+
+    /// <summary>適用(第2段階)のテスト。</summary>
+    static void Apply(AvatarFamily family, IntegrationResult result, GameObject gimmickPrefab, string fxAPath, Action<bool, string> check)
+    {
+        var selection = AvmpIntegrationApplier.DefaultSelection(result);
+        check(selection.All(c => c.verdict != AvmpVerdict.Base) && selection.Count == result.candidates.Count(c => c.verdict != AvmpVerdict.Base),
+            "apply: default selection = all non-Base candidates");
+        var report = AvmpIntegrationApplier.Apply(family, result, selection);
+        try
+        {
+            check(report.applied && report.errors.Count == 0, "apply: applied without errors " + report);
+            if (!report.applied) return;
+
+            AvatarModule M(string name) => report.modules.FirstOrDefault(m => m.name == name);
+            AvmpVariant V(string id) => family.FindVariant(id);
+            var hat = M("Hat");
+            check(hat != null && family.commonModules.Count == 1 && family.commonModules[0] == hat, "apply: Hat registered as the only common module");
+            var hatFx = hat?.layers.FirstOrDefault()?.controller as AnimatorController;
+            check(hatFx != null && hatFx.layers.Select(l => l.name).SequenceEqual(new[] { "Hat" }) && hatFx.parameters.Select(x => x.name).SequenceEqual(new[] { "Hat" }),
+                "apply: Hat module FX has only the Hat layer and parameter");
+            check(hat != null && hat.menuEntries.Count == 1 && hat.menuEntries[0].targetPath == "" && hat.menuEntries[0].menu.controls.Single().name == "Hat",
+                "apply: Hat module menu goes to root");
+            check(hat != null && new[] { ("a", 1f), ("b", 0f), ("c", 0f) }.All(x => Mathf.Approximately(V(x.Item1).Effective(hat.parameters[0]).defaultValue, x.Item2)),
+                "apply: per-scene Hat defaults kept as overrides");
+
+            var topAb = M("Top (A,B)");
+            var topC = M("Top (C)");
+            check(topAb != null && V("a").modules.Contains(topAb) && V("b").modules.Contains(topAb) && !V("c").modules.Contains(topAb), "apply: Top (A,B) in a and b");
+            check(topC != null && V("c").modules.Contains(topC), "apply: Top (C) in c");
+            check(M("Wing") != null && V("a").modules.Contains(M("Wing")), "apply: Wing in a");
+            var sparkle = M("Sparkle");
+            check(sparkle != null && sparkle.prefab == gimmickPrefab && sparkle.prefabObjectName == "Sparkle" && sparkle.prefabParentPath == ""
+                && V("a").modules.Contains(sparkle) && V("b").modules.Contains(sparkle), "apply: Sparkle prefab module in a and b");
+
+            var descA = SceneManager.GetSceneByPath(family.variants[0].sceneHint != null ? AssetDatabase.GetAssetPath(family.variants[0].sceneHint) : "")
+                .GetRootGameObjects().SelectMany(g => g.GetComponentsInChildren<VRCAvatarDescriptor>(true)).First();
+            var fxA = AssetDatabase.LoadAssetAtPath<AnimatorController>(fxAPath);
+            var newFxA = Fx(descA);
+            check(newFxA != fxA && newFxA.layers.Select(l => l.name).SequenceEqual(new[] { "Base Layer", "Base_Face" }), "apply: scene A FX replaced by trimmed copy");
+            check(fxA.layers.Length == 5, "apply: original FX untouched");
+            check(descA.expressionParameters.parameters.Length == 0 && descA.expressionsMenu.controls.Count == 0, "apply: scene A params and menu trimmed");
+            check(descA.transform.Find("Sparkle") == null, "apply: Sparkle instance removed from scene A");
+            var binding = descA.GetComponent<AvmpVariantBinding>();
+            check(binding != null && binding.family == family && binding.variantId == "a", "apply: AVMP Variant attached");
+
+            // Undo / Redo
+            Undo.PerformUndo();
+            check(family.commonModules.Count == 0 && Fx(descA) == fxA && descA.transform.Find("Sparkle") != null && descA.GetComponent<AvmpVariantBinding>() == null,
+                $"apply: one Undo restores family and scene (common={family.commonModules.Count} fx={Fx(descA)?.name} sparkle={descA.transform.Find("Sparkle") != null} binding={descA.GetComponent<AvmpVariantBinding>() != null})");
+            Undo.PerformRedo();
+            check(family.commonModules.Count == 1 && Fx(descA) == newFxA && descA.transform.Find("Sparkle") == null, "apply: Redo re-applies");
+
+            // ビルドして、元と同じ中身になるか
+            var clone = Object.Instantiate(descA.gameObject);
+            try
+            {
+                nadena.dev.ndmf.AvatarProcessor.ProcessAvatar(clone);
+                var built = clone.GetComponent<VRCAvatarDescriptor>();
+                var layers = Fx(built).layers.Select(l => l.name).ToList();
+                check(new[] { "Base_Face", "Hat", "Top", "Wing" }.All(layers.Contains), "apply build: A has Base_Face, Hat, Top, Wing layers: " + string.Join(",", layers));
+                var prms = built.expressionParameters.parameters;
+                check(new[] { "Hat", "Top", "Wing", "Sparkle" }.All(n => prms.Any(x => x.name == n)), "apply build: A has Hat, Top, Wing, Sparkle parameters");
+                check(Mathf.Approximately(prms.First(x => x.name == "Hat").defaultValue, 1), "apply build: A Hat default is 1");
+                var menu = built.expressionsMenu.controls.Select(x => x.name).ToList();
+                check(new[] { "Hat", "Top", "Wing" }.All(menu.Contains), "apply build: A menu has Hat, Top, Wing: " + string.Join(",", menu));
+            }
+            finally
+            {
+                Object.DestroyImmediate(clone);
+            }
+        }
+        finally
+        {
+            foreach (var path in report.openedScenes)
+            {
+                var scene = SceneManager.GetSceneByPath(path);
+                if (scene.isLoaded) EditorSceneManager.CloseScene(scene, true);
+            }
+        }
+    }
+
+    static AnimatorController Fx(VRCAvatarDescriptor d) =>
+        d.baseAnimationLayers.First(l => l.type == VRCAvatarDescriptor.AnimLayerType.FX).animatorController as AnimatorController;
 
     static string MakeScene(string dir, string name, string topTarget, bool wing, float hatDefault, GameObject[] prefabs)
     {

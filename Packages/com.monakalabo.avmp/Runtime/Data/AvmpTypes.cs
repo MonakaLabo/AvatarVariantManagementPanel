@@ -39,7 +39,10 @@ namespace MonakaLabo.AVMP
     [Serializable]
     public class AvmpMenuEntry
     {
+        [Tooltip("差し込む Slot。空なら targetPath で指定した階層に入れる")]
         public string slotId;
+        [Tooltip("slotId が空のとき: アバターのメニューの階層をメニュー名で指定(例: texture/sub)。空ならルート")]
+        public string targetPath;
         public VRCExpressionsMenu menu;
     }
 

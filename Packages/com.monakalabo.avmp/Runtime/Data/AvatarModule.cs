@@ -19,5 +19,11 @@ namespace MonakaLabo.AVMP
 
         [Tooltip("任意。ビルド時にアバター直下へ生成する Prefab(MA対応の外部ギミックなど)")]
         public GameObject prefab;
+
+        [Tooltip("任意。Prefab を生成するときの名前(空なら Prefab の名前)。FX のアニメーションが参照するパスを保つために使う")]
+        public string prefabObjectName;
+
+        [Tooltip("任意。Prefab を生成する親(アバタールートからのパス。空ならアバター直下)")]
+        public string prefabParentPath;
     }
 }

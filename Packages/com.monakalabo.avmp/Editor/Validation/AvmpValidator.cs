@@ -72,7 +72,7 @@ namespace MonakaLabo.AVMP.Editor.Validation
             var slotIds = new HashSet<string>(family.menuSlots.Select(s => s.id));
             foreach (var m in modules)
             {
-                foreach (var e in m.menuEntries.Where(e => !slotIds.Contains(e.slotId)))
+                foreach (var e in m.menuEntries.Where(e => !string.IsNullOrEmpty(e.slotId) && !slotIds.Contains(e.slotId)))
                 {
                     issues.Add(new AvmpIssue(AvmpSeverity.Error, $"{m.name}: 存在しない Slot '{e.slotId}' を指しています", m));
                 }

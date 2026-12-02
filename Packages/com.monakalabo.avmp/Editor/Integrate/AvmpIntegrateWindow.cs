@@ -15,6 +15,10 @@ namespace MonakaLabo.AVMP.Editor.Integrate
         DateTime _scannedAt;
         Vector2 _scroll;
         readonly HashSet<IntegrationCandidate> _open = new HashSet<IntegrationCandidate>();
+        /// <summary>適用で移す候補</summary>
+        public HashSet<IntegrationCandidate> selected = new HashSet<IntegrationCandidate>();
+        IntegrationResult _selectionFor;
+        AvmpIntegrationApplier.Report _lastApply;
 
         /// <summary>テスト用: OnGUI が例外なく最後まで描画された回数。</summary>
         public static int CompletedGuiCount;
@@ -44,6 +48,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             {
                 EditorUtility.DisplayProgressBar("AVMP", "scene を調べています…", 0.5f);
                 result = new AvmpIntegrationScanner().Scan(family);
+                _lastApply = null;
                 _scannedAt = DateTime.Now;
             }
             finally
@@ -80,8 +85,14 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 CompletedGuiCount++;
                 return;
             }
+            if (_lastApply != null) DrawApplyReport();
             if (result == null)
             {
+                if (_lastApply != null)
+                {
+                    CompletedGuiCount++;
+                    return;
+                }
                 EditorGUILayout.HelpBox(
                     "「スキャン」を押すと、各 scene のアバターを調べ、同じ中身のギミックを scene 間で照合します。\n" +
                     "閉じている scene は一時的に開いて調べ、すぐ閉じます。シーンやアセットは変更しません。",
@@ -90,6 +101,11 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 return;
             }
 
+            if (_selectionFor != result)
+            {
+                selected = AvmpIntegrationApplier.DefaultSelection(result);
+                _selectionFor = result;
+            }
             DrawSummary();
             _scroll = EditorGUILayout.BeginScrollView(_scroll);
             foreach (var verdict in (AvmpVerdict[])Enum.GetValues(typeof(AvmpVerdict)))
@@ -107,10 +123,11 @@ namespace MonakaLabo.AVMP.Editor.Integrate
 
             using (new EditorGUILayout.HorizontalScope())
             {
+                GUILayout.Label($"移す候補: {selected.Count} 個", EditorStyles.miniLabel);
                 GUILayout.FlexibleSpace();
-                using (new EditorGUI.DisabledScope(true))
+                using (new EditorGUI.DisabledScope(selected.Count == 0))
                 {
-                    GUILayout.Button("適用(v0.5 で実装予定)", GUILayout.Width(180), GUILayout.Height(26));
+                    if (GUILayout.Button("適用", GUILayout.Width(120), GUILayout.Height(26))) ConfirmAndApply();
                 }
             }
             CompletedGuiCount++;
@@ -154,7 +171,17 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             var kind = c.kind == AvmpGimmickKind.Prefab ? "[Prefab] " : c.kind == AvmpGimmickKind.SceneObject ? "[シーン内MA] " : "";
             var badge = c.conflict ? "  ⚠ 同名で中身違いあり"
                 : c.verdict == AvmpVerdict.Base && Scanned.Any(s => !c.members.ContainsKey(s.variantId)) ? "  ⚠ 一部の scene で削除済み" : "";
-            var open = EditorGUI.Foldout(new Rect(row.x + 4, row.y, labelW - 4, row.height), _open.Contains(c), kind + c.name + badge, true);
+            var selectable = AvmpIntegrationApplier.IsSelectable(result, c, out var reason);
+            using (new EditorGUI.DisabledScope(!selectable))
+            {
+                var on = EditorGUI.Toggle(new Rect(row.x + 2, row.y, 16, row.height), new GUIContent("", selectable ? "適用で Module に移す" : reason), selectable && selected.Contains(c));
+                if (selectable && on != selected.Contains(c))
+                {
+                    if (on) selected.Add(c); else selected.Remove(c);
+                }
+            }
+            if (!selectable && c.verdict != AvmpVerdict.Base) badge += "  ✖ 移せません";
+            var open = EditorGUI.Foldout(new Rect(row.x + 34, row.y, labelW - 34, row.height), _open.Contains(c), kind + c.name + badge, true);
             if (open) _open.Add(c); else _open.Remove(c);
 
             var x = row.x + labelW;
@@ -169,6 +196,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             using (new EditorGUI.IndentLevelScope(2))
             {
                 var rep = c.Representative;
+                if (!selectable && c.verdict != AvmpVerdict.Base) EditorGUILayout.HelpBox("移せません: " + reason, MessageType.Warning);
                 if (rep.kind == AvmpGimmickKind.SceneObject)
                 {
                     EditorGUILayout.LabelField($"アバター直下のオブジェクト: {rep.prefabInstancePath}", EditorStyles.miniLabel);
@@ -235,6 +263,47 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 using (new EditorGUI.IndentLevelScope())
                 {
                     foreach (var n in s.notes) EditorGUILayout.LabelField(n, EditorStyles.wordWrappedMiniLabel);
+                }
+            }
+        }
+
+        void ConfirmAndApply()
+        {
+            var chosen = result.candidates.Where(selected.Contains).ToList();
+            var common = chosen.Count(c => c.verdict == AvmpVerdict.Common || c.verdict == AvmpVerdict.Base);
+            var msg = $"{chosen.Count} 個の候補を Module にします(共通 {common} 個、一部共通・個別 {chosen.Count - common} 個)。\n\n" +
+                      "・元の FX・メニュー・パラメータは書き換えず、移した分を取り除いたコピーに差し替えます。\n" +
+                      "・移した Prefab やオブジェクトはシーンから外します(Module からビルド時に生成されます)。\n" +
+                      "・閉じている scene は開いて変更します。scene は保存しないので、確認してから保存してください。\n" +
+                      "・Undo で元に戻せます(作ったアセットはフォルダに残ります)。";
+            if (!EditorUtility.DisplayDialog("AVMP: 統合の適用", msg, "適用", "キャンセル")) return;
+            try
+            {
+                EditorUtility.DisplayProgressBar("AVMP", "適用しています…", 0.5f);
+                _lastApply = AvmpIntegrationApplier.Apply(family, result, selected);
+            }
+            finally
+            {
+                EditorUtility.ClearProgressBar();
+            }
+            if (_lastApply.applied) result = null; // スキャン結果は古くなる
+            GUIUtility.ExitGUI();
+        }
+
+        void DrawApplyReport()
+        {
+            foreach (var e in _lastApply.errors) EditorGUILayout.HelpBox(e, MessageType.Error);
+            if (!_lastApply.applied) return;
+            EditorGUILayout.HelpBox("適用しました。\n" + string.Join("\n", _lastApply.lines), MessageType.Info);
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                if (GUILayout.Button("作ったフォルダを表示", GUILayout.Width(160)))
+                {
+                    EditorGUIUtility.PingObject(AssetDatabase.LoadAssetAtPath<UnityEngine.Object>(_lastApply.folder));
+                }
+                if (GUILayout.Button("AVMP ウィンドウで確認", GUILayout.Width(160)))
+                {
+                    global::MonakaLabo.AVMP.Editor.Windows.AvmpWindow.Open(family);
                 }
             }
         }

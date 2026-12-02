@@ -35,6 +35,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 sb.AppendLine($"- [{c.verdict}] {c.name} ({c.kind}) cluster={c.cluster}{(c.conflict ? " CONFLICT" : "")} scenes={string.Join(",", c.members.Keys)}");
                 var g = c.Representative;
                 sb.AppendLine($"  fingerprint: {g.fingerprint} base={g.isBase}");
+                if (!AvmpIntegrationApplier.IsSelectable(result, c, out var reason)) sb.AppendLine("  移せない: " + reason);
                 if (g.prefabAsset != null || !string.IsNullOrEmpty(g.prefabInstancePath))
                 {
                     sb.AppendLine($"  object: {Asset(g.prefabAsset)} {string.Join(", ", c.members.Values.Select(m => m.prefabInstancePath))}");

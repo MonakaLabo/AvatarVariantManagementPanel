@@ -62,6 +62,8 @@ namespace MonakaLabo.AVMP.Editor.Integrate
         public readonly HashSet<string> keys = new HashSet<string>();
         /// <summary>中身の指紋。同じなら同一とみなす</summary>
         public string fingerprint;
+        /// <summary>適用で移せない理由(空なら移せる)</summary>
+        public readonly List<string> blockReasons = new List<string>();
         /// <summary>メニュー(MA Menu Item / Menu Installer)が操作するパラメータ名</summary>
         public readonly HashSet<string> menuParameters = new HashSet<string>();
         /// <summary>パラメータだけで、どこからも使われていない(候補にしない)</summary>

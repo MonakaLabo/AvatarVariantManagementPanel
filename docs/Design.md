@@ -209,10 +209,38 @@ Optimizing フェーズ(MAの後)
 - Base のレイヤーが一部の scene で消されている場合(例: Salt の aftersex では Kemono_Tail が削除済み)、Base は scene ごとに外せないので、その項目は Base ではなく共通 Module に移し、消している scene ではその共通 Module を除外する(適用時に扱う)。
 
 **適用(第2段階、方針 A)**
-- Module アセットを作って Family に登録する。
-- 元の FX controller は書き換えない。移した分を除いたコピーを作り、Descriptor の参照をコピーへ差し替える(メニュー・パラメータも同様)。
-- Module に移した MA Prefab はシーンから外す。
-- 変更はすべて Undo 可能。シーンは保存前に利用者が確認する。
+
+提案画面で、移す候補にチェックを付けて「適用」を押す。
+
+- 選べるもの:
+  - Base(全 scene にある): 移さない。Descriptor に残る(選択不可)。
+  - Base(一部の scene で削除済み): 共通 Module にし、削除済みの scene では除外する。既定で選択。
+  - 共通 / 一部共通 / 個別: 既定で選択。
+  - 移せないもの(選択不可、理由を表示):
+    - シーン内の別オブジェクトとの直接参照があるギミック。PhysBone のコライダー指定、Constraint、Skinned Mesh のボーンなど、Prefab にすると切れる参照。MA の参照(パス)は切れないので対象外。
+    - 素体 Prefab の一部になっているオブジェクト(Prefab として保存できない)。
+- 作るもの: `<Family のフォルダ>/Integrated_<日時>/` にまとめる。
+  - `Modules/`: Module アセットと、その中身。
+    - Descriptor 由来: FX(元の FX のコピーから、そのギミックのレイヤーだけ残したもの)、メニュー(移した項目のコピー)、パラメータ定義。
+    - MA Prefab 由来: Prefab アセットをそのまま使う。オーバーライドがあれば Prefab Variant として保存する。
+    - シーン内 MA 由来: オブジェクトを Prefab として保存する。
+  - `Scenes/<scene>/`: 移した分を取り除いた FX・Expression Parameters・メニューのコピー。メニューは変更があった階層だけコピーする。
+- 元の FX・メニュー・パラメータ(素体付属のものも含む)は書き換えない。
+- Family への登録:
+  - 共通: commonModules に入れる。
+  - 一部共通・個別: 該当 scene の modules に入れる。
+  - scene ごとに既定値・Saved・同期が違うパラメータは、その scene の上書きにする。
+- scene の変更:
+  - Descriptor の FX・パラメータ・メニューを、取り除いたコピーに差し替える。
+  - 移した Prefab・オブジェクトをシーンから外す。
+  - AVMP Variant を付ける。
+- 閉じている scene は開いて変更し、開いたままにする。保存は利用者が確認して行う。
+- すべて1回の Undo で戻せる。作ったアセットは残るので、不要ならフォルダごと消す。
+- ビルド時の再現:
+  - Prefab は元と同じ親(`prefabParentPath`)の下に、元と同じ名前(`prefabObjectName`)で生成する。FX のアニメーションのパスが変わらないようにするため。
+  - Descriptor 由来のメニューは、元と同じ階層(`AvmpMenuEntry.targetPath`、例 `texture`)へ入れる。メニュー名のパスを、ビルド時に Descriptor のメニューから辿って解決する。そのため、scene ごとにメニューのコピーが違っても共通 Module が使える。
+  - Write Defaults は元のまま(`matchAvatarWriteDefaults = false`)。
+- 制約: Module の FX は Descriptor の FX の後ろに合成されるので、レイヤーの順序が元と変わることがある。Module 同士は元のレイヤー順に並べる。
 
 ## 6. 検証ルール
 
@@ -293,7 +321,7 @@ Packages/com.monakalabo.avmp/
 | v0.2 ✅ | AVMP ウィンドウ: 管理画面の Parameter タブ(3ペイン、sceneごとの上書き編集)、sceneの追加 |
 | v0.3 | 共通Moduleの編集タブ、Menu / Layer タブ(animationのパス検証含む) |
 | v0.4 ✅ | 統合 第1段階: スキャンと提案画面(読み取りのみ) |
-| v0.5 | 統合 第2段階: 適用(Module作成、シーンの片付け) |
+| v0.5 ✅ | 統合 第2段階: 適用(Module作成、シーンの片付け) |
 | v0.6 | Prefab Module、パラメータ上書きUIの充実、Release/VPM公開 |
 
 ## 11. 決定事項(2026-12-02)

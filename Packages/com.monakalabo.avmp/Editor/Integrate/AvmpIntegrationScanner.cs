@@ -67,8 +67,11 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 {
                     scan.avatarName = desc.name;
                     var claimed = new HashSet<GameObject>();
+                    var refs = SceneReferences(desc);
                     ScanPrefabs(desc, scan, claimed);
                     ScanSceneObjects(desc, scan, claimed);
+                    foreach (var g in scan.gimmicks) CheckMovable(desc, g, refs);
+                    NoteLayerControl(desc, scan);
                     ScanDescriptor(desc, scan);
                     foreach (var g in scan.gimmicks.Where(g => g.kind == AvmpGimmickKind.SceneObject)) g.fingerprint = Fingerprint(g);
                     ScanNotes(desc, scan, claimed);
@@ -81,7 +84,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             return scan;
         }
 
-        static VRCAvatarDescriptor FindAvatar(Scene scene, AvatarFamily family, AvmpVariant v, SceneScan scan)
+        internal static VRCAvatarDescriptor FindAvatar(Scene scene, AvatarFamily family, AvmpVariant v, SceneScan scan)
         {
             var avatars = scene.GetRootGameObjects().SelectMany(g => g.GetComponentsInChildren<VRCAvatarDescriptor>(true)).ToArray();
             var bound = avatars.FirstOrDefault(a =>
@@ -274,7 +277,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             return list;
         }
 
-        static AnimatorController FxController(VRCAvatarDescriptor desc)
+        internal static AnimatorController FxController(VRCAvatarDescriptor desc)
         {
             if (desc == null || !desc.customizeAnimationLayers || desc.baseAnimationLayers == null) return null;
             var fx = desc.baseAnimationLayers.FirstOrDefault(l => l.type == VRCAvatarDescriptor.AnimLayerType.FX);
@@ -392,9 +395,10 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 displayName = asset != null ? asset.name : go.name,
                 prefabAsset = asset,
                 prefabInstancePath = AnimationUtility.CalculateTransformPath(go.transform, avatarRoot),
-                prefabHasOverrides = PrefabUtility.HasPrefabInstanceAnyOverrides(go, false),
-                fingerprint = "prefab:" + guid,
             };
+            var overrides = OverrideSignature(go);
+            g.prefabHasOverrides = overrides.Length > 0;
+            g.fingerprint = "prefab:" + guid + (overrides.Length > 0 ? ":" + AvmpFingerprint.Sha(overrides) : "");
             g.keys.Add("prefab:" + guid);
             AddMaParameters(g, go);
             return g;
@@ -481,6 +485,99 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 g.fingerprint = Fingerprint(g);
                 scan.gimmicks.Add(g);
                 claimed.Add(go);
+            }
+        }
+
+        // ---------------- 適用で移せるかの確認 ----------------
+
+        /// <summary>Prefab のオーバーライドを文字列にする(位置・名前など置き場所の違いは除く)。</summary>
+        static string OverrideSignature(GameObject instance)
+        {
+            var ignored = new HashSet<string> { "m_Name", "m_RootOrder", "m_LocalPosition.x", "m_LocalPosition.y", "m_LocalPosition.z",
+                "m_LocalRotation.x", "m_LocalRotation.y", "m_LocalRotation.z", "m_LocalRotation.w",
+                "m_LocalEulerAnglesHint.x", "m_LocalEulerAnglesHint.y", "m_LocalEulerAnglesHint.z" };
+            var source = PrefabUtility.GetCorrespondingObjectFromSource(instance);
+            var mods = (PrefabUtility.GetPropertyModifications(instance) ?? new PropertyModification[0])
+                .Where(m => m.target != null)
+                .Where(m => !(ignored.Contains(m.propertyPath) && (m.target == source || m.target == source?.transform)))
+                .Select(m => $"{m.target.GetType().Name}:{m.target.name}:{m.propertyPath}={m.value}|{(m.objectReference != null ? m.objectReference.name : "")}");
+            var added = PrefabUtility.GetAddedComponents(instance).Select(a => "+c:" + a.instanceComponent.GetType().Name)
+                .Concat(PrefabUtility.GetAddedGameObjects(instance).Select(a => "+g:" + a.instanceGameObject.name))
+                .Concat(PrefabUtility.GetRemovedComponents(instance).Select(r => "-c:" + r.assetComponent.GetType().Name));
+            return string.Join("\n", mods.Concat(added).OrderBy(x => x));
+        }
+
+        /// <summary>アバター内のコンポーネントが持つ、シーン内オブジェクトへの直接参照(参照元, プロパティ, 参照先)。</summary>
+        static List<(Component from, string property, Transform to)> SceneReferences(VRCAvatarDescriptor desc)
+        {
+            var list = new List<(Component, string, Transform)>();
+            var skip = new HashSet<string> { "m_GameObject", "m_Script", "m_CorrespondingSourceObject", "m_PrefabInstance", "m_PrefabAsset", "m_Father", "m_Children" };
+            foreach (var c in desc.GetComponentsInChildren<Component>(true))
+            {
+                if (c == null || c is Transform) continue;
+                // MA はパスで参照を持つので、Prefab にしても切れない
+                var ns = c.GetType().Namespace ?? "";
+                if (ns.StartsWith("nadena.dev.modular_avatar")) continue;
+                var it = new SerializedObject(c).GetIterator();
+                while (it.Next(true))
+                {
+                    if (it.propertyType != SerializedPropertyType.ObjectReference || skip.Contains(it.name)) continue;
+                    var o = it.objectReferenceValue;
+                    if (o == null || EditorUtility.IsPersistent(o)) continue;
+                    var t = o is GameObject go ? go.transform : o is Component oc ? oc.transform : null;
+                    if (t != null) list.Add((c, it.propertyPath, t));
+                }
+            }
+            return list;
+        }
+
+        static void CheckMovable(VRCAvatarDescriptor desc, ScannedGimmick g, List<(Component from, string property, Transform to)> refs)
+        {
+            if (g.kind == AvmpGimmickKind.Descriptor) return;
+            var root = desc.transform.Find(g.prefabInstancePath);
+            if (root == null) return;
+            if (g.kind == AvmpGimmickKind.SceneObject && PrefabUtility.IsPartOfPrefabInstance(root.gameObject))
+            {
+                g.blockReasons.Add("素体などの Prefab の一部なので、Prefab として保存できません");
+                return;
+            }
+            if (g.kind == AvmpGimmickKind.Prefab && PrefabUtility.GetOutermostPrefabInstanceRoot(root.gameObject) != root.gameObject)
+            {
+                g.blockReasons.Add("別の Prefab の中に入っています");
+                return;
+            }
+            string P(Transform t) => AnimationUtility.CalculateTransformPath(t, desc.transform);
+            var outbound = refs.Where(r => r.from.transform.IsChildOf(root) && !r.to.IsChildOf(root))
+                .Select(r => $"{P(r.from.transform)} の {r.from.GetType().Name} → {P(r.to)}");
+            var inbound = refs.Where(r => !r.from.transform.IsChildOf(root) && r.to.IsChildOf(root))
+                .Select(r => $"{P(r.from.transform)} の {r.from.GetType().Name} → {P(r.to)}");
+            var all = outbound.Concat(inbound).Distinct().ToList();
+            if (all.Count > 0)
+            {
+                g.blockReasons.Add("シーン内の別オブジェクトと直接参照し合っているため、Prefab にすると参照が切れます: "
+                    + string.Join(", ", all.Take(3)) + (all.Count > 3 ? $" ほか{all.Count - 3}件" : ""));
+            }
+        }
+
+        /// <summary>レイヤー番号で FX を操作する Animator Layer Control があれば注記する(移すと番号がずれる)。</summary>
+        static void NoteLayerControl(VRCAvatarDescriptor desc, SceneScan scan)
+        {
+            var fx = FxController(desc);
+            if (fx == null) return;
+            var found = new List<string>();
+            void Walk(AnimatorStateMachine sm, string layer)
+            {
+                var behaviours = sm.behaviours.Concat(sm.states.SelectMany(s => s.state.behaviours));
+                if (behaviours.OfType<VRC.SDK3.Avatars.Components.VRCAnimatorLayerControl>().Any(b => b.playable == VRC.SDKBase.VRC_AnimatorLayerControl.BlendableLayer.FX))
+                {
+                    found.Add(layer);
+                }
+                foreach (var c in sm.stateMachines) Walk(c.stateMachine, layer);
+            }
+            foreach (var l in fx.layers.Where(l => l.stateMachine != null)) Walk(l.stateMachine, l.name);
+            if (found.Count > 0)
+            {
+                scan.notes.Add($"FX のレイヤー番号を指定する Animator Layer Control があります({string.Join(", ", found.Distinct())})。適用するとレイヤー番号がずれるので、適用後に動作を確認してください。");
             }
         }
 
