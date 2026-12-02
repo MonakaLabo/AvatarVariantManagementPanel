@@ -1,0 +1,235 @@
+# AvatarVariantComposer 設計書
+
+状態: ドラフト v0.1(2026-12-02)
+
+## 0. 結論
+
+- **「共通」と「個別」をアセット(ScriptableObject)で定義し、シーンのアバターには「どのバリアントか」を指す1コンポーネントだけを置く**。ビルド時(NDMF)に、それを Modular Avatar(以下MA)のコンポーネントへ展開して合成する。
+- 管理の単位は **Module(モジュール)**。「パラメータ + FX等のレイヤー + メニュー項目 + 付随アセット」を1つに束ねたもの。表情・ジェスチャー等の標準機能も、共通ギミックも、衣装トグルも全部 Module。
+- メニューは **Menu Slot(差し込み口)** という名前付きの受け口を共通側で定義し、Module は「どのSlotに入るか」だけを書く。外部ギミックのインストール先メニューもSlotとして登録する。
+- 共通Moduleを直すと、全バリアントのシーンを開かなくても次のビルドから反映される。これがこのツールの核。
+- MAを置き換えるのではなく、**MAの上に「バリアント横断の管理・可視化・検証」を足すツール**と位置付ける。合成処理そのものはMAに任せる。
+
+## 1. 解決したい課題
+
+同じアバターを衣装違いで複数シーン(またはシーン内に複数体)持つと、次の問題が起きる。
+
+| 課題 | 現状 | このツールで |
+| --- | --- | --- |
+| 共通ギミックの更新 | 全シーンのFX・パラメータ・メニューを手で直す | 共通Moduleを1か所直せば全バリアントに反映 |
+| 何がどこに入っているか分からない | 各シーンを開いて確認 | Module × バリアントのマトリクスで一覧 |
+| パラメータの衝突・同期ビット超過 | アップロード時に気付く | ウィンドウ上で常時検証(256bit予算をバリアント毎に表示) |
+| メニューの配置ずれ | バリアント毎にメニュー階層が微妙に違う | Slotで固定。メニューのプレビューをバリアント毎に表示 |
+| FXのcontroller/animation が散らばる | コピーが量産される | Module単位のフォルダに集約 |
+
+## 2. 基本方針
+
+1. **非破壊**: 元のシーン・アセットは書き換えない。合成はNDMFのビルド時(アップロード時・Play時)に、アバターの複製に対して行う。
+2. **MA依存**: 生成物は `MA Merge Animator` / `MA Parameters` / `MA Menu Installer` などのMAコンポーネント。パラメータ名の衝突回避、Write Defaults合わせ、メニュー統合などはMAの実績ある処理を使う。
+3. **アセット中心**: 定義の実体はアセット(`.asset`)。シーンに依存しないので、バリアント間・プロジェクト間で使い回せる。
+4. **既存資産を壊さない移行**: 既存アバターのFX・メニューから Module を切り出すウィザードを用意する(後述)。
+
+## 3. 用語とデータモデル
+
+```
+AvatarFamily (asset) ─┬─ Base             … 素体アバター標準のFX/Menu/Params(表情・ジェスチャー等)
+                      ├─ MenuSlots[]      … メニューの差し込み口(Root, Gimmicks, Outfit, …)
+                      ├─ CommonModules[]  … 全バリアントに入るModule
+                      └─ Variants[]       … 衣装ごとの定義
+                             ├─ id / displayName
+                             ├─ Modules[]            … このバリアントだけに入るModule
+                             ├─ ExcludedCommon[]     … 共通Moduleのうち外すもの(例外指定)
+                             └─ ParameterOverrides[] … 既定値・Saved等の上書き
+
+AvatarModule (asset)  ─┬─ Parameters[]   … name / type / default / saved / synced
+                       ├─ Layers[]       … 対象Playable(FX/Gesture/Action/Additive)+ AnimatorController
+                       ├─ MenuEntries[]  … 入れ先Slot + メニュー(VRCExpressionsMenu)
+                       └─ Prefab (任意)  … ビルド時にアバター直下へ生成するPrefab(MAコンポーネント入りの外部ギミック等)
+
+シーン側: アバタールートに [AVC Variant] コンポーネント(Family + VariantId を指すだけ)
+```
+
+### 3.1 AvatarFamily
+
+「同じ素体アバター」1体につき1つ。輝夜とルルネのように素体が同じでもアバター(ベース)が別なら、Familyは別にする想定。ただし Module は Family をまたいで共有できる。
+
+- **Base**: 素体アバター購入時の FX / Gesture / Action / Expression Menu / Expression Parameters。
+  - 動作モード `BaseMode`:
+    - `UseDescriptor`(既定): アバターのDescriptorに設定済みのものをそのまま使う。Familyはそれを「Base」と見なして一覧表示・検証に使うだけ。
+    - `OverrideDescriptor`: ビルド時にDescriptorの参照をFamilyのBaseで差し替える。全バリアントのBaseを確実に揃えたいとき用。
+- **MenuSlots**: 後述(3.4)。
+- **CommonModules**: 全バリアントに入る Module のリスト(並び順 = レイヤー合成順)。
+- **Variants**: バリアントのリスト。
+
+### 3.2 AvatarModule
+
+「1ギミック」の単位。中身は全部ふつうのアセットへの参照なので、既存のcontrollerやanimationをそのまま入れられる。
+
+| 項目 | 内容 |
+| --- | --- |
+| Parameters | 名前・型(Bool/Int/Float)・既定値・Saved・Synced。ここが **真の定義元**。MA Parameters に変換される |
+| Layers | `(PlayableLayer, AnimatorController)` の組。MA Merge Animator に変換。`matchAvatarWriteDefaults` は既定ON |
+| MenuEntries | `(SlotId, VRCExpressionsMenu)` の組。MA Menu Installer に変換(installTarget = Slotのメニュー) |
+| Prefab | 任意。ビルド時にアバター直下へInstantiate。既存の外部ギミック(MA対応Prefab)をModuleとして扱うための口 |
+| Tags | 「標準」「共通ギミック」「衣装」など。ウィンドウでの絞り込み用 |
+
+Moduleアセットとその付随アセットは、1フォルダにまとめる規約にする(例: `Assets/MyAvatars/Lulune/Modules/Bottle/`)。
+
+### 3.3 Variant
+
+- `id`(英数字、内部用。変更しない)/ `displayName`(表示用)
+- `Modules`: 個別Module(衣装トグル、衣装固有ギミックなど)
+- `ExcludedCommon`: 「この衣装だけ帽子ギミックを外す」等の例外。これがあることで「共通に入れたいが一部だけ外したい」を共通側を汚さず表現できる
+- `ParameterOverrides`: パラメータ名 → 既定値/Saved の上書き(例: この衣装ではHoodieを既定ON)
+- `SceneHint`(任意): このバリアントを置いているシーンへの参照。ウィンドウから「シーンを開く」ためだけに使う
+
+### 3.4 Menu Slot
+
+メニュー構造の固定点。
+
+- `id`(例: `root`, `gimmicks`, `outfit`)と、実体の `VRCExpressionsMenu` アセットを持つ。
+- Slot自身も入れ子にできる(`outfit` は `root` の中にサブメニューとして入る、など)。
+- **外部ギミックのインストール先として指定しているメニュー**もSlotとして登録する。外部ギミック側のMA Menu Installerがそのメニューを指していれば、ツールの管理下に自然に乗る。
+- Moduleは「Slot ID」を指すので、メニューアセットの差し替えや階層変更をしてもModule側は直さなくてよい。
+- 8項目制限(VRChatのメニュー1階層の上限)を超える場合は検証で警告し、MAの自動「次へ」分割に任せるか、Slotを分けるよう促す。
+
+### 3.5 AVC Variant(シーン側コンポーネント)
+
+アバタールート(VRC Avatar Descriptor と同じGameObject)に1つだけ付ける。
+
+- `family`: AvatarFamily
+- `variantId`: どのバリアントか(ドロップダウンで選択)
+
+これ以外の情報はシーンに持たない。衣装メッシュそのもの(服のGameObject、MA Merge Armature 等)は従来通りシーンに置く。このツールが管理するのは **パラメータ・メニュー・アニメーター・付随アセット** で、見た目の着せ替え作業そのものは対象外とする(既存のMAワークフローを尊重)。
+
+## 4. ビルド処理(NDMF)
+
+```
+Resolving フェーズ(MAより前: BeforePlugin("nadena.dev.modular-avatar"))
+  1. AVC Variant を探す。無ければ何もしない
+  2. Family から「有効なModule一覧」を確定
+       = Base + CommonModules − ExcludedCommon + Variant.Modules
+  3. BaseMode=OverrideDescriptor なら Descriptor の参照を差し替え
+  4. Moduleごとに、アバター直下へ子GameObject「AVC_<moduleName>」を生成し、
+       - MA Parameters(ParameterOverrides を適用済み)
+       - MA Merge Animator(Layersの数だけ)
+       - MA Menu Installer(MenuEntriesの数だけ、installTarget = Slotのメニュー)
+       - Prefab があれば Instantiate
+     を付ける
+  5. AVC Variant コンポーネントを削除
+↓
+(以降は MA が通常どおり合成)
+↓
+Optimizing フェーズ(MAの後)
+  6. 最終的な Expression Parameters を検査し、同期ビット超過・型不一致をビルドエラーとして報告(NDMF Error Report)
+```
+
+ポイント:
+- 生成するのはMAコンポーネントだけなので、MAのバージョンアップの恩恵をそのまま受けられる。
+- Module の並び順 = 生成順 = FXレイヤーの合成順。Base → Common → Variant の順に積む(後ろほど上位のレイヤー)。
+- Play Mode でもNDMFが走るので、エディタ上での動作確認もそのまま可能。
+
+## 5. エディタUI
+
+### 5.1 Family ウィンドウ(メイン画面)
+
+`Tools > AvatarVariantComposer > Family Window`。Familyアセットをダブルクリックでも開く。タブ構成:
+
+1. **Matrix**: 行 = Module、列 = バリアント。セルは「共通(✔ グレー)」「個別(✔)」「除外(✕)」「なし」の4状態をクリックで切り替え。共通⇄個別の昇格・降格もここで行う。
+2. **Parameters**: バリアントを選ぶと、最終的に入るパラメータを一覧(どのModule由来か、同期ビット数、Saved、既定値)。上部に `xx / 256 bit` のバー。
+3. **Menu**: バリアントごとのメニューのツリープレビュー(Slot単位で色分け)。
+4. **Validate**: 下記の検証結果一覧。クリックで該当Module・アセットへジャンプ。
+
+### 5.2 Module インスペクター
+
+- パラメータ表の編集(controller内で使われているのにModuleに未定義のパラメータを検出し「追加」ボタン)。
+- 「このModuleを使っているバリアント」一覧。
+
+### 5.3 切り出しウィザード(既存アバターからの移行)
+
+既存アバター(1バリアント分)を選び、
+1. FXレイヤーをチェックリストで選ぶ
+2. そのレイヤーが参照するパラメータを自動で拾う(手で調整可)
+3. 対応するメニュー項目を選ぶ(どのSlotに入るかを指定)
+4. 「Module作成」→ 新しいcontroller(選んだレイヤーだけをコピー)+ Moduleアセットを生成
+
+元のcontrollerは変更しない。全部切り出し終わったら、Descriptor側のFXをBase相当に戻す(この手順は手順書で案内し、ツールは自動では書き換えない)。
+
+## 6. 検証ルール
+
+| レベル | ルール |
+| --- | --- |
+| Error | 同期パラメータの合計が256bitを超える(バリアント毎) |
+| Error | 同名パラメータが別Moduleで別の型で定義されている |
+| Error | Module が存在しない Slot ID を指している |
+| Warning | 同名パラメータが別Moduleで既定値/Savedが食い違う(どちらを採るか明示を促す) |
+| Warning | controller内で使われているパラメータがModule(とVRChat組み込みパラメータ)に無い |
+| Warning | メニュー1階層の項目数が8を超える |
+| Warning | Module内のレイヤーでWrite Defaultsが混在している |
+| Info | どのバリアントにも使われていないModule |
+
+VRChat組み込みパラメータ(`GestureLeft`, `IsLocal`, `Viseme` など)は内蔵リストで除外する。
+
+## 7. ユーザー側のフォルダ構成(推奨)
+
+```
+Assets/MyAvatars/Lulune/
+  Lulune.family.asset          … AvatarFamily
+  Base/                        … 素体標準のFX・メニュー・パラメータ(購入時のコピー)
+  Menus/                       … Slot用のメニューアセット(Root, Gimmicks, Outfit…)
+  Modules/
+    Common/
+      Cigarette/  Cigarette.module.asset, FX_Cigarette.controller, *.anim, Menu_Cigarette.asset
+      Bottle/     …
+    Outfits/
+      Salt/       Salt.module.asset, FX_SaltToggle.controller, …
+      Hoodie/     …
+  Scenes/
+    Lulune_Salt.unity          … AVC Variant(variantId = salt)
+    Lulune_Hoodie.unity        … AVC Variant(variantId = hoodie)
+```
+
+## 8. パッケージ構成と配布
+
+```
+Packages/com.monakalabo.avatar-variant-composer/
+  package.json
+  Runtime/   … AvatarVariant(コンポーネント)。VRChat SDKのアップロード時に消えるよう IEditorOnly 実装
+  Editor/
+    Data/      … AvatarFamily, AvatarModule, MenuSlot(ScriptableObject)
+    Build/     … NDMF Plugin
+    Windows/   … Family Window, 切り出しウィザード
+    Validation/
+```
+
+- 依存(`vpmDependencies`): `com.vrchat.avatars`, `nadena.dev.ndmf`, `nadena.dev.modular-avatar`
+- 配布: GitHub Actions でタグ push → Release(zip + package.json)→ VPMリスティング(index.json)を生成。lilToonExMain と同じ方式。
+- 導入: ALCOM/VCC に リポジトリURL を追加 → パッケージ追加(推奨)。Release の unitypackage も併記する。
+
+### 8.1 配布に関する注意(要判断)
+
+1. **Privateリポジトリのままでは VPM 配布できない**。Releaseのzipが外部からダウンロードできず、また無料プランではPrivateリポジトリでGitHub Pagesが使えないため。公開時にPublicへ切り替えるか、別の公開リポジトリへ配布物だけ載せる必要がある。
+2. **VPMリスティングの統合を推奨**。lilToonExMain のリスティングID が `com.monakalabo.vpm` なので、同じIDで別のindex.jsonを作るとALCOM/VCC上で衝突する。`MonakaLabo/vpm` のような共通リスティング用リポジトリを1つ作り、各パッケージのReleaseを集約して1つのindex.jsonにするのが筋が良い(利用者もURL1つで全パッケージを追加できる)。
+
+## 9. スコープ外(v1)
+
+- 衣装メッシュの着せ替え自体(MA Merge Armature 等で従来通り行う)
+- VRCFury 専用の連携(VRCFury入りPrefabを Module の Prefab として入れることはできる)
+- 複数バリアントの一括アップロード(将来検討)
+
+## 10. ロードマップ
+
+| 版 | 内容 |
+| --- | --- |
+| v0.1 | データモデル、AVC Variant、NDMFプラグイン(MAコンポーネント生成)、最小のインスペクター |
+| v0.2 | Family ウィンドウ(Matrix / Parameters / Validate) |
+| v0.3 | Menu タブ(プレビュー)、Slot入れ子 |
+| v0.4 | 既存アバターからの切り出しウィザード |
+| v0.5 | Prefab Module、パラメータ上書きUIの充実、Release/VPM公開 |
+
+## 11. 決めてほしいこと
+
+1. ツール名「AvatarVariantComposer」(略称 AVC)でよいか
+2. 依存先を MA 必須としてよいか(VRCFury 主体の運用ではない前提)
+3. バリアントは「別Blueprint ID(別アバターとしてアップロード)」か「同一IDに上書き」か。同一IDの場合、Savedパラメータの値がバリアント間で引き継がれるので、パラメータ名の付け方に方針が要る
+4. 配布時に本リポジトリをPublicにするか、共通VPMリスティング(8.1)を作るか
