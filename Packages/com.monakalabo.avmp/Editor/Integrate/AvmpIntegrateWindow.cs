@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace MonakaLabo.AVMP.Editor.Integrate
 {
-    /// <summary>統合の提案画面(第1段階: 読み取りのみ)。</summary>
+    /// <summary>統合の提案・適用画面。</summary>
     public class AvmpIntegrateWindow : EditorWindow
     {
         public AvatarFamily family;
@@ -25,7 +25,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
 
         static readonly Dictionary<AvmpVerdict, (string title, string desc)> VerdictText = new Dictionary<AvmpVerdict, (string, string)>
         {
-            { AvmpVerdict.Base, ("Base(素体標準)", "基準の FX(素体標準)に最初から入っているもの。Base として扱います。") },
+            { AvmpVerdict.Base, ("Base(素体標準)", "基準の FX(素体標準)に最初から入っているもの。移さず、アバターの Descriptor に残します。") },
             { AvmpVerdict.Common, ("共通", "全 scene に同じ中身があるもの。共通 Module にします。") },
             { AvmpVerdict.Shared, ("一部共通", "2つ以上の scene に同じ中身があるもの。複数 scene で共有する個別 Module にします。") },
             { AvmpVerdict.Individual, ("個別", "1つの scene にだけあるもの。その scene の個別 Module にします。") },
@@ -57,6 +57,38 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             }
         }
 
+        const string HelpPrefKey = "AVMP.IntegrateWindow.ShowHelp";
+
+        static readonly string HelpText =
+            "■ このウィンドウ\n" +
+            "すでに scene ごとに改変してあるアバターを、AVMP の管理に移すための画面です。\n" +
+            "「スキャン」で各 scene のアバターを調べ、同じ中身のギミック(パラメータ・FX レイヤー・メニュー項目のまとまりや、MA のギミック)を scene 間で照合します。\n" +
+            "「適用」を押すと、チェックした候補を Module にして Family に登録し、各 scene のアバターから取り除きます。スキャンだけでは何も変更しません。\n\n" +
+            "■ チェックボックス\n" +
+            "チェックあり: 適用で Module に移します。\n" +
+            "チェックなし: 移さず、今のまま scene に残します。\n" +
+            "押せないもの: Base(Descriptor に残すもの)か、移せない理由があるもの(「✖ 移せません」。開くと理由が出ます)。\n\n" +
+            "■ 各段落\n" +
+            "Base(素体標準): 基準の FX(Family の Base Fx)に最初から入っているもの。移さず、アバターの Descriptor に残します。\n" +
+            "共通: 全 scene に同じ中身があるもの。全 scene で使う共通 Module にします。\n" +
+            "一部共通: 2つ以上の scene に同じ中身があるもの。それらの scene で共有する個別 Module にします。\n" +
+            "個別: 1つの scene にだけあるもの。その scene の個別 Module にします。\n" +
+            "対象外として検出したもの: 衣装 Prefab、VRCFury、使われていないパラメータなど。触らずに scene に残します。\n\n" +
+            "■ 表の見方\n" +
+            "右の列は scene ごとの有無です(✔ = その scene にある、— = ない)。\n" +
+            "名前の左の [Prefab] は MA 対応 Prefab、[シーン内MA] は Prefab 化されていない MA ギミック、印なしは Descriptor の FX・メニュー・パラメータ由来です。\n" +
+            "⚠ 同名で中身違いあり: 同じ名前で中身が違うものが別にあります。別々の Module になります。\n" +
+            "⚠ 一部の scene で削除済み: Base のうち一部の scene で消されているもの。共通 Module にして、消している scene では除外します。\n" +
+            "名前の左の ▶ を押すと、中身(パラメータ・レイヤー・メニュー)や違いの詳細を表示します。";
+
+        void DrawHelp()
+        {
+            var show = EditorPrefs.GetBool(HelpPrefKey, true);
+            var next = EditorGUILayout.Foldout(show, "このウィンドウの使い方", true);
+            if (next != show) EditorPrefs.SetBool(HelpPrefKey, next);
+            if (next) EditorGUILayout.HelpBox(HelpText, MessageType.None);
+        }
+
         void OnGUI()
         {
             using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
@@ -78,6 +110,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                     }
                 }
             }
+            DrawHelp();
 
             if (family == null)
             {
