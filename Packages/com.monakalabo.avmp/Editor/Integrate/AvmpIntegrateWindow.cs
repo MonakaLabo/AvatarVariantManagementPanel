@@ -21,7 +21,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
 
         static readonly Dictionary<AvmpVerdict, (string title, string desc)> VerdictText = new Dictionary<AvmpVerdict, (string, string)>
         {
-            { AvmpVerdict.Base, ("Base(素体標準)", "素体の元 Prefab に最初から入っているもの。Base として扱います。") },
+            { AvmpVerdict.Base, ("Base(素体標準)", "基準の FX(素体標準)に最初から入っているもの。Base として扱います。") },
             { AvmpVerdict.Common, ("共通", "全 scene に同じ中身があるもの。共通 Module にします。") },
             { AvmpVerdict.Shared, ("一部共通", "2つ以上の scene に同じ中身があるもの。複数 scene で共有する個別 Module にします。") },
             { AvmpVerdict.Individual, ("個別", "1つの scene にだけあるもの。その scene の個別 Module にします。") },
@@ -152,7 +152,8 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             var scenes = Scanned.ToList();
             var labelW = row.width - SceneColW * scenes.Count;
             var kind = c.kind == AvmpGimmickKind.Prefab ? "[Prefab] " : c.kind == AvmpGimmickKind.SceneObject ? "[シーン内MA] " : "";
-            var badge = c.conflict ? "  ⚠ 同名で中身違いあり" : "";
+            var badge = c.conflict ? "  ⚠ 同名で中身違いあり"
+                : c.verdict == AvmpVerdict.Base && Scanned.Any(s => !c.members.ContainsKey(s.variantId)) ? "  ⚠ 一部の scene で削除済み" : "";
             var open = EditorGUI.Foldout(new Rect(row.x + 4, row.y, labelW - 4, row.height), _open.Contains(c), kind + c.name + badge, true);
             if (open) _open.Add(c); else _open.Remove(c);
 
@@ -192,6 +193,11 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 foreach (var m in rep.menuItems)
                 {
                     EditorGUILayout.LabelField($"Menu: {m.path}", EditorStyles.miniLabel);
+                }
+                if (c.verdict == AvmpVerdict.Base && Scanned.Any(s => !c.members.ContainsKey(s.variantId)))
+                {
+                    var missing = Scanned.Where(s => !c.members.ContainsKey(s.variantId)).Select(s => s.variantLabel);
+                    EditorGUILayout.HelpBox($"{string.Join(", ", missing)} では FX から削除されています。Base は scene ごとに外せないため、適用時は共通 Module にして、これらの scene では除外します。", MessageType.None);
                 }
                 if (c.conflict)
                 {
