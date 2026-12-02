@@ -1,0 +1,13 @@
+{
+    "name": "AvcTest.Editor",
+    "references": [
+        "AvatarVariantComposer.Runtime",
+        "AvatarVariantComposer.Editor",
+        "nadena.dev.ndmf",
+        "VRC.SDKBase",
+        "VRC.SDK3A"
+    ],
+    "includePlatforms": ["Editor"],
+    "excludePlatforms": [],
+    "autoReferenced": false
+}

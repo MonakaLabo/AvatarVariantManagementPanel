@@ -1,0 +1,7 @@
+{
+    "name": "AvcTest.Refresher",
+    "references": [],
+    "includePlatforms": ["Editor"],
+    "excludePlatforms": [],
+    "autoReferenced": false
+}
