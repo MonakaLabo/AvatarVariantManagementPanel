@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using UnityEditor;
+using UnityEditor.Animations;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -221,24 +222,92 @@ namespace MonakaLabo.AVMP.Editor.Integrate
 
             EditorGUILayout.Space(8);
             EditorGUILayout.LabelField("素体の FX(Base Fx)", EditorStyles.boldLabel);
-            var fx = (RuntimeAnimatorController)EditorGUILayout.ObjectField("Base Fx", family.baseFx, typeof(RuntimeAnimatorController), false);
-            if (fx != family.baseFx)
-            {
-                Undo.RecordObject(family, "AVMP: Base Fx を設定");
-                family.baseFx = fx;
-                EditorUtility.SetDirty(family);
-            }
             EditorGUILayout.LabelField(
-                "素体に付属する、まだ改変していない FX を指定します(例: 着せ替え用の FX)。表情や耳など、素体に最初から入っているものを見分ける基準になります。" +
-                "アバターに付いている改変済みの FX は指定しないでください。",
+                "素体のパッケージに入っている、まだ改変していない FX です。表情や耳など、素体に最初から入っているものを見分ける基準にします。" +
+                "下の候補から「これを使う」で選んでください。",
                 EditorStyles.wordWrappedMiniLabel);
-            if (family.baseFx == null)
-            {
-                EditorGUILayout.HelpBox("空のままでも進めますが、素体の元の FX が改変済みだと、素体に最初から入っているものを見分けられません。", MessageType.Info);
-            }
+            var fx = (RuntimeAnimatorController)EditorGUILayout.ObjectField("Base Fx", family.baseFx, typeof(RuntimeAnimatorController), false);
+            if (fx != family.baseFx) SetBaseFx(fx);
+            DrawBaseFxCandidates();
 
             EditorGUILayout.Space(8);
             EditorGUILayout.HelpBox("スキャンでは何も変更しません。閉じている scene は一時的に開いて調べ、すぐ閉じます。", MessageType.None);
+        }
+
+        AvmpBaseFxFinder.Result _fxSearch;
+        bool _fxAutoSearched;
+
+        void SetBaseFx(RuntimeAnimatorController fx)
+        {
+            Undo.RecordObject(family, "AVMP: Base Fx を設定");
+            family.baseFx = fx;
+            EditorUtility.SetDirty(family);
+        }
+
+        public void SearchBaseFx()
+        {
+            if (family == null) return;
+            try
+            {
+                EditorUtility.DisplayProgressBar("AVMP", "素体の FX を探しています…", 0.5f);
+                _fxSearch = AvmpBaseFxFinder.Find(family);
+            }
+            finally
+            {
+                EditorUtility.ClearProgressBar();
+            }
+            Repaint();
+        }
+
+        void DrawBaseFxCandidates()
+        {
+            // Base Fx が空なら、最初に一度だけ自動で探す(読み取りのみ)
+            if (_fxSearch == null && !_fxAutoSearched && family.baseFx == null && family.variants.Count >= 2)
+            {
+                _fxAutoSearched = true;
+                EditorApplication.delayCall += SearchBaseFx;
+            }
+
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                GUILayout.FlexibleSpace();
+                if (GUILayout.Button(new GUIContent(_fxSearch == null ? "候補を探す" : "探し直す",
+                        "各 scene のアバターの元になった素体 Prefab のフォルダから、FX を探します(何も変更しません)"), GUILayout.Width(100)))
+                {
+                    EditorApplication.delayCall += SearchBaseFx;
+                }
+            }
+            if (_fxSearch == null) return;
+
+            if (!string.IsNullOrEmpty(_fxSearch.message)) EditorGUILayout.HelpBox(_fxSearch.message, MessageType.Info);
+            foreach (var c in _fxSearch.candidates.Take(5))
+            {
+                using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+                {
+                    using (new EditorGUILayout.HorizontalScope())
+                    {
+                        if (c.recommended) GUILayout.Label("おすすめ", EditorStyles.boldLabel, GUILayout.Width(56));
+                        using (new EditorGUI.DisabledScope(true))
+                        {
+                            EditorGUILayout.ObjectField(c.controller, typeof(AnimatorController), false);
+                        }
+                        var current = family.baseFx == c.controller;
+                        using (new EditorGUI.DisabledScope(current))
+                        {
+                            if (GUILayout.Button(current ? "設定中" : "これを使う", GUILayout.Width(80))) SetBaseFx(c.controller);
+                        }
+                    }
+                    EditorGUILayout.LabelField(c.Description, EditorStyles.wordWrappedMiniLabel);
+                }
+            }
+            if (_fxSearch.candidates.Count > 5)
+            {
+                EditorGUILayout.LabelField($"ほか {_fxSearch.candidates.Count - 5} 個(当てはまりが低いもの)", EditorStyles.miniLabel);
+            }
+            if (family.baseFx == null)
+            {
+                EditorGUILayout.HelpBox("空のままでも進めますが、素体の元の FX が改変済みだと、素体に最初から入っているものを見分けられません。", MessageType.None);
+            }
         }
 
         // ======================= 2. 結果の確認 =======================

@@ -21,9 +21,24 @@ static class AvmpIntegrationTest
         var sub = $"{dir}/Integ";
         AssetDatabase.CreateFolder(dir, "Integ");
 
-        // 素体標準の FX(Base 判定用)
-        var baseFx = NewFx($"{sub}/BaseFx.controller");
-        AddGestureLayer(baseFx, sub, "base");
+        // 素体のパッケージ: 未改変の FX、関係の薄い FX、Gesture、素体 Prefab
+        AssetDatabase.CreateFolder(sub, "Vendor");
+        var vendor = $"{sub}/Vendor";
+        var baseFx = NewFx($"{vendor}/Vendor_FX.controller");
+        AddGestureLayer(baseFx, vendor, "base");
+        var oldFx = NewFx($"{vendor}/Vendor_FX_Old.controller");
+        AddToggle(oldFx, vendor, "old", "Unrelated", "Unrelated");
+        NewFx($"{vendor}/Vendor_Gesture.controller");
+        var vendorGo = new GameObject("VendorAvatar");
+        vendorGo.AddComponent<Animator>();
+        var vendorDesc = vendorGo.AddComponent<VRCAvatarDescriptor>();
+        vendorDesc.customizeAnimationLayers = true;
+        vendorDesc.baseAnimationLayers = new[]
+        {
+            new VRCAvatarDescriptor.CustomAnimLayer { type = VRCAvatarDescriptor.AnimLayerType.FX, isDefault = false, animatorController = baseFx },
+        };
+        var vendorAvatar = PrefabUtility.SaveAsPrefabAsset(vendorGo, $"{vendor}/VendorAvatar.prefab");
+        Object.DestroyImmediate(vendorGo);
 
         // MA 対応 Prefab(ギミック)と衣装 Prefab
         var gimmickGo = new GameObject("Sparkle");
@@ -37,9 +52,9 @@ static class AvmpIntegrationTest
         Object.DestroyImmediate(costumeGo);
 
         var scenesBefore = SceneManager.sceneCount;
-        var a = MakeScene(sub, "A", topTarget: "Jacket", wing: true, hatDefault: 1, prefabs: new[] { gimmickPrefab });
-        var b = MakeScene(sub, "B", topTarget: "Jacket", wing: false, hatDefault: 0, prefabs: new[] { gimmickPrefab });
-        var c = MakeScene(sub, "C", topTarget: "Shirt", wing: false, hatDefault: 0, prefabs: new[] { costumePrefab });
+        var a = MakeScene(sub, "A", topTarget: "Jacket", wing: true, hatDefault: 1, prefabs: new[] { gimmickPrefab }, vendorAvatar);
+        var b = MakeScene(sub, "B", topTarget: "Jacket", wing: false, hatDefault: 0, prefabs: new[] { gimmickPrefab }, vendorAvatar);
+        var c = MakeScene(sub, "C", topTarget: "Shirt", wing: false, hatDefault: 0, prefabs: new[] { costumePrefab }, vendorAvatar);
 
         var family = ScriptableObject.CreateInstance<AvatarFamily>();
         family.baseFx = baseFx;
@@ -48,6 +63,14 @@ static class AvmpIntegrationTest
             family.variants.Add(new AvmpVariant { id = id, displayName = id.ToUpper(), sceneHint = AssetDatabase.LoadAssetAtPath<SceneAsset>(path) });
         }
         AssetDatabase.CreateAsset(family, $"{sub}/Integ.family.asset");
+
+        // 素体の FX の候補探し
+        var search = AvmpBaseFxFinder.Find(family);
+        var names = string.Join(", ", search.candidates.Select(x => $"{x.controller.name}{(x.recommended ? "*" : "")}"));
+        check(search.candidates.FirstOrDefault()?.controller == baseFx && search.candidates[0].recommended, $"base fx finder: vendor FX recommended ({names}) {search.message}");
+        check(search.candidates.Any(x => x.controller == oldFx && !x.recommended) && search.candidates.All(x => x.controller.name != "Vendor_Gesture"),
+            "base fx finder: unrelated FX listed but not recommended, Gesture excluded");
+        check(SceneManager.sceneCount == scenesBefore, "base fx finder: scenes closed again");
 
         var result = new AvmpIntegrationScanner().Scan(family);
         check(SceneManager.sceneCount == scenesBefore, "integrate: scanned scenes are closed again");
@@ -186,17 +209,17 @@ static class AvmpIntegrationTest
     static AnimatorController Fx(VRCAvatarDescriptor d) =>
         d.baseAnimationLayers.First(l => l.type == VRCAvatarDescriptor.AnimLayerType.FX).animatorController as AnimatorController;
 
-    static string MakeScene(string dir, string name, string topTarget, bool wing, float hatDefault, GameObject[] prefabs)
+    static string MakeScene(string dir, string name, string topTarget, bool wing, float hatDefault, GameObject[] prefabs, GameObject vendorAvatar)
     {
         // 開いているシーンが未保存の Untitled だと NewScene(Additive) できないので、空のシーンファイルを作って開く
         var path = $"{dir}/Integ_{name}.unity";
         System.IO.File.WriteAllText(path, "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n");
         AssetDatabase.ImportAsset(path);
         var scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Additive);
-        var avatar = new GameObject($"Avatar_{name}");
-        SceneManager.MoveGameObjectToScene(avatar, scene);
-        avatar.AddComponent<Animator>();
-        var desc = avatar.AddComponent<VRCAvatarDescriptor>();
+        // 素体 Prefab を置いて、scene ごとに改変する
+        var avatar = (GameObject)PrefabUtility.InstantiatePrefab(vendorAvatar, scene);
+        avatar.name = $"Avatar_{name}";
+        var desc = avatar.GetComponent<VRCAvatarDescriptor>();
 
         var fx = NewFx($"{dir}/FX_{name}.controller");
         AddGestureLayer(fx, dir, name);
@@ -236,6 +259,7 @@ static class AvmpIntegrationTest
         desc.customExpressions = true;
         desc.expressionsMenu = menu;
         desc.expressionParameters = prms;
+        PrefabUtility.RecordPrefabInstancePropertyModifications(desc);
 
         foreach (var p in prefabs)
         {

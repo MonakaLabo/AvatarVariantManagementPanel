@@ -29,6 +29,13 @@ static class AvmpScanReportTrigger
             try
             {
                 var family = AssetDatabase.LoadAssetAtPath<AvatarFamily>(path);
+                if (family != null && parts.Length > 1 && parts[1] == "findfx")
+                {
+                    var found = AvmpBaseFxFinder.Find(family);
+                    File.WriteAllText(ReportPath, $"folders: {string.Join(", ", found.searchedFolders)}\nmessage: {found.message}\n" +
+                        string.Join("\n", found.candidates.ConvertAll(c => $"{(c.recommended ? "[おすすめ] " : "")}{c.controller.name} <{AssetDatabase.GetAssetPath(c.controller)}>: {c.Description}")));
+                    return;
+                }
                 if (family != null && parts.Length > 1)
                 {
                     family = UnityEngine.Object.Instantiate(family);
