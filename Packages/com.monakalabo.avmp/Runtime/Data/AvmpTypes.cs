@@ -46,6 +46,21 @@ namespace MonakaLabo.AVMP
         public VRCExpressionsMenu menu;
     }
 
+    /// <summary>
+    /// Module の Prefab に入っている MA Menu Installer の入れ先を、メニュー名のパスで持つ。
+    /// scene ごとにメニューのアセットが違っても(コピーして改変していても)、ビルド時にそのアバターのメニューから同じ場所を探して付け替える。
+    /// </summary>
+    [Serializable]
+    public class AvmpMenuRetarget
+    {
+        [Tooltip("Menu Installer が付いているオブジェクトの、Prefab のルートからのパス(空ならルート)")]
+        public string installerPath;
+        [Tooltip("同じオブジェクトに Menu Installer が複数あるときの番号")]
+        public int installerIndex;
+        [Tooltip("入れ先のメニューの階層(サブメニューの名前を / で区切る。空ならルート)")]
+        public string targetPath;
+    }
+
     /// <summary>メニューの差し込み口。外部ギミックのインストール先メニューもここに登録する。</summary>
     [Serializable]
     public class AvmpMenuSlot

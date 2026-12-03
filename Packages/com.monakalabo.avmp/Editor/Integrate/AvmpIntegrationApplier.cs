@@ -225,11 +225,58 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                     module.prefabObjectName = go.name;
                     var slash = rep.prefabInstancePath.LastIndexOf('/');
                     module.prefabParentPath = slash < 0 ? "" : rep.prefabInstancePath.Substring(0, slash);
+                    module.menuRetargets.AddRange(MenuRetargets(go, ctx.desc.expressionsMenu));
                     break;
             }
 
             AssetDatabase.CreateAsset(module, AssetDatabase.GenerateUniqueAssetPath($"{dir}/{file}.asset"));
             return module;
+        }
+
+        /// <summary>
+        /// オブジェクト内の MA Menu Installer のうち、アバターのメニュー(の中のサブメニュー)を入れ先にしているものを、
+        /// メニュー名のパスで記録する。ほかの scene ではメニューのアセットが違うので、ビルド時に名前で探し直す。
+        /// </summary>
+        public static List<AvmpMenuRetarget> MenuRetargets(GameObject go, VRCExpressionsMenu root)
+        {
+            var list = new List<AvmpMenuRetarget>();
+            if (root == null) return list;
+            var paths = MenuPaths(root);
+            foreach (var t in go.GetComponentsInChildren<Transform>(true))
+            {
+                var installers = t.GetComponents<nadena.dev.modular_avatar.core.ModularAvatarMenuInstaller>();
+                for (var i = 0; i < installers.Length; i++)
+                {
+                    var target = installers[i].installTargetMenu;
+                    if (target == null || !paths.TryGetValue(target, out var path)) continue;
+                    list.Add(new AvmpMenuRetarget
+                    {
+                        installerPath = t == go.transform ? "" : AnimationUtility.CalculateTransformPath(t, go.transform),
+                        installerIndex = i,
+                        targetPath = path,
+                    });
+                }
+            }
+            return list;
+        }
+
+        /// <summary>メニューの中の各サブメニューの、名前のパス(最初に見つかったもの。ルートは "")。</summary>
+        public static Dictionary<VRCExpressionsMenu, string> MenuPaths(VRCExpressionsMenu root)
+        {
+            var paths = new Dictionary<VRCExpressionsMenu, string>();
+            var queue = new Queue<(VRCExpressionsMenu menu, string path)>();
+            queue.Enqueue((root, ""));
+            while (queue.Count > 0)
+            {
+                var (m, p) = queue.Dequeue();
+                if (m == null || paths.ContainsKey(m)) continue;
+                paths[m] = p;
+                foreach (var c in m.controls.Where(c => c.type == VRCExpressionsMenu.Control.ControlType.SubMenu && c.subMenu != null && !string.IsNullOrEmpty(c.name) && !c.name.Contains("/")))
+                {
+                    queue.Enqueue((c.subMenu, p == "" ? c.name : $"{p}/{c.name}"));
+                }
+            }
+            return paths;
         }
 
         static AvmpParameter ToParameter(ScannedParameter p) => new AvmpParameter
@@ -380,9 +427,10 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 newParams.parameters = newParams.parameters.Where(p => p == null || !parameters.Contains(p.name)).ToArray();
                 AssetDatabase.CreateAsset(newParams, AssetDatabase.GenerateUniqueAssetPath($"{Dir()}/{desc.expressionParameters.name}.asset"));
             }
+            var menuCopies = new Dictionary<VRCExpressionsMenu, VRCExpressionsMenu>();
             if (menuItems.Count > 0 && desc.expressionsMenu != null)
             {
-                newMenu = TrimMenu(desc.expressionsMenu, menuItems, new Dictionary<VRCExpressionsMenu, VRCExpressionsMenu>(), Dir());
+                newMenu = TrimMenu(desc.expressionsMenu, menuItems, menuCopies, Dir());
             }
             AssetDatabase.SaveAssets();
 
@@ -410,6 +458,19 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             }
             EditorUtility.SetDirty(desc);
 
+            // scene に残る MA Menu Installer の入れ先が、コピーして差し替えたメニューなら、コピーの方に付け替える
+            var removed = new HashSet<Transform>(objects.SelectMany(o => o.GetComponentsInChildren<Transform>(true)));
+            var retargeted = 0;
+            foreach (var installer in desc.GetComponentsInChildren<nadena.dev.modular_avatar.core.ModularAvatarMenuInstaller>(true))
+            {
+                if (removed.Contains(installer.transform) || installer.installTargetMenu == null) continue;
+                if (!menuCopies.TryGetValue(installer.installTargetMenu, out var copy) || copy == installer.installTargetMenu) continue;
+                Undo.RecordObject(installer, "AVMP: 統合の適用");
+                installer.installTargetMenu = copy;
+                EditorUtility.SetDirty(installer);
+                retargeted++;
+            }
+
             foreach (var go in objects) Undo.DestroyObjectImmediate(go);
             if (objects.Count > 0) done.Add($"オブジェクト {objects.Count} 個");
 
@@ -421,7 +482,8 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             EditorUtility.SetDirty(binding);
             EditorSceneManager.MarkSceneDirty(ctx.scene);
 
-            report.lines.Add($"{ctx.scan.variantLabel}: " + (done.Count > 0 ? string.Join("・", done) + " を Module に移しました。" : "移したものはありません。") + "AVMP Variant を付けました。");
+            report.lines.Add($"{ctx.scan.variantLabel}: " + (done.Count > 0 ? string.Join("・", done) + " を Module に移しました。" : "移したものはありません。") + "AVMP Variant を付けました。"
+                + (retargeted > 0 ? $"scene に残る MA Menu Installer {retargeted} 個の入れ先を、コピーしたメニューに付け替えました。" : ""));
         }
 
         /// <summary>メニューから項目を取り除く。変更のある階層だけコピーし、変更のない階層は元のアセットをそのまま使う。</summary>

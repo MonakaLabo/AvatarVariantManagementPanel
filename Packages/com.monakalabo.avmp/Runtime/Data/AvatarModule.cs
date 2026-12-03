@@ -25,5 +25,8 @@ namespace MonakaLabo.AVMP
 
         [Tooltip("任意。Prefab を生成する親(アバタールートからのパス。空ならアバター直下)")]
         public string prefabParentPath;
+
+        [Tooltip("Prefab 内の MA Menu Installer の入れ先(メニュー名のパス)。統合で自動的に設定される。ビルド時にアバターのメニューから探して付け替える")]
+        public List<AvmpMenuRetarget> menuRetargets = new List<AvmpMenuRetarget>();
     }
 }

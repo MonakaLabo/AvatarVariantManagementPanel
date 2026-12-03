@@ -64,10 +64,36 @@ namespace MonakaLabo.AVMP.Editor.Build
                     }
                     var instance = Object.Instantiate(module.prefab, parent != null ? parent : avatarRoot.transform);
                     instance.name = string.IsNullOrEmpty(module.prefabObjectName) ? module.prefab.name : module.prefabObjectName;
+                    Retarget(instance, module, avatarRoot.GetComponent<VRCAvatarDescriptor>());
                 }
             }
 
             Object.DestroyImmediate(binding);
+        }
+
+        /// <summary>
+        /// Prefab 内の MA Menu Installer の入れ先を、このアバターのメニューで同じ名前の場所に付け替える
+        /// (統合で作った Module は、元にした scene のメニューのアセットを指しているため)。
+        /// </summary>
+        internal static void Retarget(GameObject instance, AvatarModule module, VRCAvatarDescriptor descriptor)
+        {
+            if (module.menuRetargets == null) return;
+            foreach (var r in module.menuRetargets)
+            {
+                var t = string.IsNullOrEmpty(r.installerPath) ? instance.transform : instance.transform.Find(r.installerPath);
+                var installers = t != null ? t.GetComponents<ModularAvatarMenuInstaller>() : new ModularAvatarMenuInstaller[0];
+                if (r.installerIndex < 0 || r.installerIndex >= installers.Length)
+                {
+                    Debug.LogWarning($"[AVMP] Module '{module.name}' の Menu Installer '{r.installerPath}' が見つかりません");
+                    continue;
+                }
+                var target = ResolveMenuPath(descriptor, r.targetPath);
+                if (target == null && !string.IsNullOrEmpty(r.targetPath))
+                {
+                    Debug.LogWarning($"[AVMP] Module '{module.name}' のメニュー階層 '{r.targetPath}' が見つからないため、ルートに入れます");
+                }
+                installers[r.installerIndex].installTargetMenu = target;
+            }
         }
 
         static void ApplyBase(VRCAvatarDescriptor descriptor, AvatarFamily family)

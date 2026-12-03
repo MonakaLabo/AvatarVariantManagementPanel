@@ -279,6 +279,40 @@ static class AvmpTestRunner
             Check(missingPaths.OrderBy(x => x).SequenceEqual(new[] { "Armature/Gimmick_B/Missing", "Nope" }), $"v0.7: missing animation paths (prefab-generated objects count) ({string.Join(", ", missingPaths)})");
             Check(AvmpMenuLayer.MissingPaths(clip, pathAvatar.transform, new AvatarModule[0]).Count == 4, "v0.7: without the module, prefab paths are missing");
             Object.DestroyImmediate(pathModule);
+
+            // --- Prefab Module の MA Menu Installer の入れ先(別の scene のメニューを指していても、名前で付け替える) ---
+            var gimA = Save(MakeMenu(("AOnly", "AOnly")), "Menu_GimA");
+            var rootA = MakeMenu();
+            rootA.controls.Add(new VRCExpressionsMenu.Control { name = "Gimicks", type = VRCExpressionsMenu.Control.ControlType.SubMenu, subMenu = gimA });
+            Save(rootA, "Menu_RootA");
+            var gimB = Save(MakeMenu(("BOnly", "BOnly")), "Menu_GimB");
+            var rootB = MakeMenu();
+            rootB.controls.Add(new VRCExpressionsMenu.Control { name = "Gimicks", type = VRCExpressionsMenu.Control.ControlType.SubMenu, subMenu = gimB });
+            Save(rootB, "Menu_RootB");
+            var venusMenu = Save(MakeMenu(("Venus", "Venus")), "Menu_Venus");
+            var venusGo = new GameObject("VenusGimmick");
+            created.Add(venusGo);
+            var inner = new GameObject("Inner");
+            inner.transform.SetParent(venusGo.transform);
+            var inst = inner.AddComponent<nadena.dev.modular_avatar.core.ModularAvatarMenuInstaller>();
+            inst.menuToAppend = venusMenu;
+            inst.installTargetMenu = gimA;
+            var retargets = MonakaLabo.AVMP.Editor.Integrate.AvmpIntegrationApplier.MenuRetargets(venusGo, rootA);
+            Check(retargets.Count == 1 && retargets[0].installerPath == "Inner" && retargets[0].installerIndex == 0 && retargets[0].targetPath == "Gimicks",
+                $"retarget: installer target recorded by menu name ({string.Join(", ", retargets.Select(r => $"{r.installerPath}#{r.installerIndex}->{r.targetPath}"))})");
+            var venusModule = ScriptableObject.CreateInstance<AvatarModule>();
+            venusModule.prefab = PrefabUtility.SaveAsPrefabAsset(venusGo, $"{Dir}/VenusGimmick.prefab");
+            venusModule.menuRetargets.AddRange(retargets);
+            Save(venusModule, "Venus.module");
+            var rfamily = ScriptableObject.CreateInstance<AvatarFamily>();
+            rfamily.variants.Add(new AvmpVariant { id = "x", displayName = "X", modules = { venusModule } });
+            Save(rfamily, "Retarget.family");
+            var builtX = BuildAvatar(rfamily, "x", created, rootB);
+            var builtGim = builtX.expressionsMenu.controls.FirstOrDefault(c => c.name == "Gimicks")?.subMenu;
+            var gimNames = builtGim != null ? builtGim.controls.Select(c => c.name).ToList() : new List<string>();
+            Check(gimNames.Contains("BOnly") && gimNames.Contains("Venus") && !gimNames.Contains("AOnly"),
+                $"retarget build: module menu installed into this avatar's own Gimicks ({string.Join(", ", gimNames)}; root: {string.Join(", ", builtX.expressionsMenu.controls.Select(c => c.name))})");
+            Check(gimB.controls.Count == 1 && gimA.controls.Count == 1, "retarget build: original menu assets untouched");
             Object.DestroyImmediate(clip);
 
             // --- ウィンドウ描画(非フォーカスでも OnGUI を同期実行して例外を拾う) ---
@@ -338,7 +372,7 @@ static class AvmpTestRunner
         Debug.Log("[AvmpTest]\n" + log);
     }
 
-    static VRCAvatarDescriptor BuildAvatar(AvatarFamily family, string variantId, List<GameObject> created)
+    static VRCAvatarDescriptor BuildAvatar(AvatarFamily family, string variantId, List<GameObject> created, VRCExpressionsMenu menu = null)
     {
         var go = new GameObject($"AvmpTestAvatar_{variantId}");
         created.Add(go);
@@ -359,6 +393,13 @@ static class AvmpTestRunner
             Layer(VRCAvatarDescriptor.AnimLayerType.TPose),
             Layer(VRCAvatarDescriptor.AnimLayerType.IKPose),
         };
+        if (menu != null)
+        {
+            desc.customExpressions = true;
+            desc.expressionsMenu = menu;
+            desc.expressionParameters = ScriptableObject.CreateInstance<VRCExpressionParameters>();
+            desc.expressionParameters.parameters = new VRCExpressionParameters.Parameter[0];
+        }
         var binding = go.AddComponent<AvmpVariantBinding>();
         binding.family = family;
         binding.variantId = variantId;
