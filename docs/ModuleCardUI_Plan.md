@@ -49,7 +49,7 @@
 - 「+ 新しい Module」ボタンと、統合ウィザードを開くボタンもここに置く。
 
 ### Module の詳細画面
-- 別のウィンドウで開く(2026-12-04 変更。一覧を見ながら複数の詳細を並べられる)。同じものをもう一度開くと、開いているウィンドウを前に出す。Esc で閉じる。
+- 別のウィンドウで開く(2026-12-04 変更)。詳細ウィンドウは常に1つだけで、別のカードを開くと、開いているウィンドウの表示をそれに書き換える。Esc で閉じる。
 - 内容: 名前、説明、タグ、Prefab と生成先、Parameters の表、FX レイヤー、メニュー項目、Menu Installer の入れ先(menuRetargets)。
 - 今の各タブの、Module ごとの描画処理(DrawDefinitionRows / DrawLayerEntries / DrawMenuEntries / DrawPrefabFields)を流用する。
 

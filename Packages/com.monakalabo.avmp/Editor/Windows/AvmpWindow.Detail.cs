@@ -31,36 +31,47 @@ namespace MonakaLabo.AVMP.Editor.Windows
             OpenDetail(family, commonSelected ? DetailKind.Common : DetailKind.Scene, null, commonSelected ? null : selectedVariantId);
 
         /// <summary>
-        /// 詳細ウィンドウを開く。同じものがもう開いていれば前に出す。
+        /// 詳細ウィンドウを開く。詳細ウィンドウは常に1つだけで、開いていればその表示を書き換えて前に出す。
         /// variantId は、Module の詳細では「どの scene を見ながら開いたか」(Layer のパス確認に使う)、scene の詳細ではその scene。
         /// </summary>
         public static AvmpWindow OpenDetail(AvatarFamily family, DetailKind kind, AvatarModule module, string variantId)
         {
-            var existing = Resources.FindObjectsOfTypeAll<AvmpWindow>().FirstOrDefault(w => w.detailOnly && w.family == family && w.detail == kind
-                && (kind == DetailKind.Module ? w.detailModule == module : kind != DetailKind.Scene || w.selectedVariantId == variantId));
-            if (existing != null)
-            {
-                if (kind == DetailKind.Module) existing.selectedVariantId = variantId;
-                existing.commonSelected = string.IsNullOrEmpty(variantId);
-                existing.Show();
-                existing.Focus();
-                return existing;
-            }
+            var open = Resources.FindObjectsOfTypeAll<AvmpWindow>().Where(x => x.detailOnly).ToList();
+            var w = open.FirstOrDefault();
+            // 何かの拍子に2つ以上残っていたら、1つにする
+            foreach (var extra in open.Skip(1)) extra.Close();
 
-            var w = CreateInstance<AvmpWindow>();
-            w.detailOnly = true;
+            var isNew = w == null;
+            if (isNew)
+            {
+                w = CreateInstance<AvmpWindow>();
+                w.detailOnly = true;
+                w.minSize = new Vector2(420, 300);
+            }
+            var changed = w.family != family || w.detail != kind || w.detailModule != module || w.selectedVariantId != variantId;
             w.family = family;
             w.detail = kind;
             w.detailModule = module;
             w.selectedVariantId = variantId;
             w.commonSelected = string.IsNullOrEmpty(variantId);
+            if (changed)
+            {
+                // 別のものに切り替えたときは、スクロールと入力途中の名前をリセット
+                w._scrollDetail = Vector2.zero;
+                w._renameFor = null;
+                w._message = null;
+                GUI.FocusControl(null);
+            }
             w.UpdateDetailTitle();
-            w.minSize = new Vector2(420, 300);
             w.Show();
-            // 一覧のウィンドウから少しずらして開く(重なって見えなくならないように)
-            var from = focusedWindow != null ? focusedWindow.position : new Rect(100, 100, 900, 600);
-            var count = Resources.FindObjectsOfTypeAll<AvmpWindow>().Count(x => x.detailOnly) - 1;
-            w.position = new Rect(from.x + 60 + 24 * (count % 6), from.y + 40 + 24 * (count % 6), 640, Mathf.Max(480, from.height - 60));
+            if (isNew)
+            {
+                // 一覧のウィンドウから少しずらして開く(重なって見えなくならないように)
+                var from = focusedWindow != null ? focusedWindow.position : new Rect(100, 100, 900, 600);
+                w.position = new Rect(from.x + 60, from.y + 40, 640, Mathf.Max(480, from.height - 60));
+            }
+            w.Focus();
+            w.Repaint();
             return w;
         }
 
