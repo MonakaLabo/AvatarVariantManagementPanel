@@ -100,7 +100,15 @@ Moduleアセットとその付随アセットは、1フォルダにまとめる�
 - `family`: AvatarFamily
 - `variantId`: どのバリアントか(ドロップダウンで選択)
 
-これ以外の情報はシーンに持たない。衣装メッシュそのもの(服のGameObject、MA Merge Armature 等)は従来通りシーンに置く。このツールが管理するのは **パラメータ・メニュー・アニメーター・付随アセット** で、見た目の着せ替え作業そのものは対象外とする(既存のMAワークフローを尊重)。
+これ以外の情報はシーンに持たない(v0.9 の編集用 scene では、置いた Module のインスタンスに目印 `AVMP Module Instance` が付く。3.6)。衣装メッシュそのもの(服のGameObject、MA Merge Armature 等)は従来通りシーンに置く。このツールが管理するのは **パラメータ・メニュー・アニメーター・付随アセット** で、見た目の着せ替え作業そのものは対象外とする(既存のMAワークフローを尊重)。
+
+### 3.6 編集用 scene と履歴(v0.9)
+
+- `AVMP Module Instance`(IEditorOnly): 編集用 scene に置いた Module の Prefab インスタンスのルートに付く目印。`module` だけを持つ。AVMP はこれで「Module のインスタンス」と「それ以外」を見分ける。
+- Variant: `originalScene`(生成前の scene。`sceneHint` は生成後、編集用 scene を指す)、`generatedAt`(最後に生成・再生成・ロールバックした日時)、`removedRecords`(取り除いた Module の変更の記録。また入れたときに戻す)。
+- Family: `history`(`AvmpHistory` アセット、`Assets/AVMPscenes/{Family 名}_History.asset`)。1 件 = 1 回の生成・再生成・ロールバック。日時、要約、その後の入れ外しの設定の写し、scene ごとの操作(置いた・取り除いた Module、操作の後の全インスタンスの状態、Module ではない物の名前の増減)。
+- インスタンスの状態 = Prefab のオーバーライド(PropertyModification)の写し。参照先は Module のアセット(名前ではない)なので、後から名前を変えても同じ Module を指す。scene の中の物への参照は、アバタールートからのパスで持つ。足した子・コンポーネントなど記録で戻せない物は、名前をヒントとして残す。
+- scene ファイルの丸ごとのコピーはしない(重いため)。計画と経緯は [EditScene_Plan.md](EditScene_Plan.md)。
 
 ## 4. ビルド処理(NDMF)
 
@@ -128,6 +136,7 @@ Optimizing フェーズ(MAの後)
 - 生成するのはMAコンポーネントだけなので、MAのバージョンアップの恩恵をそのまま受けられる。
 - Module の並び順 = 生成順 = FXレイヤーの合成順。Base → Common → Variant の順に積む(後ろほど上位のレイヤー)。
 - Play Mode でもNDMFが走るので、エディタ上での動作確認もそのまま可能。
+- v0.9: アバターに Module のインスタンス(`AVMP Module Instance`)があれば、手順 4 で Prefab を Instantiate せず、そのインスタンスを使う(目印は消す)。インスタンスがない Module は今まで通り Prefab から生成する(生成していない scene でも動くように)。入っていない Module・消した Module・重複したインスタンスは、取り除いて警告する。
 
 ## 5. エディタUI
 
@@ -147,7 +156,8 @@ Optimizing フェーズ(MAの後)
 ```
 
 - **左ペイン**: 一番上に「共通部分」のカード(同期 bit 数、Base の要約)、水平線の下に scene のカード(scene 名、同期 bit 数と「うち個別」、Blueprint ID。256 超・ID 重複は赤)。クリックで選ぶ。左下の「+ scene」に scene ファイルを入れると追加する。
-- scene カードの右クリック(v0.6 から): 「この scene の値の上書きをすべて解除」(確認あり、Undo 可) / 「Blueprint ID を確認(全 scene)」 / 「Blueprint ID を外す…」(SDK の Detach と同じ。確認あり、scene は保存しない)。
+- 左下(v0.9): 「編集用 scene を生成…(n) / 再生成…(n) / 再生成…」と「履歴…」(5.4)。scene のカードの 4 行目に「編集用 scene: まだ生成していません / ⟳ 再生成が必要です / 生成日時」。
+- scene カードの右クリック(v0.6 から): 「編集用 scene を開く」「履歴…」(v0.9、生成済みのとき) / 「この scene の値の上書きをすべて解除」(確認あり、Undo 可) / 「Blueprint ID を確認(全 scene)」 / 「Blueprint ID を外す…」(SDK の Detach と同じ。確認あり、scene は保存しない)。
 - **右ペイン**: Family の Module(ライブラリ `AvatarFamily.modules`)をカードで並べる。カードには prefab / parameters(bits) / menu(入る先の親メニュー。無ければ unavailable) / FX(レイヤー数) / 参照先一覧。左で選んだカードに入れる / 入れないをクリックで切り替える。
   - 色: オレンジ = 共通部分に入っている、青 = その scene だけに入れる、灰色 = 入れない。scene を選んでいるとき、共通の Module には「共通」、その scene で除外したものには「除外」の印を出す。
   - クリックの意味: 共通部分を選択中 → `commonModules`、scene を選択中で共通の Module → `excludedCommon`、それ以外 → `variant.modules`。Undo 可。
@@ -157,7 +167,7 @@ Optimizing フェーズ(MAの後)
 - **詳細ウィンドウ**: カードをダブルクリックすると別ウィンドウで開く。詳細ウィンドウはいつも1つで、別のカードを開くと中身を書き換える。Esc で閉じる。
   - Module: 名前(アセット名を変える)・説明・タグ、Prefab と生成名・置き場所、Prefab 内の Menu Installer の入れ先、パラメータ(定義値。Prefab 内の MA が足すものは読み取り専用で表示)、FX(controller、Playable Layer の種類・WD 合わせ、レイヤーと animation の一覧。選択中の scene が開いていれば animation のパスを確認して無ければ ⚠)、メニュー(Slot、またはサブメニュー名のパス。▼でアバターのメニューから選べる)。変更は使っている全 scene に適用。
   - 共通部分: Base(Descriptor のまま / Base で差し替える、FX・Gesture・Action・Menu・Parameters)、Base の Parameters、Menu Slot の一覧(表示名・メニュー・親 Slot。外すと子 Slot は1つ上の親に付け替え、使っている Module があれば確認)。
-  - scene: 表示名・scene、AVMP Variant を付ける、Family から外す、Blueprint ID、**その scene だけの値**(入っている Module のパラメータの Default / Saved / Sync を上書き。上書きしたセルはオレンジ、右クリックで解除。Sync の上書きは警告)、scene 側のパラメータ、メニュー構成(Slot の親子順、もとからある項目数 + 各 Module が入れる項目、8 超で赤)。
+  - scene: 表示名・scene、元の scene と「編集用 scene を開く」(v0.9、生成済みのとき)、AVMP Variant を付ける、Family から外す、Blueprint ID、**その scene だけの値**(入っている Module のパラメータの Default / Saved / Sync を上書き。上書きしたセルはオレンジ、右クリックで解除。Sync の上書きは警告)、scene 側のパラメータ、メニュー構成(Slot の親子順、もとからある項目数 + 各 Module が入れる項目、8 超で赤)。
 - 上書きできるのは Default / Saved / Sync。Type と Name は不可(Module の controller・メニューと食い違うため)。除外は Module 単位(パラメータだけ外すとレイヤー・メニューが壊れるため)。
 
 #### Blueprint ID(v0.6)
@@ -248,6 +258,18 @@ Optimizing フェーズ(MAの後)
   - Write Defaults は元のまま(`matchAvatarWriteDefaults = false`)。
 - 制約: Module の FX は Descriptor の FX の後ろに合成されるので、レイヤーの順序が元と変わることがある。Module 同士は元のレイヤー順に並べる。
 
+### 5.4 編集用 scene と履歴(v0.9)
+
+- **生成・再生成のウィザード**(内容の確認 → 結果): scene ごとにチェックと「+ 置く / − 取り除く」の一覧。確認の画面では scene を開かず、前回の記録と今の設定の違いを出す。実行すると、保存していない scene を確認してから、対象の scene を開いて反映・保存し、こちらで開いた scene は閉じる。
+  - 初回: 元の scene を `Assets/AVMPscenes/{scene 名}.unity` にコピーし、Module を置き、Family の scene をコピーした方に切り替える(同じ名前の scene が既にあれば生成しない)。Blueprint ID は引き継ぐ。
+  - 再生成(差分の反映): 入っているのにインスタンスがない Module → 置く(記録があれば変更を戻し、ヒントを見せる)。入っていない Module のインスタンス → 変更を記録して取り除く。Module ではない物には触らない。1 回の Undo で戻せる。
+- **元の scene の警告**: 元の scene を開くと、Scene ビュー上部と AVMP ウィンドウに「ここでの変更は編集用 scene にもアップロードにも入りません」と「編集用を開く」ボタンを出す。
+- **履歴のウィンドウ**: 件を新しい順に並べる。開くと中身(置いた・取り除いた・置いてあった Module、ヒント、Module ではない物の増減)と、「この時点に戻すと」の +/−/変更を戻す、を出す。
+- **ロールバック**: その時点の各 scene の全インスタンスの記録を目標にした差分(無い物は記録の状態で置き、その時点に無かった物は記録してから取り除き、ある物は変更を記録どおりに置き換える)と、入れ外しの設定の復元。その時点でまだ生成していなかった scene はそのまま。ロールバックも履歴に 1 件残る。
+  - 戻す前に「バックアップして戻す / バックアップせずに戻す / キャンセル」。バックアップは scene ごとの zip(`backup/{scene 名}_rollback_{yyyyMMdd-HHmm}.zip`。scene と avmp_backup.json(Family・scene・履歴の何件目の時点か))。
+  - 「このバックアップに戻す」: scene を上書きし、その scene の入れ外しの設定もバックアップした時点に戻す(共通 Module は他の scene に関わるので変えない)。履歴に 1 件残す。
+  - 戻さないもの: Module の中身(Prefab 本体・FX・メニュー)、Module ではない物への手作業。
+
 ## 6. 検証ルール
 
 | レベル | ルール |
@@ -261,6 +283,9 @@ Optimizing フェーズ(MAの後)
 | Warning | Module内のレイヤーでWrite Defaultsが混在している |
 | Warning | 2つのバリアントのシーンが同じ Blueprint ID を指している / 未設定 |
 | Warning | アニメーションが参照するパス(例: `Outfit/Hoodie`)が、そのバリアントのシーンのアバターに存在しない(共通Moduleが特定衣装にしかないオブジェクトを触っている、などの検出) |
+| Error | 生成済みの scene の編集用 scene が見つからない(v0.9) |
+| Warning | 編集用 scene が閉じているとき: 前回の記録と設定が食い違う(再生成が必要)(v0.9) |
+| Warning | 編集用 scene が開いているとき: 入っていない Module のインスタンスが残っている / 同じ Module のインスタンスが2つ以上 / 入っている Module が置かれていない(v0.9。アップロードは設定どおりに揃うので警告どまり) |
 | Info | どのバリアントにも使われていないModule |
 
 VRChat組み込みパラメータ(`GestureLeft`, `IsLocal`, `Viseme` など)は内蔵リストで除外する。
@@ -296,7 +321,9 @@ Packages/com.monakalabo.avmp/
     Build/       … NDMF プラグイン(AvmpPlugin)
     Validation/  … 検証(AvmpValidator)
     Inspector/   … インスペクター(Family Window ができるまでの暫定UIを兼ねる)
-    Windows/     … Family Window, 切り出しウィザード(v0.2〜)
+    Windows/     … AVMP ウィンドウ、詳細ウィンドウ
+    Integrate/   … 統合(既存の改変からの移行)
+    EditScene/   … 編集用 scene の生成・差分の反映・検証、履歴とロールバック(v0.9)
 ```
 
 データ定義(ScriptableObject)は、シーン上のコンポーネントから参照されるため Runtime アセンブリに置く(Editor アセンブリの型はコンポーネントから参照できない)。
@@ -331,7 +358,8 @@ Packages/com.monakalabo.avmp/
 | v0.6 ✅ | Prefab タブ(管理画面・編集タブ)、共有 Module の scene ごとの上書き、上書きの一括解除、Blueprint ID の表示・重複警告・Detach |
 | v0.7 ✅ | Menu タブ(差し込み先の編集、scene ごとのメニュー構成、Menu Slot の編集)、Layer タブ(controller の編集、レイヤー・animation 一覧、パス確認) |
 | v0.8 ✅ | カード型のメイン画面(共通部分・scene のカードと Module のカード、詳細ウィンドウ、検索・並べ替え・絞り込み)。Module のライブラリ。旧タブを削除 |
-| 次 | Release/VPM公開 |
+| v0.9 | 編集用 scene(`Assets/AVMPscenes/`)の生成と再生成(差分の反映、外した Module の変更の記録と復元)、ビルドで置いたインスタンスを使う、元の scene の警告、検証、履歴とロールバック(zip バックアップ) |
+| 次 | GameObject から Module を作る、Release/VPM公開 |
 
 ## 11. 決定事項(2026-12-02)
 
