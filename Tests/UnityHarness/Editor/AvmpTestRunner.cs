@@ -251,6 +251,24 @@ static class AvmpTestRunner
                 Orderer().Apply(d3, mf, mv);
                 Check(MenuNames(Gim(d3)).SequenceEqual(new[] { "A1", "Other", "B1", "B2" }) && d3.expressionsMenu.controls.Any(c => c.name == "SPS"), "menu order: clearing restores the hierarchy order");
 
+                // scene ごとに別の Module になっている同じギミック(項目の名前が同じ)は、並びの同じ位置に置く
+                AvmpMenuOrderModel.Move(mf, mv, "Gimicks", 1, -1); // ModB を一番上へ(ModB, ModA, …)
+                var mB2 = MenuModule("ModB2", "B1", "B2");
+                mf.modules.Add(mB2);
+                var mv2 = new AvmpVariant { id = "m2", displayName = "M2", modules = { mB2 } };
+                mf.variants.Add(mv2);
+                var rows2 = string.Join(",", AvmpMenuOrderModel.Rows(mf, mv2, "Gimicks").Take(2).Select(r => r.Label));
+                var d4 = MakeDesc();
+                Orderer().Apply(d4, mf, mv2);
+                Check(rows2 == "ModB2,ModA" && MenuNames(Gim(d4)).Take(3).SequenceEqual(new[] { "B1", "B2", "A1" }),
+                    $"menu order: same item names take the same place ({rows2} / {string.Join(",", MenuNames(Gim(d4)))})");
+                AvmpMenuOrderModel.MoveTo(mf, mv2, "Gimicks", 1, 0); // ModA を一番上へ(並びに ModB2 が入る)
+                var seen2 = string.Join(",", AvmpMenuOrderModel.Rows(mf, mv2, "Gimicks").Select(r => r.Label));
+                var seen1 = string.Join(",", AvmpMenuOrderModel.Rows(mf, mv, "Gimicks").Take(2).Select(r => r.Label));
+                Check(seen2.StartsWith("ModA,ModB2") && seen1 == "ModB,ModA", $"menu order: dragging in the other scene keeps both orders ({seen2} / {seen1})");
+                mf.variants.Remove(mv2);
+                AvmpMenuOrderModel.Clear(mf, "Gimicks");
+
                 // ビルドしなくても、scene のメニューと scene に直接置いた MA の項目が分かる(Module のインスタンスの中は数えない)
                 var ds = MakeDesc();
                 nadena.dev.modular_avatar.core.ModularAvatarMenuInstaller Installer(string name, VRCExpressionsMenu target, params string[] items)

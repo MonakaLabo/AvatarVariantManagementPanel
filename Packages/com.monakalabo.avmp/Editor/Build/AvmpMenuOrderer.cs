@@ -36,7 +36,6 @@ namespace MonakaLabo.AVMP.Editor.Build
 
             var orders = family.menuOrders.Where(o => o.items.Count > 0).ToList();
             if (orders.Count == 0) return;
-            var included = new HashSet<AvatarModule>(family.ResolveModules(variant));
 
             foreach (var order in orders)
             {
@@ -69,7 +68,7 @@ namespace MonakaLabo.AVMP.Editor.Build
                 {
                     if (item.module != null)
                     {
-                        if (!included.Contains(item.module)) continue;
+                        // 入っていない Module でも、名前が同じ項目はこの位置に置く(scene ごとに別の Module になっている同じギミックなど)
                         if (!AvmpMenuContent.Of(family, item.module).TryGetValue(order.path ?? "", out var names)) continue;
                         foreach (var c in list.Where(c => !taken.Contains(c) && names.Contains(c.name)).ToList())
                         {

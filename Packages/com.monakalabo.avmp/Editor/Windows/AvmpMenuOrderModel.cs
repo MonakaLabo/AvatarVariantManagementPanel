@@ -121,10 +121,27 @@ namespace MonakaLabo.AVMP.Editor.Windows
             if (order == null) return rows;
             int Key(AvmpMenuOrderRow r)
             {
-                var index = order.items.FindIndex(r.Matches);
+                var index = IndexIn(family, order, r);
                 return index < 0 ? int.MaxValue : index;
             }
             return rows.Select((r, i) => (r, i)).OrderBy(x => Key(x.r)).ThenBy(x => x.i).Select(x => x.r).ToList();
+        }
+
+        /// <summary>
+        /// 行が並びの何番目か。並びにないときは、メニュー上の名前が同じ項目の位置(scene ごとに別の Module になっている同じギミックなど)。なければ -1。
+        /// </summary>
+        static int IndexIn(AvatarFamily family, AvmpMenuOrder order, AvmpMenuOrderRow r)
+        {
+            var index = order.items.FindIndex(r.Matches);
+            if (index >= 0 || r.moveFrom) return index;
+            return order.items.FindIndex(i => !i.moveFrom && ItemNames(family, order.path, i).Overlaps(r.names));
+        }
+
+        /// <summary>並びの項目がメニューに入れる名前。</summary>
+        public static HashSet<string> ItemNames(AvatarFamily family, string path, AvmpMenuOrderItem i)
+        {
+            if (i.module == null) return new HashSet<string> { i.itemName ?? "" };
+            return AvmpMenuContent.Of(family, i.module).TryGetValue(path ?? "", out var names) ? new HashSet<string>(names) : new HashSet<string>();
         }
 
         public static AvmpMenuOrder Find(AvatarFamily family, string path) =>
@@ -216,7 +233,13 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 order = new AvmpMenuOrder { path = path ?? "" };
                 family.menuOrders.Add(order);
             }
-            foreach (var r in rows.Where(r => !order.items.Any(r.Matches))) order.items.Add(r.ToItem());
+            foreach (var r in rows.Where(r => !order.items.Any(r.Matches)))
+            {
+                // 名前が同じ項目があれば、そのすぐ後ろに入れる(見えている位置のまま)
+                var at = IndexIn(family, order, r);
+                if (at >= 0) order.items.Insert(at + 1, r.ToItem());
+                else order.items.Add(r.ToItem());
+            }
             return order;
         }
     }
