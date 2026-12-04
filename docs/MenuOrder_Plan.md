@@ -57,7 +57,7 @@
 ## 作ったもの(2026-12-04)
 - データ: `AvatarFamily.menuOrders`(`AvmpMenuOrder` = 階層 + 項目のリスト。項目は Module か、名前。`moveFrom` + `fromPath` なら別のメニューから移す)。scene ごとに `lastBuildMenus`(前回のビルドで見えたメニュー、ルートから 2 階層まで)。
 - 当てる所: NDMF の Optimizing(MA と VRCFury の後。VRCFury のメインの処理は callbackOrder -10000 で、Optimizing より先に終わる)。SDK の前処理ではなくここにしたのは、NDMF のアセット保存(`AssetSaver`)が使えるため。ユーザーのメニューのアセットは複製してから書き換える。
-- 並べる前のメニューを `lastBuildMenus` に記録する。画面の「Module ではない項目」と「+ 移す…」の候補はこれから出す(一度ビルドすると出てくる)。
+- 並べる前のメニューを `lastBuildMenus` に記録する。画面の「Module ではない項目」と「+ 移す…」の候補は、これと、開いている scene のメニュー(Descriptor のメニュー + scene に直接置いた MA Menu Installer。Module のインスタンスの中は除く)から出す。scene が開いていればビルドしなくても出る。VRCFury の項目だけは一度ビルドが要る。
 - ページ分け: ページ(MA の「More」、VRCFury の「Next」)をつないでから並べ、7 個 + 「次へ」で分け直す。「次へ」の名前とアイコンは元のものを使う。
 - 画面: 共通部分・scene の詳細の「メニューの並び」。≡ をドラッグして動かす、「+ 移す…」、「並びを消す」、移した行の ×。Undo 可。
 - 「元の scene の順で並べる」ボタンは作っていない(初めて動かした時点の順がそのまま並びになる)。

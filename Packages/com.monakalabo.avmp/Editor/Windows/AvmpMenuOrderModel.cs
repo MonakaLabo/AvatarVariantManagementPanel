@@ -49,8 +49,27 @@ namespace MonakaLabo.AVMP.Editor.Windows
         static IEnumerable<AvatarModule> Modules(AvatarFamily family, AvmpVariant v) =>
             v != null ? family.ResolveModules(v).Distinct() : family.AllModules().Distinct();
 
+        /// <summary>
+        /// Module ではない項目の出どころ: 開いている scene のメニュー(ビルドしなくても分かる分)と、前回のビルドで見えたメニュー(VRCFury の項目など)。
+        /// </summary>
         static IEnumerable<AvmpMenuSnapshot> Snapshots(AvatarFamily family, AvmpVariant v) =>
-            v != null ? v.lastBuildMenus : family.variants.SelectMany(x => x.lastBuildMenus);
+            (v != null ? new[] { v } : family.variants.AsEnumerable())
+            .SelectMany(x => SceneMenus(family, x).Concat(x.lastBuildMenus ?? new List<AvmpMenuSnapshot>()));
+
+        /// <summary>開いている scene のメニュー(1 秒だけ覚えておく。画面が何度も呼ぶので)。開いていなければ空。</summary>
+        static readonly Dictionary<AvmpVariant, (double at, List<AvmpMenuSnapshot> menus)> _sceneMenus = new Dictionary<AvmpVariant, (double, List<AvmpMenuSnapshot>)>();
+
+        public static List<AvmpMenuSnapshot> SceneMenus(AvatarFamily family, AvmpVariant v)
+        {
+            var now = EditorApplication.timeSinceStartup;
+            if (_sceneMenus.TryGetValue(v, out var c) && now - c.at < 1.0) return c.menus;
+            var menus = AvmpMenuContent.OfScene(AvmpBlueprint.FindLoadedAvatar(family, v));
+            _sceneMenus[v] = (now, menus);
+            return menus;
+        }
+
+        /// <summary>覚えている scene のメニューを捨てる(テスト用)。</summary>
+        public static void ForgetSceneMenus() => _sceneMenus.Clear();
 
         /// <summary>並びを出すメニュー(項目を入れる物が 2 つ以上あるか、並びを決めてあるもの)。</summary>
         public static List<string> Targets(AvatarFamily family, AvmpVariant v)

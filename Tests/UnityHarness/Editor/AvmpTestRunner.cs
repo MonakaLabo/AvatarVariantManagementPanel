@@ -250,6 +250,26 @@ static class AvmpTestRunner
                 var d3 = MakeDesc();
                 Orderer().Apply(d3, mf, mv);
                 Check(MenuNames(Gim(d3)).SequenceEqual(new[] { "A1", "Other", "B1", "B2" }) && d3.expressionsMenu.controls.Any(c => c.name == "SPS"), "menu order: clearing restores the hierarchy order");
+
+                // ビルドしなくても、scene のメニューと scene に直接置いた MA の項目が分かる(Module のインスタンスの中は数えない)
+                var ds = MakeDesc();
+                nadena.dev.modular_avatar.core.ModularAvatarMenuInstaller Installer(string name, VRCExpressionsMenu target, params string[] items)
+                {
+                    var go = new GameObject(name);
+                    go.transform.SetParent(ds.transform);
+                    var inst = go.AddComponent<nadena.dev.modular_avatar.core.ModularAvatarMenuInstaller>();
+                    inst.menuToAppend = Menu("Menu_" + name, items);
+                    inst.installTargetMenu = target;
+                    return inst;
+                }
+                Installer("Mmd", Gim(ds), "MMD-mode");
+                Installer("RootThing", null, "RootItem");
+                Installer("Placed", Gim(ds), "B9").gameObject.AddComponent<AvmpModuleInstance>().module = mB;
+                var sceneMenus = MonakaLabo.AVMP.Editor.Build.AvmpMenuContent.OfScene(ds);
+                var sg = sceneMenus.FirstOrDefault(s => s.path == "Gimicks")?.names ?? new List<string>();
+                var sr = sceneMenus.FirstOrDefault(s => s.path == "")?.names ?? new List<string>();
+                Check(sg.Contains("MMD-mode") && !sg.Contains("B9") && sr.Contains("RootItem") && sr.Contains("SPS"),
+                    $"menu order: scene menus without a build (Gimicks: {string.Join(",", sg)} / root: {string.Join(",", sr)})");
             }
 
             var bad = ScriptableObject.CreateInstance<AvatarModule>();

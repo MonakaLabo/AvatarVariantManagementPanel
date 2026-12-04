@@ -3,6 +3,7 @@ using System.Linq;
 using nadena.dev.modular_avatar.core;
 using UnityEditor;
 using UnityEngine;
+using VRC.SDK3.Avatars.Components;
 using VRC.SDK3.Avatars.ScriptableObjects;
 
 namespace MonakaLabo.AVMP.Editor.Build
@@ -106,6 +107,53 @@ namespace MonakaLabo.AVMP.Editor.Build
         }
 
         public static string Join(string a, string b) => string.IsNullOrEmpty(a) ? b ?? "" : string.IsNullOrEmpty(b) ? a : $"{a}/{b}";
+
+        // ======================= メニューの中身(階層 → 項目の名前) =======================
+
+        /// <summary>メニューのアセットの中身(ルートと、depth 階層目まで)。ページはつなぐ。</summary>
+        public static List<AvmpMenuSnapshot> Snapshot(VRCExpressionsMenu root, int depth = 2) => Snapshot(root, depth, null);
+
+        static List<AvmpMenuSnapshot> Snapshot(VRCExpressionsMenu root, int depth, Dictionary<VRCExpressionsMenu, string> paths)
+        {
+            var snapshots = new List<AvmpMenuSnapshot>();
+            void Walk(VRCExpressionsMenu menu, string path, int level)
+            {
+                var controls = Controls(menu);
+                snapshots.Add(new AvmpMenuSnapshot { path = path, names = controls.Select(c => c.name).ToList() });
+                if (paths != null && !paths.ContainsKey(menu)) paths[menu] = path;
+                if (level >= depth) return;
+                foreach (var c in controls.Where(c => c.type == VRCExpressionsMenu.Control.ControlType.SubMenu && c.subMenu != null))
+                {
+                    var p = Join(path, c.name);
+                    if (snapshots.Any(x => x.path == p)) continue;
+                    Walk(c.subMenu, p, level + 1);
+                }
+            }
+            if (root != null) Walk(root, "", 0);
+            return snapshots;
+        }
+
+        /// <summary>
+        /// scene のアバターのメニュー(ビルドしなくても分かる分)。Descriptor のメニューに、scene に直接置いた MA Menu Installer が入れる項目を足す。
+        /// Module のインスタンス(AVMP Module Instance)の中の物は数えない(Module の側で出す)。VRCFury が足す項目はビルドしないと分からない。
+        /// </summary>
+        public static List<AvmpMenuSnapshot> OfScene(VRCAvatarDescriptor desc, int depth = 2)
+        {
+            if (desc == null) return new List<AvmpMenuSnapshot>();
+            var paths = new Dictionary<VRCExpressionsMenu, string>();
+            var snapshots = Snapshot(desc.expressionsMenu, depth, paths);
+            foreach (var inst in desc.GetComponentsInChildren<ModularAvatarMenuInstaller>(true))
+            {
+                if (!inst.enabled || inst.GetComponentInParent<AvmpModuleInstance>(true) != null) continue;
+                string path;
+                if (inst.installTargetMenu == null) path = "";
+                else if (!paths.TryGetValue(inst.installTargetMenu, out path)) continue;
+                var s = snapshots.FirstOrDefault(x => x.path == path);
+                if (s == null) snapshots.Add(s = new AvmpMenuSnapshot { path = path, names = new List<string>() });
+                s.names.AddRange(InstallerNames(inst).Where(n => !string.IsNullOrEmpty(n) && !s.names.Contains(n)));
+            }
+            return snapshots;
+        }
 
         // ======================= ページ分け =======================
 

@@ -26,7 +26,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
         {
             Section("メニューの並び",
                 "同じメニューに入る Module の順番です。左の ≡ をドラッグして動かします。並びは Family で 1 つで、scene ではその scene に入っているものだけを出します。" +
-                "ビルドのときに当てるので、再生成は要りません。Module ではない項目(VRCFury が足すものなど)は、一度ビルドすると出てきます。");
+                "ビルドのときに当てるので、再生成は要りません。Module ではない項目は、scene が開いていれば出ます(VRCFury が足すものは、一度ビルドすると出てきます)。");
 
             // 作り直すのは、初回・対象が変わったとき・1 秒おき(Layout のときだけ)
             // ドラッグ中(hotControl があるとき)は作り直さない(リストが入れ替わるとドラッグが切れる)
@@ -55,7 +55,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
                         var items = rows.Sum(r => r.names.Count);
                         Text($"{AvmpMenuOrderModel.PathLabel(path)}  ({items} 項目{(items > 8 ? "。8 個を超えるので「次へ」でページに分かれます" : "")})", EditorStyles.boldLabel);
                         GUILayout.FlexibleSpace();
-                        if (GUILayout.Button(new GUIContent("+ 移す…", "ほかのメニューにある項目(前回のビルドで見えたもの)を、このメニューに移します"), EditorStyles.miniButton, GUILayout.Width(60)))
+                        if (GUILayout.Button(new GUIContent("+ 移す…", "ほかのメニューにある項目(開いている scene と、前回のビルドで見えたもの)を、このメニューに移します"), EditorStyles.miniButton, GUILayout.Width(60)))
                         {
                             ShowMoveMenu(v, path);
                         }
@@ -123,7 +123,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             var candidates = AvmpMenuOrderModel.MoveCandidates(family, v, path);
             if (candidates.Count == 0)
             {
-                menu.AddDisabledItem(new GUIContent("移せる項目がありません(一度ビルドすると、ほかのメニューの項目が出てきます)"));
+                menu.AddDisabledItem(new GUIContent("移せる項目がありません(scene を開くか、一度ビルドすると出てきます)"));
             }
             foreach (var (from, name) in candidates)
             {

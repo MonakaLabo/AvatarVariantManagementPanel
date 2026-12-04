@@ -93,20 +93,7 @@ namespace MonakaLabo.AVMP.Editor.Build
         /// <summary>並べ替える前のメニュー(ルートと、2 階層目まで)の項目名を記録する。</summary>
         static void Record(VRCExpressionsMenu root, AvmpVariant v, AvatarFamily family)
         {
-            var snapshots = new List<AvmpMenuSnapshot>();
-            void Walk(VRCExpressionsMenu menu, string path, int depth)
-            {
-                var controls = AvmpMenuContent.Controls(menu);
-                snapshots.Add(new AvmpMenuSnapshot { path = path, names = controls.Select(c => c.name).ToList() });
-                if (depth >= 2) return;
-                foreach (var c in controls.Where(c => c.type == VRCExpressionsMenu.Control.ControlType.SubMenu && c.subMenu != null))
-                {
-                    if (snapshots.Any(s => s.path == AvmpMenuContent.Join(path, c.name))) continue;
-                    Walk(c.subMenu, AvmpMenuContent.Join(path, c.name), depth + 1);
-                }
-            }
-            Walk(root, "", 0);
-            v.lastBuildMenus = snapshots;
+            v.lastBuildMenus = AvmpMenuContent.Snapshot(root);
             EditorUtility.SetDirty(family);
         }
 
