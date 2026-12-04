@@ -1,0 +1,170 @@
+using System.Collections.Generic;
+using System.Linq;
+using MonakaLabo.AVMP.Editor.Build;
+using UnityEditor;
+
+namespace MonakaLabo.AVMP.Editor.Windows
+{
+    /// <summary>並びの画面の 1 行。</summary>
+    public class AvmpMenuOrderRow
+    {
+        public AvatarModule module;
+        public string itemName;
+        public bool moveFrom;
+        public string fromPath;
+        /// <summary>この行がメニューに入れる項目の名前。</summary>
+        public List<string> names = new List<string>();
+        public bool isCommon;
+
+        public string Label => module != null ? module.name : moveFrom ? $"{itemName}({AvmpMenuOrderModel.PathLabel(fromPath)} から移す)" : itemName;
+
+        public bool Matches(AvmpMenuOrderItem i) =>
+            module != null ? i.module == module : i.module == null && i.itemName == itemName && i.moveFrom == moveFrom;
+
+        public AvmpMenuOrderItem ToItem() => new AvmpMenuOrderItem { module = module, itemName = module != null ? null : itemName, moveFrom = moveFrom, fromPath = fromPath };
+    }
+
+    /// <summary>
+    /// メニューの並びの画面のための計算と編集。並びは Family で 1 つで、scene ではそこに入っているものだけを出す。
+    /// 動かすと Family の並びの中で動く。
+    /// </summary>
+    public static class AvmpMenuOrderModel
+    {
+        public static string PathLabel(string path) => string.IsNullOrEmpty(path) ? "ルート" : path;
+
+        static IEnumerable<AvatarModule> Modules(AvatarFamily family, AvmpVariant v) =>
+            v != null ? family.ResolveModules(v).Distinct() : family.AllModules().Distinct();
+
+        static IEnumerable<AvmpMenuSnapshot> Snapshots(AvatarFamily family, AvmpVariant v) =>
+            v != null ? v.lastBuildMenus : family.variants.SelectMany(x => x.lastBuildMenus);
+
+        /// <summary>並びを出すメニュー(項目を入れる物が 2 つ以上あるか、並びを決めてあるもの)。</summary>
+        public static List<string> Targets(AvatarFamily family, AvmpVariant v)
+        {
+            var paths = new List<string>();
+            foreach (var m in Modules(family, v)) paths.AddRange(AvmpMenuContent.Of(family, m).Keys);
+            paths.AddRange(family.menuOrders.Where(o => o.items.Count > 0).Select(o => o.path ?? ""));
+            paths.AddRange(Snapshots(family, v).Select(s => s.path ?? ""));
+            return paths.Distinct()
+                .Where(p => family.menuOrders.Any(o => (o.path ?? "") == p && o.items.Count > 0) || Rows(family, v, p).Count >= 2)
+                .OrderBy(p => p.Length == 0 ? 0 : 1).ThenBy(p => p)
+                .ToList();
+        }
+
+        /// <summary>メニューの行(並びの順。並びにない物は後ろに)。</summary>
+        public static List<AvmpMenuOrderRow> Rows(AvatarFamily family, AvmpVariant v, string path)
+        {
+            path = path ?? "";
+            var rows = new List<AvmpMenuOrderRow>();
+            var owned = new HashSet<string>();
+            foreach (var m in family.AllModules().Distinct())
+            {
+                if (AvmpMenuContent.Of(family, m).TryGetValue(path, out var names)) owned.UnionWith(names);
+            }
+            foreach (var m in Modules(family, v))
+            {
+                if (!AvmpMenuContent.Of(family, m).TryGetValue(path, out var names) || names.Count == 0) continue;
+                rows.Add(new AvmpMenuOrderRow { module = m, names = names, isCommon = family.commonModules.Contains(m) });
+            }
+            // Module ではない項目(前回のビルドで見えた物)
+            var order = Find(family, path);
+            var moved = order?.items.Where(i => i.moveFrom).Select(i => i.itemName).ToList() ?? new List<string>();
+            foreach (var name in Snapshots(family, v).Where(s => (s.path ?? "") == path).SelectMany(s => s.names).Distinct())
+            {
+                if (string.IsNullOrEmpty(name) || owned.Contains(name) || moved.Contains(name)) continue;
+                rows.Add(new AvmpMenuOrderRow { itemName = name, names = { name } });
+            }
+            // 別のメニューから移してくる項目
+            if (order != null)
+            {
+                foreach (var i in order.items.Where(i => i.moveFrom && !string.IsNullOrEmpty(i.itemName)))
+                {
+                    rows.Add(new AvmpMenuOrderRow { itemName = i.itemName, moveFrom = true, fromPath = i.fromPath ?? "", names = { i.itemName } });
+                }
+            }
+            if (order == null) return rows;
+            int Key(AvmpMenuOrderRow r)
+            {
+                var index = order.items.FindIndex(r.Matches);
+                return index < 0 ? int.MaxValue : index;
+            }
+            return rows.Select((r, i) => (r, i)).OrderBy(x => Key(x.r)).ThenBy(x => x.i).Select(x => x.r).ToList();
+        }
+
+        public static AvmpMenuOrder Find(AvatarFamily family, string path) =>
+            family.menuOrders.FirstOrDefault(o => (o.path ?? "") == (path ?? ""));
+
+        /// <summary>見えている行の index 番目を、delta(-1 = 上、+1 = 下)だけ動かす。</summary>
+        public static void Move(AvatarFamily family, AvmpVariant v, string path, int index, int delta)
+        {
+            var rows = Rows(family, v, path);
+            var other = index + delta;
+            if (index < 0 || index >= rows.Count || other < 0 || other >= rows.Count) return;
+            Undo.RecordObject(family, "AVMP: メニューの並びを変える");
+            var order = Materialize(family, v, path, rows);
+            var a = order.items.FindIndex(rows[index].Matches);
+            var b = order.items.FindIndex(rows[other].Matches);
+            (order.items[a], order.items[b]) = (order.items[b], order.items[a]);
+            EditorUtility.SetDirty(family);
+        }
+
+        /// <summary>別のメニューの項目を、このメニューに移す(最後に足す)。</summary>
+        public static void AddMove(AvatarFamily family, AvmpVariant v, string path, string fromPath, string itemName)
+        {
+            Undo.RecordObject(family, "AVMP: メニューの項目を移す");
+            var order = Materialize(family, v, path, Rows(family, v, path));
+            order.items.RemoveAll(i => i.moveFrom && i.itemName == itemName);
+            order.items.Add(new AvmpMenuOrderItem { itemName = itemName, moveFrom = true, fromPath = fromPath ?? "" });
+            EditorUtility.SetDirty(family);
+        }
+
+        /// <summary>移すのをやめる。</summary>
+        public static void RemoveMove(AvatarFamily family, string path, string itemName)
+        {
+            var order = Find(family, path);
+            if (order == null) return;
+            Undo.RecordObject(family, "AVMP: メニューの項目を移すのをやめる");
+            order.items.RemoveAll(i => i.moveFrom && i.itemName == itemName);
+            EditorUtility.SetDirty(family);
+        }
+
+        /// <summary>並びを消す(ヒエラルキーの順に戻る)。移す項目も消える。</summary>
+        public static void Clear(AvatarFamily family, string path)
+        {
+            Undo.RecordObject(family, "AVMP: メニューの並びを消す");
+            family.menuOrders.RemoveAll(o => (o.path ?? "") == (path ?? ""));
+            EditorUtility.SetDirty(family);
+        }
+
+        /// <summary>移してこられる項目(ほかのメニューにある、前回のビルドで見えた項目)。(階層, 名前)</summary>
+        public static List<(string path, string name)> MoveCandidates(AvatarFamily family, AvmpVariant v, string path)
+        {
+            var order = Find(family, path);
+            return Snapshots(family, v)
+                .Where(s => (s.path ?? "") != (path ?? ""))
+                .SelectMany(s => s.names.Select(n => (path: s.path ?? "", name: n)))
+                .Where(x => !string.IsNullOrEmpty(x.name) && !(order?.items.Any(i => i.moveFrom && i.itemName == x.name) ?? false))
+                // 自分が入っているサブメニュー(自分の親など)は移せない
+                .Where(x =>
+                {
+                    var full = AvmpMenuContent.Join(x.path, x.name);
+                    return (path ?? "") != full && !(path ?? "").StartsWith(full + "/");
+                })
+                .Distinct()
+                .ToList();
+        }
+
+        /// <summary>今見えている行が全部入った並びにする(並びにない行は、見えている順で後ろに足す)。</summary>
+        static AvmpMenuOrder Materialize(AvatarFamily family, AvmpVariant v, string path, List<AvmpMenuOrderRow> rows)
+        {
+            var order = Find(family, path);
+            if (order == null)
+            {
+                order = new AvmpMenuOrder { path = path ?? "" };
+                family.menuOrders.Add(order);
+            }
+            foreach (var r in rows.Where(r => !order.items.Any(r.Matches))) order.items.Add(r.ToItem());
+            return order;
+        }
+    }
+}

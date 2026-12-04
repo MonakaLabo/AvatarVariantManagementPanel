@@ -1,0 +1,130 @@
+using System.Collections.Generic;
+using System.Linq;
+using UnityEditor;
+using UnityEngine;
+
+namespace MonakaLabo.AVMP.Editor.Windows
+{
+    /// <summary>
+    /// 詳細ウィンドウの「メニューの並び」。同じメニューに入る Module(と Module ではない項目)の順番を決める。
+    /// 共通部分の詳細では全部、scene の詳細ではその scene に入っているものだけを出す。並びは Family で 1 つ。
+    /// </summary>
+    public partial class AvmpWindow
+    {
+        static readonly Color OtherItemColor = new Color(0.6f, 0.6f, 0.6f);
+
+        /// <summary>並びの計算の結果(Layout のときだけ作り直す。Module の Prefab を調べるので重い)。</summary>
+        List<(string path, List<AvmpMenuOrderRow> rows)> _menuOrderCache;
+        AvmpVariant _menuOrderCacheFor;
+        bool _menuOrderCacheCommon;
+        double _menuOrderCacheAt;
+
+        void DrawMenuOrders(AvmpVariant v)
+        {
+            Section("メニューの並び",
+                "同じメニューに入る Module の順番です。▲▼ で動かします。並びは Family で 1 つで、scene ではその scene に入っているものだけを出します。" +
+                "ビルドのときに当てるので、再生成は要りません。Module ではない項目(VRCFury が足すものなど)は、一度ビルドすると出てきます。");
+
+            // 作り直すのは、初回・対象が変わったとき・1 秒おき(Layout のときだけ)
+            var stale = Event.current.type == EventType.Layout && EditorApplication.timeSinceStartup - _menuOrderCacheAt > 1.0;
+            if (stale || _menuOrderCache == null || _menuOrderCacheFor != v || _menuOrderCacheCommon != (v == null))
+            {
+                _menuOrderCacheAt = EditorApplication.timeSinceStartup;
+                _menuOrderCache = AvmpMenuOrderModel.Targets(family, v).Select(p => (p, AvmpMenuOrderModel.Rows(family, v, p))).ToList();
+                _menuOrderCacheFor = v;
+                _menuOrderCacheCommon = v == null;
+            }
+            if (_menuOrderCache.Count == 0)
+            {
+                Text("並べるメニューはありません(複数の Module が入るメニューがない)。", EditorStyles.wordWrappedMiniLabel);
+                return;
+            }
+
+            foreach (var (path, rows) in _menuOrderCache)
+            {
+                var order = AvmpMenuOrderModel.Find(family, path);
+                var ordered = order != null && order.items.Count > 0;
+                using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+                {
+                    using (new EditorGUILayout.HorizontalScope())
+                    {
+                        var items = rows.Sum(r => r.names.Count);
+                        Text($"{AvmpMenuOrderModel.PathLabel(path)}  ({items} 項目{(items > 8 ? "。8 個を超えるので「次へ」でページに分かれます" : "")})", EditorStyles.boldLabel);
+                        GUILayout.FlexibleSpace();
+                        if (GUILayout.Button(new GUIContent("+ 移す…", "ほかのメニューにある項目(前回のビルドで見えたもの)を、このメニューに移します"), EditorStyles.miniButton, GUILayout.Width(60)))
+                        {
+                            ShowMoveMenu(v, path);
+                        }
+                        using (new EditorGUI.DisabledScope(!ordered))
+                        {
+                            if (GUILayout.Button(new GUIContent("並びを消す", "ヒエラルキーの順(並べ替えない)に戻します。移す項目も消えます"), EditorStyles.miniButton, GUILayout.Width(70)))
+                            {
+                                AvmpMenuOrderModel.Clear(family, path);
+                                _menuOrderCache = null;
+                                GUIUtility.ExitGUI();
+                            }
+                        }
+                    }
+                    if (!ordered) Text("まだ並びを決めていません(ヒエラルキーの順)。動かすと、この順で決まります。", EditorStyles.miniLabel);
+
+                    for (var i = 0; i < rows.Count; i++) DrawMenuOrderRow(v, path, rows, i);
+                }
+            }
+        }
+
+        void DrawMenuOrderRow(AvmpVariant v, string path, List<AvmpMenuOrderRow> rows, int i)
+        {
+            var r = rows[i];
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                var color = r.module == null ? OtherItemColor : r.isCommon ? FromCommonBorder : IncludedBorder;
+                var mark = GUILayoutUtility.GetRect(4, 18, GUILayout.Width(4));
+                if (Event.current.type == EventType.Repaint) EditorGUI.DrawRect(mark, color);
+                using (new EditorGUI.DisabledScope(i == 0))
+                {
+                    if (GUILayout.Button("▲", EditorStyles.miniButtonLeft, GUILayout.Width(22))) MoveRow(v, path, i, -1);
+                }
+                using (new EditorGUI.DisabledScope(i == rows.Count - 1))
+                {
+                    if (GUILayout.Button("▼", EditorStyles.miniButtonRight, GUILayout.Width(22))) MoveRow(v, path, i, +1);
+                }
+                var kind = r.module == null ? (r.moveFrom ? "移す" : "Module ではない") : r.isCommon ? "共通" : "scene";
+                var detail = r.module != null && (r.names.Count > 1 || r.names[0] != r.module.name) ? "  — " + string.Join(", ", r.names) : "";
+                Text(new GUIContent($"{r.Label}{detail}", $"{kind}。入れる項目: {string.Join(", ", r.names)}"), EditorStyles.label);
+                if (r.moveFrom && GUILayout.Button(new GUIContent("×", "移すのをやめる"), EditorStyles.miniButton, GUILayout.Width(20)))
+                {
+                    AvmpMenuOrderModel.RemoveMove(family, path, r.itemName);
+                    _menuOrderCache = null;
+                    GUIUtility.ExitGUI();
+                }
+            }
+        }
+
+        void MoveRow(AvmpVariant v, string path, int index, int delta)
+        {
+            AvmpMenuOrderModel.Move(family, v, path, index, delta);
+            _menuOrderCache = null;
+            GUIUtility.ExitGUI();
+        }
+
+        void ShowMoveMenu(AvmpVariant v, string path)
+        {
+            var menu = new GenericMenu();
+            var candidates = AvmpMenuOrderModel.MoveCandidates(family, v, path);
+            if (candidates.Count == 0)
+            {
+                menu.AddDisabledItem(new GUIContent("移せる項目がありません(一度ビルドすると、ほかのメニューの項目が出てきます)"));
+            }
+            foreach (var (from, name) in candidates)
+            {
+                // GenericMenu は / で階層になるので、そのままメニューの階層として見せる
+                menu.AddItem(new GUIContent($"{AvmpMenuOrderModel.PathLabel(from)}/{name}"), false, () =>
+                {
+                    AvmpMenuOrderModel.AddMove(family, v, path, from, name);
+                    _menuOrderCache = null;
+                });
+            }
+            menu.ShowAsContext();
+        }
+    }
+}

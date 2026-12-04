@@ -153,6 +153,95 @@ static class AvmpTestRunner
                 Check(all.Contains("PlacedP") && sceneOnly.SequenceEqual(new[] { "OwnP" }), $"scene params: module instances are skipped ({string.Join(",", sceneOnly)})");
             }
 
+            // メニューの並び: ビルドの最後に、並び順どおりに並べ替え、別のメニューから移し、8 個を超えたらページに分ける
+            {
+                VRCExpressionsMenu Menu(string name, params string[] items)
+                {
+                    var mm = ScriptableObject.CreateInstance<VRCExpressionsMenu>();
+                    mm.name = name;
+                    mm.controls = items.Select(n => new VRCExpressionsMenu.Control { name = n, type = VRCExpressionsMenu.Control.ControlType.Toggle }).ToList();
+                    return mm;
+                }
+                VRCExpressionsMenu.Control Sub(string name, VRCExpressionsMenu sub) => new VRCExpressionsMenu.Control { name = name, type = VRCExpressionsMenu.Control.ControlType.SubMenu, subMenu = sub };
+                AvatarModule MenuModule(string name, params string[] items)
+                {
+                    var mm = ScriptableObject.CreateInstance<AvatarModule>();
+                    mm.name = name;
+                    mm.menuEntries.Add(new AvmpMenuEntry { targetPath = "Gimicks", menu = Menu("Menu_" + name, items) });
+                    return mm;
+                }
+                var mA = MenuModule("ModA", "A1");
+                var mB = MenuModule("ModB", "B1", "B2");
+                var mf = ScriptableObject.CreateInstance<AvatarFamily>();
+                mf.modules.AddRange(new[] { mA, mB });
+                mf.commonModules.Add(mA);
+                var mv = new AvmpVariant { id = "m", displayName = "M", modules = { mB } };
+                mf.variants.Add(mv);
+
+                VRCAvatarDescriptor MakeDesc()
+                {
+                    var go = new GameObject("MenuOrderAvatar");
+                    created.Add(go);
+                    var d = go.AddComponent<VRCAvatarDescriptor>();
+                    // MA が入れた後の形: Gimicks に A1, Other, B1, B2(ヒエラルキーの順)、ルートに SPS
+                    d.expressionsMenu = Menu("Root", "SPS", "Face");
+                    d.expressionsMenu.controls.Insert(0, Sub("Gimicks", Menu("Gimicks", "A1", "Other", "B1", "B2")));
+                    return d;
+                }
+                List<string> MenuNames(VRCExpressionsMenu mm) => MonakaLabo.AVMP.Editor.Build.AvmpMenuContent.Controls(mm).Select(c => c.name).ToList();
+                VRCExpressionsMenu Gim(VRCAvatarDescriptor d) => d.expressionsMenu.controls.First(c => c.name == "Gimicks").subMenu;
+                MonakaLabo.AVMP.Editor.Build.AvmpMenuOrderer Orderer() => new MonakaLabo.AVMP.Editor.Build.AvmpMenuOrderer(o => false, o => { });
+
+                // 並びがなければ何もしない(記録だけ)
+                var d0 = MakeDesc();
+                Orderer().Apply(d0, mf, mv);
+                Check(MenuNames(Gim(d0)).SequenceEqual(new[] { "A1", "Other", "B1", "B2" }) && mv.lastBuildMenus.Any(s => s.path == "Gimicks" && s.names.Contains("Other")),
+                    "menu order: without an order nothing moves, and the menu is recorded");
+
+                // 画面の行: Module 2 つと、Module ではない項目(前回のビルドで見えた Other)
+                var rows = AvmpMenuOrderModel.Rows(mf, mv, "Gimicks");
+                Check(rows.Select(r => r.Label).SequenceEqual(new[] { "ModA", "ModB", "Other" }), $"menu order: rows are modules and other items ({string.Join(",", rows.Select(r => r.Label))})");
+                Check(AvmpMenuOrderModel.Targets(mf, mv).Contains("Gimicks"), "menu order: Gimicks is a target");
+                // ModB を一番上へ、SPS をルートから移す
+                AvmpMenuOrderModel.Move(mf, mv, "Gimicks", 1, -1);
+                AvmpMenuOrderModel.AddMove(mf, mv, "Gimicks", "", "SPS");
+                Check(AvmpMenuOrderModel.Rows(mf, mv, "Gimicks").Select(r => r.Label).SequenceEqual(new[] { "ModB", "ModA", "Other", "SPS(ルート から移す)" }),
+                    $"menu order: move up and move-from ({string.Join(",", AvmpMenuOrderModel.Rows(mf, mv, "Gimicks").Select(r => r.Label))})");
+
+                var d1 = MakeDesc();
+                Orderer().Apply(d1, mf, mv);
+                Check(MenuNames(Gim(d1)).SequenceEqual(new[] { "B1", "B2", "A1", "Other", "SPS" }) && !d1.expressionsMenu.controls.Any(c => c.name == "SPS"),
+                    $"menu order: the build applies the order and moves SPS ({string.Join(",", MenuNames(Gim(d1)))})");
+
+                // scene に入っていない Module は飛ばす(並びはそのまま)
+                mv.modules.Remove(mB);
+                Check(AvmpMenuOrderModel.Rows(mf, mv, "Gimicks").Select(r => r.Label).SequenceEqual(new[] { "ModA", "Other", "SPS(ルート から移す)" }), "menu order: a scene only shows its own modules");
+                mv.modules.Add(mB);
+
+                // 8 個を超えたら「次へ」でページに分ける(順番はつないだまま)
+                var mC = MenuModule("ModC", "C1", "C2", "C3", "C4", "C5");
+                mf.modules.Add(mC);
+                mv.modules.Add(mC);
+                var d2 = MakeDesc();
+                Gim(d2).controls.AddRange(new[] { "C1", "C2", "C3", "C4", "C5" }.Select(n => new VRCExpressionsMenu.Control { name = n, type = VRCExpressionsMenu.Control.ControlType.Toggle }));
+                AvmpMenuOrderModel.Move(mf, mv, "Gimicks", 4, -1); // ModC(最後)を SPS の上へ
+                Orderer().Apply(d2, mf, mv);
+                var g2 = Gim(d2);
+                Check(g2.controls.Count == 8 && g2.controls[7].name == "More" && g2.controls[7].subMenu != null,
+                    $"menu order: over 8 items are split into pages ({string.Join(",", g2.controls.Select(c => c.name))})");
+                Check(MenuNames(g2).SequenceEqual(new[] { "B1", "B2", "A1", "Other", "C1", "C2", "C3", "C4", "C5", "SPS" }),
+                    $"menu order: pages keep the order ({string.Join(",", MenuNames(g2))})");
+                // ページ分けされたメニューをもう一度並べても壊れない
+                Orderer().Apply(d2, mf, mv);
+                Check(MenuNames(Gim(d2)).SequenceEqual(new[] { "B1", "B2", "A1", "Other", "C1", "C2", "C3", "C4", "C5", "SPS" }), "menu order: applying twice is stable");
+
+                // 並びを消すと、もとの順
+                AvmpMenuOrderModel.Clear(mf, "Gimicks");
+                var d3 = MakeDesc();
+                Orderer().Apply(d3, mf, mv);
+                Check(MenuNames(Gim(d3)).SequenceEqual(new[] { "A1", "Other", "B1", "B2" }) && d3.expressionsMenu.controls.Any(c => c.name == "SPS"), "menu order: clearing restores the hierarchy order");
+            }
+
             var bad = ScriptableObject.CreateInstance<AvatarModule>();
             bad.parameters.Add(new AvmpParameter { name = "Common_A", type = AvmpParameterType.Int });
             bad.menuEntries.Add(new AvmpMenuEntry { slotId = "nope", menu = outfitMenu });

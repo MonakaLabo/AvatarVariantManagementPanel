@@ -23,13 +23,44 @@ namespace MonakaLabo.AVMP.Editor.Build
         {
             InPhase(BuildPhase.Resolving)
                 .BeforePlugin("nadena.dev.modular-avatar")
-                .Run("Expand AVMP Variant", ctx => Expand(ctx.AvatarRootObject));
+                .Run("Expand AVMP Variant", ctx =>
+                {
+                    var (family, variant) = Expand(ctx.AvatarRootObject);
+                    var state = ctx.GetState<AvmpBuildState>();
+                    state.family = family;
+                    state.variant = variant;
+                });
+            // メニューの並べ替え。Optimizing は MA と VRCFury の後に動く
+            InPhase(BuildPhase.Optimizing)
+                .Run("Order AVMP menus", ctx =>
+                {
+                    var state = ctx.GetState<AvmpBuildState>();
+                    if (state.family == null) return;
+                    var messages = new List<string>();
+                    new AvmpMenuOrderer(o => ctx.IsTemporaryAsset(o) || IsToolTemp(o), o => ctx.AssetSaver.SaveAsset(o), messages)
+                        .Apply(ctx.AvatarRootObject.GetComponent<VRCAvatarDescriptor>(), state.family, state.variant);
+                    foreach (var m in messages) Debug.LogWarning("[AVMP] " + m);
+                });
         }
 
-        internal static void Expand(GameObject avatarRoot)
+        /// <summary>ビルド中の AVMP の状態(どの Family のどの scene か)。</summary>
+        class AvmpBuildState
+        {
+            public AvatarFamily family;
+            public AvmpVariant variant;
+        }
+
+        /// <summary>ほかのツールがビルド用に作った一時アセット(書き換えてよい)か。</summary>
+        static bool IsToolTemp(Object o)
+        {
+            var path = UnityEditor.AssetDatabase.GetAssetPath(o);
+            return path.Contains("/__Generated/") || path.StartsWith("Packages/com.vrcfury.temp/");
+        }
+
+        internal static (AvatarFamily family, AvmpVariant variant) Expand(GameObject avatarRoot)
         {
             var binding = avatarRoot.GetComponent<AvmpVariantBinding>();
-            if (binding == null) return;
+            if (binding == null) return (null, null);
 
             var family = binding.family;
             var variant = binding.Variant;
@@ -37,7 +68,7 @@ namespace MonakaLabo.AVMP.Editor.Build
             {
                 Debug.LogError($"[AVMP] Family またはバリアント '{binding.variantId}' が見つかりません: {avatarRoot.name}");
                 Object.DestroyImmediate(binding);
-                return;
+                return (null, null);
             }
 
             // ビルドの最後に実測と比べるため、今の数えを覚えておく
@@ -93,6 +124,7 @@ namespace MonakaLabo.AVMP.Editor.Build
             }
 
             Object.DestroyImmediate(binding);
+            return (family, variant);
         }
 
         /// <summary>

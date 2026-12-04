@@ -130,12 +130,14 @@ Resolving フェーズ(MAより前: BeforePlugin("nadena.dev.modular-avatar"))
 ↓
 Optimizing フェーズ(MAの後)
   6. 最終的な Expression Parameters を検査し、同期ビット超過・型不一致をビルドエラーとして報告(NDMF Error Report)
+  7. メニューの並び(v0.9): 並べる前のメニューを scene に記録し、Family の menuOrders どおりに並べ替える・移す(VRCFury の後)
 ```
 
 ポイント:
 - 生成するのはMAコンポーネントだけなので、MAのバージョンアップの恩恵をそのまま受けられる。
 - Module の並び順 = 生成順 = FXレイヤーの合成順。Base → Common → Variant の順に積む(後ろほど上位のレイヤー)。
 - Play Mode でもNDMFが走るので、エディタ上での動作確認もそのまま可能。
+- v0.9: メニューの並び。同じメニューに複数の Module が項目を入れるとき、並びを Family で 1 つ持つ(`menuOrders`)。項目は Module か名前(Module ではない項目)で、ほかのメニューから移すこともできる(VRCFury の SPS をルートから Gimicks へ、など)。8 個を超えるときはページに分け直す。詳しくは [MenuOrder_Plan.md](MenuOrder_Plan.md)。
 - v0.9: アバターに Module のインスタンス(`AVMP Module Instance`)があれば、手順 4 で Prefab を Instantiate せず、そのインスタンスを使う(目印は消す)。インスタンスがない Module は今まで通り Prefab から生成する(生成していない scene でも動くように)。入っていない Module・消した Module・重複したインスタンスは、取り除いて警告する。
 
 ## 5. エディタUI
@@ -360,7 +362,7 @@ Packages/com.monakalabo.avmp/
 | v0.6 ✅ | Prefab タブ(管理画面・編集タブ)、共有 Module の scene ごとの上書き、上書きの一括解除、Blueprint ID の表示・重複警告・Detach |
 | v0.7 ✅ | Menu タブ(差し込み先の編集、scene ごとのメニュー構成、Menu Slot の編集)、Layer タブ(controller の編集、レイヤー・animation 一覧、パス確認) |
 | v0.8 ✅ | カード型のメイン画面(共通部分・scene のカードと Module のカード、詳細ウィンドウ、検索・並べ替え・絞り込み)。Module のライブラリ。旧タブを削除 |
-| v0.9 | 編集用 scene(`Assets/AVMPscenes/`)の生成と再生成(差分の反映、外した Module の変更の記録と復元)、ビルドで置いたインスタンスを使う、元の scene の警告、検証、履歴とロールバック(zip バックアップ) |
+| v0.9 | 編集用 scene(`Assets/AVMPscenes/`)の生成と再生成(差分の反映、外した Module の変更の記録と復元)、ビルドで置いたインスタンスを使う、元の scene の警告、検証、履歴とロールバック(zip バックアップ)、同期 bit 数の最低 / 推定、メニューの並び |
 | 次 | GameObject から Module を作る、Release/VPM公開 |
 
 ## 11. 決定事項(2026-12-02)

@@ -281,6 +281,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
 
             EditorGUILayout.Space(8);
             DrawSlotEditor();
+            DrawMenuOrders(null);
         }
 
         // ===================== scene =====================
@@ -380,6 +381,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
 
             EditorGUILayout.Space(8);
             DrawMenuPlan(v);
+            DrawMenuOrders(v);
         }
     }
 }

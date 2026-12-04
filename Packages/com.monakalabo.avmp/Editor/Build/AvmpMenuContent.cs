@@ -1,0 +1,142 @@
+using System.Collections.Generic;
+using System.Linq;
+using nadena.dev.modular_avatar.core;
+using UnityEditor;
+using UnityEngine;
+using VRC.SDK3.Avatars.ScriptableObjects;
+
+namespace MonakaLabo.AVMP.Editor.Build
+{
+    /// <summary>
+    /// Module がどのメニュー(階層)に、どの名前の項目を入れるかを調べる。並べ替え(ビルド)と、並びの画面で使う。
+    /// 階層は、サブメニューの名前を / で区切ったもの(空ならルート)。
+    /// </summary>
+    public static class AvmpMenuContent
+    {
+        public const int MaxControls = 8;
+        /// <summary>ページ分け(8 個超)のときの「次へ」の名前(MA は More、VRCFury は Next)。</summary>
+        static readonly string[] PageLinkNames = { "More", "Next", "次へ" };
+
+        /// <summary>Module が入れる項目: 階層 → 項目の名前(入る順)。</summary>
+        public static Dictionary<string, List<string>> Of(AvatarFamily family, AvatarModule m)
+        {
+            var result = new Dictionary<string, List<string>>();
+            void Add(string path, IEnumerable<string> names)
+            {
+                path = path ?? "";
+                if (!result.TryGetValue(path, out var list)) result[path] = list = new List<string>();
+                list.AddRange(names.Where(n => !string.IsNullOrEmpty(n) && !list.Contains(n)));
+            }
+            if (m == null) return result;
+
+            foreach (var e in m.menuEntries.Where(e => e.menu != null))
+            {
+                var slot = string.IsNullOrEmpty(e.slotId) ? null : family.FindSlot(e.slotId);
+                Add(slot != null ? SlotPath(family, slot) : e.targetPath, e.menu.controls.Select(c => c.name));
+            }
+            if (m.prefab != null)
+            {
+                foreach (var inst in m.prefab.GetComponentsInChildren<ModularAvatarMenuInstaller>(true))
+                {
+                    var path = AnimationUtility.CalculateTransformPath(inst.transform, m.prefab.transform);
+                    var index = System.Array.IndexOf(inst.GetComponents<ModularAvatarMenuInstaller>(), inst);
+                    var r = m.menuRetargets?.FirstOrDefault(x => (x.installerPath ?? "") == path && x.installerIndex == index);
+                    Add(r != null ? r.targetPath : PathOfAsset(family, inst.installTargetMenu), InstallerNames(inst));
+                }
+            }
+            return result;
+        }
+
+        /// <summary>Menu Installer が入れる項目の名前。</summary>
+        public static List<string> InstallerNames(ModularAvatarMenuInstaller inst)
+        {
+            if (inst.menuToAppend != null) return inst.menuToAppend.controls.Select(c => c.name).ToList();
+            // メニューのアセットがなければ、同じオブジェクトの MA Menu Item(1 項目)か MA Menu Group(子の項目)
+            var item = inst.GetComponent<ModularAvatarMenuItem>();
+            if (item != null) return new List<string> { ItemName(item) };
+            var group = inst.GetComponent<ModularAvatarMenuGroup>();
+            if (group != null)
+            {
+                var parent = group.targetObject != null ? group.targetObject.transform : group.transform;
+                return parent.Cast<Transform>().Select(t => t.GetComponent<ModularAvatarMenuItem>()).Where(i => i != null).Select(ItemName).ToList();
+            }
+            return new List<string>();
+        }
+
+        static string ItemName(ModularAvatarMenuItem i) => string.IsNullOrEmpty(i.label) ? i.gameObject.name : i.label;
+
+        /// <summary>Slot の階層。親のない Slot はルート。</summary>
+        public static string SlotPath(AvatarFamily family, AvmpMenuSlot slot, int depth = 0)
+        {
+            if (slot == null || string.IsNullOrEmpty(slot.parentSlotId) || depth > 8) return "";
+            var parent = family.FindSlot(slot.parentSlotId);
+            if (parent == null) return "";
+            var name = parent.menu != null && slot.menu != null
+                ? Controls(parent.menu).FirstOrDefault(c => c.type == VRCExpressionsMenu.Control.ControlType.SubMenu && c.subMenu == slot.menu)?.name
+                : null;
+            return Join(SlotPath(family, parent, depth + 1), name ?? (slot.menu != null ? slot.menu.name : slot.displayName));
+        }
+
+        /// <summary>メニューのアセットの階層(Slot か Base のメニューの中で探す。見つからなければアセットの名前)。null ならルート。</summary>
+        static string PathOfAsset(AvatarFamily family, VRCExpressionsMenu asset)
+        {
+            if (asset == null) return "";
+            var slot = family.menuSlots.FirstOrDefault(s => s.menu == asset);
+            if (slot != null) return SlotPath(family, slot);
+            if (family.baseMenu != null)
+            {
+                if (family.baseMenu == asset) return "";
+                var found = FindPath(family.baseMenu, asset, "", new HashSet<VRCExpressionsMenu>());
+                if (found != null) return found;
+            }
+            return asset.name;
+        }
+
+        static string FindPath(VRCExpressionsMenu menu, VRCExpressionsMenu asset, string path, HashSet<VRCExpressionsMenu> seen)
+        {
+            if (menu == null || !seen.Add(menu)) return null;
+            foreach (var c in Controls(menu).Where(c => c.type == VRCExpressionsMenu.Control.ControlType.SubMenu && c.subMenu != null))
+            {
+                var p = Join(path, c.name);
+                if (c.subMenu == asset) return p;
+                var deeper = FindPath(c.subMenu, asset, p, seen);
+                if (deeper != null) return deeper;
+            }
+            return null;
+        }
+
+        public static string Join(string a, string b) => string.IsNullOrEmpty(a) ? b ?? "" : string.IsNullOrEmpty(b) ? a : $"{a}/{b}";
+
+        // ======================= ページ分け =======================
+
+        /// <summary>この階層の最後の項目が「次へ」(ページ分けのリンク)か。</summary>
+        public static bool IsPageLink(VRCExpressionsMenu menu)
+        {
+            if (menu == null || menu.controls.Count != MaxControls) return false;
+            var last = menu.controls[MaxControls - 1];
+            return last.type == VRCExpressionsMenu.Control.ControlType.SubMenu && last.subMenu != null && last.subMenu != menu
+                   && (PageLinkNames.Contains(last.name) || last.subMenu.name.Contains("(Page "));
+        }
+
+        /// <summary>ページをつないだ項目(「次へ」は除く)。</summary>
+        public static List<VRCExpressionsMenu.Control> Controls(VRCExpressionsMenu menu)
+        {
+            var list = new List<VRCExpressionsMenu.Control>();
+            var seen = new HashSet<VRCExpressionsMenu>();
+            for (var page = menu; page != null && seen.Add(page);)
+            {
+                if (IsPageLink(page))
+                {
+                    list.AddRange(page.controls.Take(MaxControls - 1));
+                    page = page.controls[MaxControls - 1].subMenu;
+                }
+                else
+                {
+                    list.AddRange(page.controls);
+                    break;
+                }
+            }
+            return list;
+        }
+    }
+}

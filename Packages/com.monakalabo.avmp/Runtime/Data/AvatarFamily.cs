@@ -42,6 +42,9 @@ namespace MonakaLabo.AVMP
         [Tooltip("前回のビルドの日時")]
         public string lastBuildAt;
 
+        [Tooltip("前回のビルドで出来上がったメニュー(並べ替える前)の、各階層の項目名")]
+        public List<AvmpMenuSnapshot> lastBuildMenus = new List<AvmpMenuSnapshot>();
+
         /// <summary>前回のビルドで、AVMP が数えきれなかった bit 数(VRCFury などが足した分)。まだビルドしていなければ null。</summary>
         public int? UncountedBits => lastBuildBits >= 0 && lastBuildCountedBits >= 0 ? lastBuildBits - lastBuildCountedBits : (int?)null;
 
@@ -88,6 +91,8 @@ namespace MonakaLabo.AVMP
 
         [Header("Menu")]
         public List<AvmpMenuSlot> menuSlots = new List<AvmpMenuSlot>();
+        [Tooltip("メニューごとの並び順(同じメニューに複数の Module が入るときの順番)")]
+        public List<AvmpMenuOrder> menuOrders = new List<AvmpMenuOrder>();
 
         [Header("Modules")]
         [Tooltip("この Family の Module の一覧(ライブラリ)。どの scene にも入っていない Module もここに残る")]

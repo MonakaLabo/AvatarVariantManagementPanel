@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using VRC.SDK3.Avatars.Components;
 using VRC.SDK3.Avatars.ScriptableObjects;
@@ -59,6 +60,39 @@ namespace MonakaLabo.AVMP
         public int installerIndex;
         [Tooltip("入れ先のメニューの階層(サブメニューの名前を / で区切る。空ならルート)")]
         public string targetPath;
+    }
+
+    /// <summary>
+    /// メニューの並びの 1 項目。Module(その Module が入れる項目をまとめて)か、Module ではない項目の名前。
+    /// moveFrom なら、fromPath のメニューにある itemName の項目を、このメニューに移してくる(VRCFury がルートに置く SPS など)。
+    /// </summary>
+    [Serializable]
+    public class AvmpMenuOrderItem
+    {
+        public AvatarModule module;
+        [Tooltip("Module ではない項目の名前(module が空のとき)")]
+        public string itemName;
+        [Tooltip("別のメニューから移してくる項目か")]
+        public bool moveFrom;
+        [Tooltip("moveFrom のとき、もとのメニューの階層(サブメニューの名前を / で区切る。空ならルート)")]
+        public string fromPath;
+    }
+
+    /// <summary>1 つのメニューの並び順(Family で 1 つ。scene は自分に入っているものだけをこの順で並べる)。</summary>
+    [Serializable]
+    public class AvmpMenuOrder
+    {
+        [Tooltip("並べるメニューの階層(サブメニューの名前を / で区切る。空ならルート)")]
+        public string path;
+        public List<AvmpMenuOrderItem> items = new List<AvmpMenuOrderItem>();
+    }
+
+    /// <summary>ビルドで出来上がったメニューの 1 階層の項目名(並べ替える前。VRCFury などが足した項目を画面に出すため)。</summary>
+    [Serializable]
+    public class AvmpMenuSnapshot
+    {
+        public string path;
+        public List<string> names = new List<string>();
     }
 
     /// <summary>メニューの差し込み口。外部ギミックのインストール先メニューもここに登録する。</summary>
