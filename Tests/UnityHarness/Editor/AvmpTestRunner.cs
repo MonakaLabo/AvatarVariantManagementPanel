@@ -258,6 +258,96 @@ static class AvmpTestRunner
                 Check(AvmpInstanceRecorder.FileStamp(new DateTime(2026, 12, 4, 18, 30, 5)) == "20261204-1830", "v0.9: file stamp has no colon");
             }
 
+            // --- v0.9: 差分の反映(置く・取り除く・記録・戻す) ---
+            {
+                var pA = new GameObject("SyncA");
+                created.Add(pA);
+                var prefabA = PrefabUtility.SaveAsPrefabAsset(pA, $"{Dir}/SyncA.prefab");
+                var pB = new GameObject("SyncB");
+                created.Add(pB);
+                new GameObject("Inner").transform.SetParent(pB.transform, false);
+                var prefabB = PrefabUtility.SaveAsPrefabAsset(pB, $"{Dir}/SyncB.prefab");
+                var baseAvatar = new GameObject("SyncAvatarBase");
+                created.Add(baseAvatar);
+                new GameObject("Armature").transform.SetParent(baseAvatar.transform, false);
+                new GameObject("Body").transform.SetParent(baseAvatar.transform, false);
+                var avatarPrefab = PrefabUtility.SaveAsPrefabAsset(baseAvatar, $"{Dir}/SyncAvatar.prefab");
+
+                var sf = ScriptableObject.CreateInstance<AvatarFamily>();
+                var mA = ScriptableObject.CreateInstance<AvatarModule>();
+                mA.name = "SyncCommon"; mA.prefab = prefabA; mA.prefabParentPath = "Armature"; mA.prefabObjectName = "CommonThing";
+                var mB = ScriptableObject.CreateInstance<AvatarModule>();
+                mB.name = "SyncOutfit"; mB.prefab = prefabB;
+                var mC = ScriptableObject.CreateInstance<AvatarModule>();
+                mC.name = "SyncParamsOnly"; // Prefab なし
+                sf.modules.AddRange(new[] { mA, mB, mC });
+                sf.commonModules.Add(mA);
+                var sv = new AvmpVariant { id = "s", displayName = "s" };
+                sv.modules.AddRange(new[] { mB, mC });
+                sf.variants.Add(sv);
+
+                var savatar = (GameObject)PrefabUtility.InstantiatePrefab(avatarPrefab);
+                created.Add(savatar);
+                new GameObject("HandPlaced").transform.SetParent(savatar.transform, false);
+
+                var plan = AvmpSceneSync.Plan(sf, sv, savatar);
+                Check(plan.toPlace.SequenceEqual(new[] { mA, mB }) && plan.toRemove.Count == 0 && plan.withoutPrefab.SequenceEqual(new[] { mC }), "v0.9 sync: plan places modules with a prefab");
+                var r1 = AvmpSceneSync.Sync(sf, sv, savatar);
+                var instances = AvmpSceneSync.Instances(savatar);
+                var instA = instances.FirstOrDefault(i => i.module == mA);
+                var instB = instances.FirstOrDefault(i => i.module == mB);
+                Check(instances.Count == 2 && instA != null && instB != null, "v0.9 sync: first sync places both instances");
+                Check(instA != null && instA.name == "CommonThing" && instA.transform.parent.name == "Armature" && PrefabUtility.GetCorrespondingObjectFromSource(instA.gameObject) == prefabA,
+                    "v0.9 sync: instance uses the module's name, parent and prefab");
+                Check(r1.ops.placed.Count == 2 && r1.ops.removed.Count == 0 && r1.ops.instances.Count == 2, "v0.9 sync: ops record placed and instances");
+                Check(r1.ops.nonModulePaths.SequenceEqual(new[] { "HandPlaced" }), $"v0.9 sync: non-module objects are the ones added to the avatar ({string.Join(",", r1.ops.nonModulePaths)})");
+                Check(AvmpSceneSync.Plan(sf, sv, savatar).HasChanges == false, "v0.9 sync: nothing to do right after a sync");
+
+                // 動かしてから外す → 記録が残る
+                instB.transform.localPosition = new Vector3(0, 5, 0);
+                PrefabUtility.RecordPrefabInstancePropertyModifications(instB.transform);
+                new GameObject("Ribbon").transform.SetParent(instB.transform, false);
+                sv.modules.Remove(mB);
+                var r2 = AvmpSceneSync.Sync(sf, sv, savatar, r1.ops);
+                Check(AvmpSceneSync.Instances(savatar).Count == 1 && r2.ops.removed.Count == 1 && r2.ops.removed[0].module == mB, "v0.9 sync: removing a module removes its instance");
+                Check(sv.removedRecords.Count == 1 && sv.removedRecords[0].changes.Any(c => c.propertyPath == "m_LocalPosition.y" && c.value == "5"), "v0.9 sync: removed instance's changes are kept on the scene");
+
+                // 手で足した物の増減はヒント
+                Object.DestroyImmediate(savatar.transform.Find("HandPlaced").gameObject);
+                new GameObject("HandPlaced2").transform.SetParent(savatar.transform, false);
+
+                // また入れる → 位置が戻り、ヒントが出る
+                sv.modules.Add(mB);
+                var r3 = AvmpSceneSync.Sync(sf, sv, savatar, r2.ops);
+                var back = AvmpSceneSync.Instances(savatar).FirstOrDefault(i => i.module == mB);
+                Check(back != null && back.transform.localPosition == new Vector3(0, 5, 0) && sv.removedRecords.Count == 0, "v0.9 sync: adding the module again restores its position");
+                Check(r3.messages.Any(msg => msg.Contains("Ribbon")), $"v0.9 sync: hint about the added child is shown ({string.Join(" / ", r3.messages)})");
+                Check(r3.ops.nonModuleAdded.SequenceEqual(new[] { "HandPlaced2" }) && r3.ops.nonModuleRemoved.SequenceEqual(new[] { "HandPlaced" }), "v0.9 sync: added / removed non-module objects are hints");
+
+                // 消した Module のインスタンスと、同じ Module の2つ目
+                var orphan = (GameObject)PrefabUtility.InstantiatePrefab(prefabA, savatar.transform);
+                orphan.AddComponent<AvmpModuleInstance>().module = null;
+                var dupInst = (GameObject)PrefabUtility.InstantiatePrefab(prefabB, savatar.transform);
+                dupInst.AddComponent<AvmpModuleInstance>().module = mB;
+                var plan4 = AvmpSceneSync.Plan(sf, sv, savatar);
+                Check(plan4.toRemove.Count == 1 && plan4.toRemove[0].gameObject == orphan && plan4.duplicates.Count == 1, "v0.9 sync: instance of a deleted module is removed, a duplicate is reported");
+                var r4 = AvmpSceneSync.Sync(sf, sv, savatar, r3.ops);
+                Check(orphan == null && dupInst != null && r4.messages.Any(msg => msg.Contains("2つ以上")), "v0.9 sync: duplicate is left in place with a message");
+                Object.DestroyImmediate(dupInst);
+
+                // 置き場所が見つからないときはアバター直下
+                mA.prefabParentPath = "Missing/Path";
+                sf.commonModules.Clear();
+                AvmpSceneSync.Sync(sf, sv, savatar, r4.ops);
+                sf.commonModules.Add(mA);
+                sv.removedRecords.Clear();
+                var r5 = AvmpSceneSync.Sync(sf, sv, savatar);
+                var instA5 = AvmpSceneSync.Instances(savatar).FirstOrDefault(i => i.module == mA);
+                Check(instA5 != null && instA5.transform.parent == savatar.transform && r5.messages.Any(msg => msg.Contains("Missing/Path")), "v0.9 sync: missing parent falls back to the avatar root");
+
+                foreach (var o in new Object[] { sf, mA, mB, mC }) Object.DestroyImmediate(o);
+            }
+
             // --- v0.9: 入れ外しの設定の写しと戻し ---
             {
                 var snap = AvmpSettingsSnapshotUtil.Capture(family);
