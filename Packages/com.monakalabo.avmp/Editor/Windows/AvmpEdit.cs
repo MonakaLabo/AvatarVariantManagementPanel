@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -299,6 +300,45 @@ namespace MonakaLabo.AVMP.Editor.Windows
             Undo.RegisterCreatedObjectUndo(module, "AVMP: Module を作成");
             AddToLibrary(family, module);
             return module;
+        }
+
+        /// <summary>Module の名前(アセットの名前)を変える。失敗したらエラーの文、成功したら null。</summary>
+        public static string RenameModule(AvatarModule m, string newName)
+        {
+            newName = Regex.Replace(newName?.Trim() ?? "", @"[\\/:*?""<>|]", "_");
+            if (string.IsNullOrEmpty(newName)) return "名前が空です。";
+            var path = AssetDatabase.GetAssetPath(m);
+            if (string.IsNullOrEmpty(path)) return "Module がアセットとして保存されていません。";
+            if (!AssetDatabase.IsMainAsset(m))
+            {
+                Undo.RecordObject(m, "AVMP: Module の名前を変更");
+                m.name = newName;
+                EditorUtility.SetDirty(m);
+                return null;
+            }
+            var error = AssetDatabase.RenameAsset(path, newName);
+            return string.IsNullOrEmpty(error) ? null : "名前を変えられませんでした: " + error;
+        }
+
+        public static void SetDescription(AvatarModule m, string description, List<string> tags)
+        {
+            Undo.RecordObject(m, "AVMP: Module の説明を変更");
+            m.description = description;
+            m.tags = tags;
+            EditorUtility.SetDirty(m);
+        }
+
+        public static void SetBase(AvatarFamily family, AvmpBaseMode mode, RuntimeAnimatorController fx, RuntimeAnimatorController gesture,
+            RuntimeAnimatorController action, VRCExpressionsMenu menu, VRCExpressionParameters parameters)
+        {
+            Undo.RecordObject(family, "AVMP: Base を変更");
+            family.baseMode = mode;
+            family.baseFx = fx;
+            family.baseGesture = gesture;
+            family.baseAction = action;
+            family.baseMenu = menu;
+            family.baseParameters = parameters;
+            EditorUtility.SetDirty(family);
         }
 
         // ---------- ライブラリと入れ外し(カード画面) ----------

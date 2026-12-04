@@ -418,6 +418,11 @@ static class AvmpTestRunner
             var bitsModule = ScriptableObject.CreateInstance<AvatarModule>();
             bitsModule.prefab = PrefabUtility.SaveAsPrefabAsset(bitsGo, $"{Dir}/BitsGimmick.prefab");
             Save(bitsModule, "Bits.module");
+            Check(AvmpEdit.RenameModule(bitsModule, "Bits/Renamed") == null && bitsModule.name == "Bits_Renamed"
+                  && AssetDatabase.GetAssetPath(bitsModule).EndsWith("/Bits_Renamed.asset"), $"rename: module asset renamed, bad characters replaced ({bitsModule.name})");
+            Check(AvmpEdit.RenameModule(bitsModule, "  ") != null && bitsModule.name == "Bits_Renamed", "rename: empty name refused");
+            AvmpEdit.SetDescription(bitsModule, "desc", new List<string> { "衣装", "上着" });
+            Check(bitsModule.description == "desc" && bitsModule.tags.Count == 2, "edit: description and tags");
             var prefabBits = AvmpValidator.ModuleBits(bitsModule);
             Check(prefabBits.total == 19 && prefabBits.synced == 11, $"bits: prefab MA parameters counted ({prefabBits.total} / {prefabBits.synced})");
 
@@ -456,6 +461,15 @@ static class AvmpTestRunner
                 w.commonSelected = false; w.selectedVariantId = "b"; Draw("cards / scene b");
                 w.selectedVariantId = "missing"; Draw("cards / unknown scene falls back to common");
                 Check(w.commonSelected, "cards: unknown scene selects the common card");
+                w.detail = AvmpWindow.DetailKind.Module; w.detailModule = outfit; Draw("detail / module");
+                w.detailModule = common; w.commonSelected = false; w.selectedVariantId = "a"; Draw("detail / common module with scene a");
+                w.detail = AvmpWindow.DetailKind.Scene; Draw("detail / scene a");
+                w.selectedVariantId = "b"; Draw("detail / scene b");
+                w.detail = AvmpWindow.DetailKind.Common; w.commonSelected = true; Draw("detail / common");
+                w.detail = AvmpWindow.DetailKind.Scene; Draw("detail / scene detail with common selected falls back");
+                Check(w.detail == AvmpWindow.DetailKind.Common, "detail: scene detail without a scene shows the common detail");
+                w.detail = AvmpWindow.DetailKind.Module; w.detailModule = null; Draw("detail / missing module");
+                Check(w.detail == AvmpWindow.DetailKind.None, "detail: missing module goes back to the list");
                 w.top = AvmpWindow.TopTab.Manage; w.sub = AvmpWindow.SubTab.Parameter; w.selectedVariantId = null; Draw("manage / no scene");
                 AvmpEdit.SetOverride(family, va, commonA, AvmpOverrideField.Synced, 0);
                 w.selectedVariantId = "a"; Draw("manage / scene a (with override)");

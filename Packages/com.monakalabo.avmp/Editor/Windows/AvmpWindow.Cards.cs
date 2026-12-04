@@ -41,7 +41,12 @@ namespace MonakaLabo.AVMP.Editor.Windows
         void DrawCards()
         {
             if (!commonSelected && SelectedVariant == null) commonSelected = true;
-            if (Event.current.type == EventType.Layout) RebuildCardInfo();
+            if (Event.current.type == EventType.Layout)
+            {
+                RebuildCardInfo();
+                // 選択中の scene のアバター(開いているときだけ。Menu の階層・Layer のパスの確認に使う)
+                _avatar = CardTarget != null ? AvmpBlueprint.FindLoadedAvatar(family, CardTarget) : null;
+            }
 
             var leftW = Mathf.Clamp(position.width * 0.26f, 190, 270);
             using (new EditorGUILayout.HorizontalScope(GUILayout.ExpandHeight(true)))
@@ -80,7 +85,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             if (Clicked(rect))
             {
                 commonSelected = true;
-                GUI.FocusControl(null);
+                OnTargetClicked();
             }
 
             // 水平線で区切る
@@ -114,7 +119,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 {
                     commonSelected = false;
                     selectedVariantId = v.id;
-                    GUI.FocusControl(null);
+                    OnTargetClicked();
                 }
             }
             if (family.variants.Count == 0)
@@ -122,6 +127,13 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 EditorGUILayout.HelpBox("scene がありません。「sceneの追加」タブで追加してください。", MessageType.None);
             }
             EditorGUILayout.EndScrollView();
+        }
+
+        /// <summary>左のカードを選んだ: ダブルクリック、または共通部分 / scene の詳細を開いているときは、そのカードの詳細を出す。</summary>
+        void OnTargetClicked()
+        {
+            GUI.FocusControl(null);
+            if (Event.current.clickCount == 2 || detail == DetailKind.Common || detail == DetailKind.Scene) OpenTargetDetail();
         }
 
         static Rect CardRect(int lines)
@@ -179,6 +191,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
 
         void DrawModuleCards(float width)
         {
+            if (DrawDetailPane()) return;
             var target = CardTarget;
             Text(target == null ? "共通部分に入れる Module(全 scene に入ります)" : $"「{SceneName(target)}」に入れる Module", EditorStyles.boldLabel);
             Text(target == null
@@ -291,16 +304,10 @@ namespace MonakaLabo.AVMP.Editor.Windows
             GUI.Label(new Rect(r.x + lw, r.y, r.width - lw, r.height), value, EditorStyles.label);
         }
 
-        /// <summary>詳細画面(次の段階で作る)。今は Module を選択して Inspector に出す。</summary>
-        void OpenModuleDetail(AvatarModule m)
-        {
-            Selection.activeObject = m;
-            EditorGUIUtility.PingObject(m);
-        }
-
         void ModuleCardMenu(AvatarModule m)
         {
             var menu = new GenericMenu();
+            menu.AddItem(new GUIContent("詳細を開く"), false, () => OpenModuleDetail(m));
             menu.AddItem(new GUIContent("Project で表示"), false, () => EditorGUIUtility.PingObject(m));
             if (m.prefab != null) menu.AddItem(new GUIContent("Prefab を Project で表示"), false, () => EditorGUIUtility.PingObject(m.prefab));
             menu.AddSeparator("");

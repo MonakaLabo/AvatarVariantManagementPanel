@@ -83,6 +83,9 @@ static class AvmpWindowShot
             w.sub = (AvmpWindow.SubTab)Enum.Parse(typeof(AvmpWindow.SubTab), a[4]);
             w.selectedVariantId = a.Length > 5 && a[5].Length > 0 ? a[5] : null;
             w.commonSelected = w.selectedVariantId == null;
+            // 8列目: 詳細画面(Module / Common / Scene)、9列目: 詳細を出す Module の名前
+            if (a.Length > 7 && a[7].Length > 0) w.detail = (AvmpWindow.DetailKind)Enum.Parse(typeof(AvmpWindow.DetailKind), a[7]);
+            if (a.Length > 8) w.detailModule = family.AllModules().FirstOrDefault(m => m.name == a[8]);
             w.editingModule = a.Length > 6 && a[6].Length > 0
                 ? family.commonModules.Concat(family.variants.SelectMany(v => v.modules)).FirstOrDefault(m => m != null && m.name == a[6])
                 : null;
