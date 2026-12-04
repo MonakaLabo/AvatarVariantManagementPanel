@@ -10,7 +10,7 @@ using UnityEngine;
 
 /// <summary>
 /// Temp/avmp_shot を作ると、AVMP ウィンドウを別に開いて画像(Temp/avmp_shots/*.png)に保存する。見た目の確認用。
-/// 中身: 1行目 Family のパス、2行目以降 "名前,幅,高さ,top(Manage/Edit),sub(Parameter/Menu/Layer/Prefab),variantId,editingModule名"
+/// 中身: 1行目 Family のパス、2行目以降 "名前,幅,高さ,(空),(空),variantId,(空),詳細(Module/Common/Scene),Module名,検索文字,並べ替え"
 /// </summary>
 [InitializeOnLoad]
 static class AvmpWindowShot
@@ -61,7 +61,7 @@ static class AvmpWindowShot
                         UnityEngine.Object.DestroyImmediate(ew);
                         continue;
                     }
-                    File.AppendAllText($"{OutDir}/log.txt", $"existing{n}: pos={ew.position} docked={ew.docked} minSize={ew.minSize} host={parent?.GetType().Name} ppp={EditorGUIUtility.pixelsPerPoint} top={ew.top} sub={ew.sub}\n");
+                    File.AppendAllText($"{OutDir}/log.txt", $"existing{n}: pos={ew.position} docked={ew.docked} minSize={ew.minSize} host={parent?.GetType().Name} ppp={EditorGUIUtility.pixelsPerPoint}\n");
                     Steps.Enqueue(() => File.WriteAllBytes($"{OutDir}/existing{n}.png", Grab(ew, ew.position).EncodeToPNG()));
                 }
             }
@@ -79,8 +79,7 @@ static class AvmpWindowShot
             w = ScriptableObject.CreateInstance<AvmpWindow>();
             w.titleContent = new GUIContent("AVMP shot");
             w.family = family;
-            w.top = (AvmpWindow.TopTab)Enum.Parse(typeof(AvmpWindow.TopTab), a[3]);
-            w.sub = (AvmpWindow.SubTab)Enum.Parse(typeof(AvmpWindow.SubTab), a[4]);
+            // 4・5・7列目は旧タブ用(使わない。列の位置を保つため残す)
             w.selectedVariantId = a.Length > 5 && a[5].Length > 0 ? a[5] : null;
             w.commonSelected = w.selectedVariantId == null;
             // 8列目: 詳細画面(Module / Common / Scene)、9列目: 詳細を出す Module の名前
@@ -93,9 +92,6 @@ static class AvmpWindowShot
             // 10列目: カードの検索文字、11列目: 並べ替え
             if (a.Length > 9) w.cardQuery.search = a[9];
             if (a.Length > 10 && a[10].Length > 0) w.cardQuery.sort = (AvmpCardSort)Enum.Parse(typeof(AvmpCardSort), a[10]);
-            w.editingModule = a.Length > 6 && a[6].Length > 0
-                ? family.commonModules.Concat(family.variants.SelectMany(v => v.modules)).FirstOrDefault(m => m != null && m.name == a[6])
-                : null;
             w.minSize = new Vector2(100, 100);
             w.Show();
             w.position = new Rect(60, 60, float.Parse(a[1]), float.Parse(a[2]));

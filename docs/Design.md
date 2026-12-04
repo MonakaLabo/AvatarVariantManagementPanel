@@ -131,43 +131,33 @@ Optimizing フェーズ(MAの後)
 
 ## 5. エディタUI
 
-### 5.1 AVMP ウィンドウ(メイン画面)
+### 5.1 AVMP ウィンドウ(メイン画面、v0.8)
 
-`Tools > AVMP > Panel`。Familyアセットをダブルクリックでも開く。
+`Tools > AVMP > Panel`。Familyアセットをダブルクリックでも開く。v0.7 までの「管理画面」「sceneの追加・共通Moduleの編集」タブと Parameter / Menu / Layer / Prefab タブは v0.8 でなくし、カード型の2ペインにした(計画と経緯は [ModuleCardUI_Plan.md](ModuleCardUI_Plan.md))。
 
 ```
-┌ [管理画面] [sceneの追加・共通Moduleの編集] ─────────────── 1段目: 何をするか
-├ [Parameter] [Menu] [Layer] [Prefab] ─────────────────── 2段目: 何を見るか(両タブ共通)
-└ 内容
+┌ Family: [Salt]
+├────────────┬──────────────────────────────────
+│ [共通部分]   │ [検索] [並び] [絞り込み] [解除]   [+ Module▼] [統合…]
+│ ────────── │ ▼共通 Module(n)  ─────────────
+│ [scene 1]   │ [Module][Module][Module] …
+│ [scene 2]   │ ▼scene 別 Module(x/y) ────────
+│ + scene    │ [Module][Module] …
+└ 検証: エラー 0 / 警告 0
 ```
 
-#### 管理画面(3ペイン)
-
-| 左ペイン | 中央ペイン | 右ペイン |
-| --- | --- | --- |
-| 全sceneで共通の項目。**Module単位の折りたたみ見出し**でまとめる(先頭は Base) | sceneカード(=バリアント)の縦並び | 選択中sceneの個別Moduleの項目 |
-
-- sceneカード: アイコン / scene名 / 個別Moduleの件数・共通除外の件数 / 値の上書きの件数 / 合計bit(256超で赤) / Blueprint ID(短縮表示。未確認・未設定・重複を区別し、重複は赤)。クリックで選択、もう一度クリックで選択解除。
-- sceneカードの右クリック(v0.6): 「この scene の値の上書きをすべて解除」(確認あり、Undo 可) / 「Blueprint ID を確認(全 scene)」 / 「Blueprint ID を外す…」(SDK の Detach と同じ。確認あり、scene は保存しない)。
-- 2段目タブごとの中身:
-  - **Parameter**: Name / Type / Default / Saved / Sync の表
-  - **Menu**(v0.7): 左右のペインで、各Moduleのメニューの差し込み先(Slot、またはサブメニュー名のパス。▼でアバターのメニューから選べる)とメニューを編集。scene を選ぶと右ペインの下に**その scene のメニュー構成**(Slot の親子順、もとからある項目数 + 各Moduleが入れる項目、8超で赤)を出す。パス指定の先が Slot と同じメニューなら、その Slot にまとめて数える。アバターのメニューは、Base を差し替える設定なら Family の Base Menu、そうでなければ開いている scene のアバターのもの
-  - **Layer**(v0.7): Moduleごとの controller(Playable Layer の種類・WD合わせ)を編集し、折りたたみの中に controller のレイヤーと animation の一覧(読み取り専用。ダブルクリックで ping)。scene を選んでいて、その scene が開いていれば、animation が動かすオブジェクトのパスがアバターにあるか確認し、無ければ ⚠。ビルド時に Module の Prefab として生成されるオブジェクト(置き場所/生成名 以下)は Prefab の中を探す。結果はシーン・アセットの変更や Undo まで覚えておく
-  - **Prefab**(v0.6): Moduleに付いたPrefab・生成名・置き場所(アバタールートからのパス)。Prefab は Module ごとの設定なので、scene ごとの上書きはない(変更は使っている全 scene に適用)
-- 右ペインの共有 Module(v0.6): 個別 Module が複数の scene で使われているときは、既定で**この scene だけの値(上書き)**を編集する行を出す。「定義を編集(全 scene に影響)」をオンにしたときだけ定義値を直接編集する。1つの scene だけで使う Module は、従来どおり定義値を直接編集する。
-- 左ペインの動作は、sceneの選択状態で変わる:
-  - **sceneを選んでいない**: 全sceneの定義値を表示(読み取り専用。定義値の編集は「共通Moduleの編集」タブで行う)
-  - **sceneを選んでいる**: そのsceneでの実効値を表示し、**編集するとそのsceneだけの上書き**になる
-    - 誤操作防止: 左ペインの見出しを「scene2 での値(このsceneだけに適用)」に変え、ペインの枠を色付きにする
-    - 上書きしたセルは色を変え、右クリックで「上書きを解除」
-    - 除外したModuleは見出しごとグレー表示。見出しのチェックで除外を切り替える(除外はModule単位。パラメータだけ外すとレイヤー・メニューが壊れるため)
-    - 上書きできるのは Default / Saved / Sync。Type と Name は不可(Moduleのcontroller・メニューと食い違うため)。Sync の上書きは、bit数が厳しいsceneで共通パラメータをローカル専用にする用途を想定し、「他人から見た挙動が変わる」旨を警告する
-
-#### sceneの追加・共通Moduleの編集
-
-- **sceneの追加**: シーンアセットを指定 → そのシーン内のアバター(VRC Avatar Descriptor)を選ぶ → バリアントを作成し、アバターに AVMP Variant を付ける(付けるときはシーンを開き、保存前に確認する)。
-- **共通Moduleの編集**: Moduleを選び、2段目タブでその中身(パラメータ・メニュー・レイヤー・Prefab)を編集する。Menu タブでは左に **Menu Slot** の一覧(表示名・メニュー・親 Slot。追加・外す。外すと子 Slot は1つ上の親に付け替え、使っている Module があれば確認)も出す。ここで変えた値は全sceneに適用される(sceneごとの上書きがある項目は、その上書きが優先される旨を表示)。
-- 個別Moduleの編集も同じ画面で行う(Module一覧に「どのsceneで使っているか」を併記)。
+- **左ペイン**: 一番上に「共通部分」のカード(同期 bit 数、Base の要約)、水平線の下に scene のカード(scene 名、同期 bit 数と「うち個別」、Blueprint ID。256 超・ID 重複は赤)。クリックで選ぶ。左下の「+ scene」に scene ファイルを入れると追加する。
+- scene カードの右クリック(v0.6 から): 「この scene の値の上書きをすべて解除」(確認あり、Undo 可) / 「Blueprint ID を確認(全 scene)」 / 「Blueprint ID を外す…」(SDK の Detach と同じ。確認あり、scene は保存しない)。
+- **右ペイン**: Family の Module(ライブラリ `AvatarFamily.modules`)をカードで並べる。カードには prefab / parameters(bits) / menu(入る先の親メニュー。無ければ unavailable) / FX(レイヤー数) / 参照先一覧。左で選んだカードに入れる / 入れないをクリックで切り替える。
+  - 色: オレンジ = 共通部分に入っている、青 = その scene だけに入れる、灰色 = 入れない。
+  - クリックの意味: 共通部分を選択中 → `commonModules`、scene を選択中で共通の Module → `excludedCommon`、それ以外 → `variant.modules`。Undo 可。
+  - 「共通 Module」「scene 別 Module」の見出しで折りたためる。
+  - ツールバー(v0.8): 検索(名前・説明・タグ。空白区切りはすべてを含むもの)、並べ替え(登録順 / 名前 / bits / 参照数 / 入っている順)、絞り込み(入っている / いない、Prefab・Menu・FX あり、タグ)。「+ Module」は新規作成(選択中のカードに入れて詳細を開く)か既存の Module アセットの追加(右ペインへのドラッグでも可)。「統合…」は 5.3。
+- **詳細ウィンドウ**: カードをダブルクリックすると別ウィンドウで開く。詳細ウィンドウはいつも1つで、別のカードを開くと中身を書き換える。Esc で閉じる。
+  - Module: 名前(アセット名を変える)・説明・タグ、Prefab と生成名・置き場所、Prefab 内の Menu Installer の入れ先、パラメータ(定義値。Prefab 内の MA が足すものは読み取り専用で表示)、FX(controller、Playable Layer の種類・WD 合わせ、レイヤーと animation の一覧。選択中の scene が開いていれば animation のパスを確認して無ければ ⚠)、メニュー(Slot、またはサブメニュー名のパス。▼でアバターのメニューから選べる)。変更は使っている全 scene に適用。
+  - 共通部分: Base(Descriptor のまま / Base で差し替える、FX・Gesture・Action・Menu・Parameters)、Base の Parameters、Menu Slot の一覧(表示名・メニュー・親 Slot。外すと子 Slot は1つ上の親に付け替え、使っている Module があれば確認)。
+  - scene: 表示名・scene、AVMP Variant を付ける、Family から外す、Blueprint ID、**その scene だけの値**(入っている Module のパラメータの Default / Saved / Sync を上書き。上書きしたセルはオレンジ、右クリックで解除。Sync の上書きは警告)、scene 側のパラメータ、メニュー構成(Slot の親子順、もとからある項目数 + 各 Module が入れる項目、8 超で赤)。
+- 上書きできるのは Default / Saved / Sync。Type と Name は不可(Module の controller・メニューと食い違うため)。除外は Module 単位(パラメータだけ外すとレイヤー・メニューが壊れるため)。
 
 #### Blueprint ID(v0.6)
 
@@ -182,7 +172,7 @@ Optimizing フェーズ(MAの後)
 
 ### 5.3 統合(既存の改変からの移行)
 
-「sceneの追加」タブの **統合開始** ボタン。複数のsceneを追加した状態で押すと、各sceneのアバターを調べ、共通部分を Module として切り出す。v0.4 で第1段階(スキャンと提案、読み取りのみ)、v0.5 で第2段階(適用)。
+右ペインのツールバーの **統合…** ボタン(v0.7 までは「sceneの追加」タブの **統合開始**)。複数のsceneを追加した状態で押すと、各sceneのアバターを調べ、共通部分を Module として切り出す。v0.4 で第1段階(スキャンと提案、読み取りのみ)、v0.5 で第2段階(適用)。
 
 **スキャン(読み取りのみ)**
 - 各sceneを(開いていなければ追加で)開き、アバターの Descriptor の FX / Expression Parameters / Expression Menu と、シーン内の MA 対応 Prefab を調べる。シーンは変更・保存しない。
@@ -339,6 +329,7 @@ Packages/com.monakalabo.avmp/
 | v0.5 ✅ | 統合 第2段階: 適用(Module作成、シーンの片付け) |
 | v0.6 ✅ | Prefab タブ(管理画面・編集タブ)、共有 Module の scene ごとの上書き、上書きの一括解除、Blueprint ID の表示・重複警告・Detach |
 | v0.7 ✅ | Menu タブ(差し込み先の編集、scene ごとのメニュー構成、Menu Slot の編集)、Layer タブ(controller の編集、レイヤー・animation 一覧、パス確認) |
+| v0.8 ✅ | カード型のメイン画面(共通部分・scene のカードと Module のカード、詳細ウィンドウ、検索・並べ替え・絞り込み)。Module のライブラリ。旧タブを削除 |
 | 次 | Release/VPM公開 |
 
 ## 11. 決定事項(2026-12-02)

@@ -217,7 +217,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             }
             if (family.variants.Count < 2)
             {
-                EditorGUILayout.HelpBox("scene を2つ以上追加してください(AVMP ウィンドウの「sceneの追加・共通Moduleの編集」タブ)。", MessageType.Warning);
+                EditorGUILayout.HelpBox("scene を2つ以上追加してください(AVMP ウィンドウの左下「+ scene」)。", MessageType.Warning);
             }
 
             EditorGUILayout.Space(8);

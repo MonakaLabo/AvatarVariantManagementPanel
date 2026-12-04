@@ -321,6 +321,11 @@ namespace MonakaLabo.AVMP.Editor.Windows
             {
                 AvmpEdit.ClearAllOverrides(family, v);
             }
+            var syncChanged = v.parameterOverrides.Where(o => o.overrideSynced).Select(o => o.name).ToArray();
+            if (syncChanged.Length > 0)
+            {
+                EditorGUILayout.HelpBox($"Sync を上書き中: {string.Join(", ", syncChanged)}\n他の人から見た挙動が、ほかの scene と変わります。", MessageType.Warning);
+            }
             DrawTableHeader(false);
             foreach (var m in family.ResolveModules(v).Where(m => m.parameters.Any(p => !string.IsNullOrEmpty(p.name))).ToList())
             {

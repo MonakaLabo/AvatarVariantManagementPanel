@@ -10,7 +10,7 @@ using VRC.SDK3.Avatars.ScriptableObjects;
 namespace MonakaLabo.AVMP.Editor.Windows
 {
     /// <summary>
-    /// Menu / Layer タブの表示用の計算(UI から切り離してテストできるようにしている)。
+    /// メニュー構成・FX レイヤーの表示用の計算(UI から切り離してテストできるようにしている)。
     /// </summary>
     public static class AvmpMenuLayer
     {

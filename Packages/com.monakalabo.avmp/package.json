@@ -1,7 +1,7 @@
 {
   "name": "com.monakalabo.avmp",
   "displayName": "Avatar Variant Management Panel",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "unity": "2022.3",
   "description": "Manage outfit variants of one VRChat avatar: define common and per-variant parameters, menus and animator layers as modules, and compose them non-destructively at build time via NDMF and Modular Avatar.",
   "author": {

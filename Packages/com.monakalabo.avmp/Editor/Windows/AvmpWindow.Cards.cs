@@ -41,6 +41,9 @@ namespace MonakaLabo.AVMP.Editor.Windows
         List<AvmpModuleInfo> _cardInfos = new List<AvmpModuleInfo>();
         readonly Dictionary<AvmpVariant, (int total, int individual)> _sceneBits = new Dictionary<AvmpVariant, (int, int)>();
         int _commonBits;
+        bool _pickerOpen;
+        /// <summary>「既存の Module アセットを追加…」の Object Picker を見分ける番号(ほかの欄と重ならない値)</summary>
+        const int ModulePickerId = 0x41564D50;
         readonly HashSet<AvatarModule> _refsOpen = new HashSet<AvatarModule>();
 
         /// <summary>左で選んでいるカードの scene(共通部分なら null)。</summary>
@@ -132,9 +135,34 @@ namespace MonakaLabo.AVMP.Editor.Windows
             }
             if (family.variants.Count == 0)
             {
-                EditorGUILayout.HelpBox("scene がありません。「sceneの追加」タブで追加してください。", MessageType.None);
+                EditorGUILayout.HelpBox("scene がありません。下の欄に scene ファイルを入れて追加してください。", MessageType.None);
             }
+            DrawAddScene();
             EditorGUILayout.EndScrollView();
+        }
+
+        /// <summary>scene を Family に追加する欄(scene ファイルを入れると追加)。</summary>
+        void DrawAddScene()
+        {
+            EditorGUILayout.Space(4);
+            using (new LabelWidthScope(70))
+            {
+                _newScene = EditorGUILayout.ObjectField(new GUIContent("+ scene", "scene ファイルを入れると、この Family に追加します"), null, typeof(SceneAsset), false);
+            }
+            if (_newScene == null) return;
+            if (family.variants.Any(v => v.sceneHint == _newScene))
+            {
+                _message = $"scene「{_newScene.name}」はもう入っています。";
+            }
+            else
+            {
+                var v = AvmpEdit.AddVariant(family, _newScene);
+                commonSelected = false;
+                selectedVariantId = v.id;
+                _message = $"scene「{Label(v)}」を追加しました。カードをダブルクリックし、「AVMP Variant を付ける」でシーンのアバターに付けてください。";
+            }
+            _newScene = null;
+            GUIUtility.ExitGUI();
         }
 
         /// <summary>左のカードを選んだ。ダブルクリックなら詳細ウィンドウを開く。</summary>
@@ -206,6 +234,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 : "オレンジ = 共通部分から入る / 青 = この scene だけに入れる / 灰色 = 入れない。クリックで切り替え、ダブルクリックで詳細。", EditorStyles.miniLabel);
 
             DrawCardToolbar(target);
+            HandleModulePicker();
             if (Event.current.type == EventType.Layout) _shownInfos = cardQuery.Apply(family, target, _cardInfos);
 
             _scrollCardsRight = EditorGUILayout.BeginScrollView(_scrollCardsRight);
@@ -240,6 +269,48 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 }
             }
             EditorGUILayout.EndScrollView();
+            HandleModuleDrop(GUILayoutUtility.GetLastRect());
+        }
+
+        /// <summary>「既存の Module アセットを追加…」で選んだもの(ライブラリに入れる。入れ外しはカードで)。</summary>
+        void HandleModulePicker()
+        {
+            var e = Event.current;
+            if (!_pickerOpen || e.type != EventType.ExecuteCommand || e.commandName != "ObjectSelectorClosed") return;
+            if (EditorGUIUtility.GetObjectPickerControlID() != ModulePickerId) return;
+            _pickerOpen = false;
+            if (EditorGUIUtility.GetObjectPickerObject() is AvatarModule m) AddExistingModules(new[] { m });
+            e.Use();
+        }
+
+        /// <summary>Module アセットを右ペインにドラッグして追加する。</summary>
+        void HandleModuleDrop(Rect area)
+        {
+            var e = Event.current;
+            if ((e.type != EventType.DragUpdated && e.type != EventType.DragPerform) || !area.Contains(e.mousePosition)) return;
+            var modules = DragAndDrop.objectReferences.OfType<AvatarModule>().ToArray();
+            if (modules.Length == 0) return;
+            DragAndDrop.visualMode = DragAndDropVisualMode.Copy;
+            if (e.type == EventType.DragPerform)
+            {
+                DragAndDrop.AcceptDrag();
+                AddExistingModules(modules);
+            }
+            e.Use();
+        }
+
+        void AddExistingModules(IEnumerable<AvatarModule> modules)
+        {
+            var added = new List<string>();
+            foreach (var m in modules)
+            {
+                if (family.AllModules().Contains(m)) continue;
+                AvmpEdit.AddToLibrary(family, m);
+                added.Add(m.name);
+            }
+            _message = added.Count == 0 ? "その Module はもう入っています。"
+                : $"Module {string.Join(", ", added)} を追加しました(灰色 = まだどこにも入っていません。カードをクリックで入れます)。";
+            Repaint();
         }
 
         void DrawCardToolbar(AvmpVariant target)
@@ -259,14 +330,22 @@ namespace MonakaLabo.AVMP.Editor.Windows
                     GUI.FocusControl(null);
                 }
                 GUILayout.FlexibleSpace();
-                if (GUILayout.Button(new GUIContent("+ Module", target == null
-                        ? "新しい Module を作って共通部分に入れ、詳細を開きます"
-                        : $"新しい Module を作って「{SceneName(target)}」に入れ、詳細を開きます"), EditorStyles.toolbarButton, GUILayout.Width(70)))
+                var ar = GUILayoutUtility.GetRect(new GUIContent("+ Module"), EditorStyles.toolbarDropDown, GUILayout.Width(80));
+                if (GUI.Button(ar, new GUIContent("+ Module", "新しく作るか、既存の Module アセットを追加します(Module アセットをここへドラッグしても追加できます)"), EditorStyles.toolbarDropDown))
                 {
-                    var m = AvmpEdit.CreateModule(family, "NewModule");
-                    AvmpEdit.SetIncluded(family, target, m, true);
-                    OpenModuleDetail(m);
-                    GUIUtility.ExitGUI();
+                    var menu = new GenericMenu();
+                    menu.AddItem(new GUIContent(target == null ? "新しく作る(共通部分に入れる)" : $"新しく作る(「{SceneName(target)}」に入れる)"), false, () =>
+                    {
+                        var m = AvmpEdit.CreateModule(family, "NewModule");
+                        AvmpEdit.SetIncluded(family, target, m, true);
+                        OpenModuleDetail(m);
+                    });
+                    menu.AddItem(new GUIContent("既存の Module アセットを追加…"), false, () =>
+                    {
+                        _pickerOpen = true;
+                        EditorGUIUtility.ShowObjectPicker<AvatarModule>(null, false, "", ModulePickerId);
+                    });
+                    menu.DropDown(ar);
                 }
                 using (new EditorGUI.DisabledScope(family.variants.Count < 2))
                 {

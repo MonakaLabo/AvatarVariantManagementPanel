@@ -491,7 +491,7 @@ static class AvmpTestRunner
             }
             try
             {
-                w.top = AvmpWindow.TopTab.Cards; w.commonSelected = true; Draw("cards / common");
+                w.commonSelected = true; Draw("cards / common");
                 w.commonSelected = false; w.selectedVariantId = "b"; Draw("cards / scene b");
                 w.cardQuery.search = "outfit"; w.cardQuery.sort = AvmpCardSort.Name; Draw("cards / searching");
                 w.cardQuery.search = "no such module"; Draw("cards / search without results");
@@ -524,24 +524,17 @@ static class AvmpTestRunner
                 Check(AvmpWindow.Open() == w, "detail: Tools/AVMP/Panel still finds the list window, not a detail window");
                 dm.detail = AvmpWindow.DetailKind.Module; dm.detailModule = null;
                 DrawDetail(dm, "detail window / deleted module shows a notice");
-                foreach (var dw in Resources.FindObjectsOfTypeAll<AvmpWindow>().Where(x => x.detailOnly).ToList()) dw.Close();
-                w.top = AvmpWindow.TopTab.Manage; w.sub = AvmpWindow.SubTab.Parameter; w.selectedVariantId = null; Draw("manage / no scene");
+                // 旧タブで描いていた場面(上書き・除外・Prefab・Slot)を詳細ウィンドウで
                 AvmpEdit.SetOverride(family, va, commonA, AvmpOverrideField.Synced, 0);
-                w.selectedVariantId = "a"; Draw("manage / scene a (with override)");
-                w.selectedVariantId = "b"; Draw("manage / scene b (excluded common)");
-                w.sub = AvmpWindow.SubTab.Menu; w.selectedVariantId = null; Draw("manage / menu / no scene");
-                w.selectedVariantId = "a"; Draw("manage / menu / scene a (plan)");
-                w.sub = AvmpWindow.SubTab.Layer; Draw("manage / layer / scene a");
-                w.selectedVariantId = null; Draw("manage / layer / no scene");
+                var dsa = AvmpWindow.OpenDetail(family, AvmpWindow.DetailKind.Scene, null, "a");
+                DrawDetail(dsa, "detail window / scene a (with sync override)");
+                DrawDetail(AvmpWindow.OpenDetail(family, AvmpWindow.DetailKind.Scene, null, "b"), "detail window / scene b (excluded common)");
                 AvmpEdit.SetPrefab(outfit, gimmickPrefab, "Gimmick_A", "Armature");
-                w.sub = AvmpWindow.SubTab.Prefab; w.selectedVariantId = null; Draw("manage / prefab / no scene");
-                w.selectedVariantId = "a"; Draw("manage / prefab / scene a (shared outfit)");
-                w.selectedVariantId = "b"; Draw("manage / prefab / scene b (excluded common)");
-                w.top = AvmpWindow.TopTab.Edit; w.sub = AvmpWindow.SubTab.Parameter; w.editingModule = common; Draw("edit / parameter");
-                w.sub = AvmpWindow.SubTab.Layer; Draw("edit / layer");
-                w.sub = AvmpWindow.SubTab.Menu; Draw("edit / menu (slot editor)");
-                w.sub = AvmpWindow.SubTab.Prefab; w.editingModule = outfit; Draw("edit / prefab");
-                w.editingModule = null; Draw("edit / no module");
+                DrawDetail(AvmpWindow.OpenDetail(family, AvmpWindow.DetailKind.Module, outfit, "a"), "detail window / module with prefab (scene a)");
+                DrawDetail(AvmpWindow.OpenDetail(family, AvmpWindow.DetailKind.Module, outfit, null), "detail window / module with prefab (common)");
+                DrawDetail(AvmpWindow.OpenDetail(family, AvmpWindow.DetailKind.Common, null, null), "detail window / common (slot editor)");
+                foreach (var dw in Resources.FindObjectsOfTypeAll<AvmpWindow>().Where(x => x.detailOnly).ToList()) dw.Close();
+                w.commonSelected = false; w.selectedVariantId = "a"; Draw("cards / scene a after edits");
             }
             finally
             {
