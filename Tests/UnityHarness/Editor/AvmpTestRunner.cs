@@ -459,6 +459,9 @@ static class AvmpTestRunner
             {
                 w.top = AvmpWindow.TopTab.Cards; w.commonSelected = true; Draw("cards / common");
                 w.commonSelected = false; w.selectedVariantId = "b"; Draw("cards / scene b");
+                w.commonSectionOpen = false; Draw("cards / common section folded");
+                w.sceneSectionOpen = false; Draw("cards / both sections folded");
+                w.commonSectionOpen = w.sceneSectionOpen = true;
                 w.selectedVariantId = "missing"; Draw("cards / unknown scene falls back to common");
                 Check(w.commonSelected, "cards: unknown scene selects the common card");
                 void DrawDetail(AvmpWindow dw, string what)

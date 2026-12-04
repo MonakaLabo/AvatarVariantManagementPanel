@@ -14,6 +14,8 @@ namespace MonakaLabo.AVMP.Editor.Windows
     {
         /// <summary>左ペインで「共通部分」のカードを選んでいるか(false なら selectedVariantId の scene)。</summary>
         public bool commonSelected = true;
+        /// <summary>右ペインの「共通 Module」「scene 別 Module」の見出しを開いているか。</summary>
+        public bool commonSectionOpen = true, sceneSectionOpen = true;
 
         static readonly Color IncludedCard = new Color(0.22f, 0.48f, 0.92f, 0.55f);
         static readonly Color IncludedBorder = new Color(0.35f, 0.6f, 1f, 0.95f);
@@ -203,11 +205,61 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 EditorGUILayout.HelpBox("Module がありません。既存のプロジェクトなら、統合ウィザード(Tools/AVMP/Integrate)で作れます。", MessageType.None);
             }
 
+            // 共通 Module と scene 別 Module に分けて、それぞれ折りたためるようにする
+            var commons = _cardInfos.Where(i => i.isCommon).ToList();
+            var others = _cardInfos.Where(i => !i.isCommon).ToList();
+            if (commons.Count > 0)
+            {
+                var label = target == null ? $"共通 Module({commons.Count})"
+                    : $"共通 Module({commons.Count(i => AvmpEdit.IsIncluded(family, target, i.module))}/{commons.Count})";
+                if (SectionHeader(ref commonSectionOpen, label, "共通部分に入っている Module。全 scene に入ります(scene ごとに除外できます)"))
+                {
+                    DrawCardGrid(commons, width, target);
+                }
+            }
+            if (others.Count > 0)
+            {
+                var label = target == null ? $"scene 別 Module({others.Count})"
+                    : $"scene 別 Module({others.Count(i => AvmpEdit.IsIncluded(family, target, i.module))}/{others.Count})";
+                if (SectionHeader(ref sceneSectionOpen, label, "共通部分に入っていない Module。scene ごとに入れます"))
+                {
+                    DrawCardGrid(others, width, target);
+                }
+            }
+            EditorGUILayout.EndScrollView();
+        }
+
+        /// <summary>折りたためる見出し(三角 + 名前 + 右に水平線)。戻り値は開いているか。</summary>
+        static bool SectionHeader(ref bool open, string label, string tooltip)
+        {
+            EditorGUILayout.Space(4);
+            var row = GUILayoutUtility.GetRect(0, EditorGUIUtility.singleLineHeight + 4, GUILayout.ExpandWidth(true));
+            var content = new GUIContent(label, tooltip);
+            var labelW = EditorStyles.foldoutHeader.CalcSize(content).x + 16;
+            var foldRect = new Rect(row.x, row.y + 2, Mathf.Min(labelW, row.width), EditorGUIUtility.singleLineHeight);
+            var style = new GUIStyle(EditorStyles.foldout) { fontStyle = FontStyle.Bold };
+            var now = EditorGUI.Foldout(foldRect, open, content, true, style);
+            if (Event.current.type == EventType.Repaint)
+            {
+                var lineX = foldRect.xMax + 6;
+                EditorGUI.DrawRect(new Rect(lineX, row.y + row.height / 2, Mathf.Max(0, row.xMax - lineX - 4), 1), Divider);
+            }
+            if (now != open)
+            {
+                open = now;
+                // 並ぶカードの数が変わるので、この回の描画は打ち切って描き直す
+                GUIUtility.ExitGUI();
+            }
+            return open;
+        }
+
+        void DrawCardGrid(List<AvmpModuleInfo> infos, float width, AvmpVariant target)
+        {
             var columns = Mathf.Max(1, Mathf.FloorToInt((width - 16 + CardGap) / (ModuleCardW + CardGap)));
             var cardW = Mathf.Max(160, (width - 16 - CardGap * (columns - 1)) / columns);
-            for (var i = 0; i < _cardInfos.Count; i += columns)
+            for (var i = 0; i < infos.Count; i += columns)
             {
-                var row = _cardInfos.Skip(i).Take(columns).ToList();
+                var row = infos.Skip(i).Take(columns).ToList();
                 var rowH = row.Max(ModuleCardHeight);
                 var rowRect = GUILayoutUtility.GetRect(0, rowH + CardGap, GUILayout.ExpandWidth(true));
                 for (var c = 0; c < row.Count; c++)
@@ -216,7 +268,6 @@ namespace MonakaLabo.AVMP.Editor.Windows
                     DrawModuleCard(r, row[c], target);
                 }
             }
-            EditorGUILayout.EndScrollView();
         }
 
         float ModuleCardHeight(AvmpModuleInfo info) =>
