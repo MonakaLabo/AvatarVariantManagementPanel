@@ -207,6 +207,13 @@ static class AvmpTestRunner
                 AvmpMenuOrderModel.AddMove(mf, mv, "Gimicks", "", "SPS");
                 Check(AvmpMenuOrderModel.Rows(mf, mv, "Gimicks").Select(r => r.Label).SequenceEqual(new[] { "ModB", "ModA", "Other", "SPS(ルート から移す)" }),
                     $"menu order: move up and move-from ({string.Join(",", AvmpMenuOrderModel.Rows(mf, mv, "Gimicks").Select(r => r.Label))})");
+                // ドラッグ: SPS を一番上へ、また一番下へ
+                AvmpMenuOrderModel.MoveTo(mf, mv, "Gimicks", 3, 0);
+                var dragUp = string.Join(",", AvmpMenuOrderModel.Rows(mf, mv, "Gimicks").Select(r => r.itemName ?? r.module.name));
+                AvmpMenuOrderModel.MoveTo(mf, mv, "Gimicks", 0, 3);
+                var dragDown = string.Join(",", AvmpMenuOrderModel.Rows(mf, mv, "Gimicks").Select(r => r.itemName ?? r.module.name));
+                Check(dragUp == "SPS,ModB,ModA,Other" && dragDown == "ModB,ModA,Other,SPS", $"menu order: drag to any position ({dragUp} / {dragDown})");
+                Check(!AvmpMenuOrderModel.Rows(mf, mv, "").Any(r => r.itemName == "SPS"), "menu order: an item moved away is not listed in its old menu");
 
                 var d1 = MakeDesc();
                 Orderer().Apply(d1, mf, mv);

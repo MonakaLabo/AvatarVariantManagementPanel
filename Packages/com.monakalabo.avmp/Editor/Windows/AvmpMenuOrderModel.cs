@@ -69,6 +69,9 @@ namespace MonakaLabo.AVMP.Editor.Windows
             // Module ではない項目(前回のビルドで見えた物)
             var order = Find(family, path);
             var moved = order?.items.Where(i => i.moveFrom).Select(i => i.itemName).ToList() ?? new List<string>();
+            // ほかのメニューへ移した項目は、元のメニューには出さない
+            moved.AddRange(family.menuOrders.Where(o => (o.path ?? "") != path)
+                .SelectMany(o => o.items).Where(i => i.moveFrom && (i.fromPath ?? "") == path).Select(i => i.itemName));
             foreach (var name in Snapshots(family, v).Where(s => (s.path ?? "") == path).SelectMany(s => s.names).Distinct())
             {
                 if (string.IsNullOrEmpty(name) || owned.Contains(name) || moved.Contains(name)) continue;
@@ -105,6 +108,23 @@ namespace MonakaLabo.AVMP.Editor.Windows
             var a = order.items.FindIndex(rows[index].Matches);
             var b = order.items.FindIndex(rows[other].Matches);
             (order.items[a], order.items[b]) = (order.items[b], order.items[a]);
+            EditorUtility.SetDirty(family);
+        }
+
+        /// <summary>
+        /// 見えている行の from 番目を、to 番目の位置へ動かす(ドラッグ)。
+        /// scene では見えていない行もあるので、Family の並びの中で「to の行の前(上へ動かすとき)/後ろ(下へ)」に入れる。
+        /// </summary>
+        public static void MoveTo(AvatarFamily family, AvmpVariant v, string path, int from, int to)
+        {
+            var rows = Rows(family, v, path);
+            if (from == to || from < 0 || from >= rows.Count || to < 0 || to >= rows.Count) return;
+            Undo.RecordObject(family, "AVMP: メニューの並びを変える");
+            var order = Materialize(family, v, path, rows);
+            var moving = order.items[order.items.FindIndex(rows[from].Matches)];
+            order.items.Remove(moving);
+            var at = order.items.FindIndex(rows[to].Matches);
+            order.items.Insert(to > from ? at + 1 : at, moving);
             EditorUtility.SetDirty(family);
         }
 

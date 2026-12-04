@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using UnityEditor;
+using UnityEditorInternal;
 using UnityEngine;
 
 namespace MonakaLabo.AVMP.Editor.Windows
@@ -18,15 +19,18 @@ namespace MonakaLabo.AVMP.Editor.Windows
         AvmpVariant _menuOrderCacheFor;
         bool _menuOrderCacheCommon;
         double _menuOrderCacheAt;
+        /// <summary>メニューごとのドラッグで並べるリスト(行が変わったら作り直す)。</summary>
+        readonly Dictionary<string, ReorderableList> _menuOrderLists = new Dictionary<string, ReorderableList>();
 
         void DrawMenuOrders(AvmpVariant v)
         {
             Section("メニューの並び",
-                "同じメニューに入る Module の順番です。▲▼ で動かします。並びは Family で 1 つで、scene ではその scene に入っているものだけを出します。" +
+                "同じメニューに入る Module の順番です。左の ≡ をドラッグして動かします。並びは Family で 1 つで、scene ではその scene に入っているものだけを出します。" +
                 "ビルドのときに当てるので、再生成は要りません。Module ではない項目(VRCFury が足すものなど)は、一度ビルドすると出てきます。");
 
             // 作り直すのは、初回・対象が変わったとき・1 秒おき(Layout のときだけ)
-            var stale = Event.current.type == EventType.Layout && EditorApplication.timeSinceStartup - _menuOrderCacheAt > 1.0;
+            // ドラッグ中(hotControl があるとき)は作り直さない(リストが入れ替わるとドラッグが切れる)
+            var stale = Event.current.type == EventType.Layout && GUIUtility.hotControl == 0 && EditorApplication.timeSinceStartup - _menuOrderCacheAt > 1.0;
             if (stale || _menuOrderCache == null || _menuOrderCacheFor != v || _menuOrderCacheCommon != (v == null))
             {
                 _menuOrderCacheAt = EditorApplication.timeSinceStartup;
@@ -67,44 +71,48 @@ namespace MonakaLabo.AVMP.Editor.Windows
                     }
                     if (!ordered) Text("まだ並びを決めていません(ヒエラルキーの順)。動かすと、この順で決まります。", EditorStyles.miniLabel);
 
-                    for (var i = 0; i < rows.Count; i++) DrawMenuOrderRow(v, path, rows, i);
+                    MenuOrderList(v, path, rows).DoLayoutList();
                 }
             }
         }
 
-        void DrawMenuOrderRow(AvmpVariant v, string path, List<AvmpMenuOrderRow> rows, int i)
+        ReorderableList MenuOrderList(AvmpVariant v, string path, List<AvmpMenuOrderRow> rows)
         {
-            var r = rows[i];
-            using (new EditorGUILayout.HorizontalScope())
+            if (_menuOrderLists.TryGetValue(path, out var list) && ReferenceEquals(list.list, rows)) return list;
+            list = new ReorderableList(rows, typeof(AvmpMenuOrderRow), true, false, false, false)
             {
-                var color = r.module == null ? OtherItemColor : r.isCommon ? FromCommonBorder : IncludedBorder;
-                var mark = GUILayoutUtility.GetRect(4, 18, GUILayout.Width(4));
-                if (Event.current.type == EventType.Repaint) EditorGUI.DrawRect(mark, color);
-                using (new EditorGUI.DisabledScope(i == 0))
-                {
-                    if (GUILayout.Button("▲", EditorStyles.miniButtonLeft, GUILayout.Width(22))) MoveRow(v, path, i, -1);
-                }
-                using (new EditorGUI.DisabledScope(i == rows.Count - 1))
-                {
-                    if (GUILayout.Button("▼", EditorStyles.miniButtonRight, GUILayout.Width(22))) MoveRow(v, path, i, +1);
-                }
-                var kind = r.module == null ? (r.moveFrom ? "移す" : "Module ではない") : r.isCommon ? "共通" : "scene";
-                var detail = r.module != null && (r.names.Count > 1 || r.names[0] != r.module.name) ? "  — " + string.Join(", ", r.names) : "";
-                Text(new GUIContent($"{r.Label}{detail}", $"{kind}。入れる項目: {string.Join(", ", r.names)}"), EditorStyles.label);
-                if (r.moveFrom && GUILayout.Button(new GUIContent("×", "移すのをやめる"), EditorStyles.miniButton, GUILayout.Width(20)))
-                {
-                    AvmpMenuOrderModel.RemoveMove(family, path, r.itemName);
-                    _menuOrderCache = null;
-                    GUIUtility.ExitGUI();
-                }
-            }
+                headerHeight = 0,
+                footerHeight = 0,
+                elementHeight = EditorGUIUtility.singleLineHeight + 2,
+            };
+            list.drawElementCallback = (rect, i, active, focused) => DrawMenuOrderRow(rect, v, path, rows, i);
+            list.onReorderCallbackWithDetails = (_, from, to) =>
+            {
+                AvmpMenuOrderModel.MoveTo(family, v, path, from, to);
+                _menuOrderCache = null;
+            };
+            _menuOrderLists[path] = list;
+            return list;
         }
 
-        void MoveRow(AvmpVariant v, string path, int index, int delta)
+        void DrawMenuOrderRow(Rect rect, AvmpVariant v, string path, List<AvmpMenuOrderRow> rows, int i)
         {
-            AvmpMenuOrderModel.Move(family, v, path, index, delta);
-            _menuOrderCache = null;
-            GUIUtility.ExitGUI();
+            if (i < 0 || i >= rows.Count) return;
+            var r = rows[i];
+            rect.y += 1;
+            rect.height = EditorGUIUtility.singleLineHeight;
+            var color = r.module == null ? OtherItemColor : r.isCommon ? FromCommonBorder : IncludedBorder;
+            if (Event.current.type == EventType.Repaint) EditorGUI.DrawRect(new Rect(rect.x, rect.y, 4, rect.height), color);
+            var label = new Rect(rect.x + 8, rect.y, rect.width - 8 - (r.moveFrom ? 24 : 0), rect.height);
+            var kind = r.module == null ? (r.moveFrom ? "移す" : "Module ではない") : r.isCommon ? "共通" : "scene";
+            var detail = r.module != null && (r.names.Count > 1 || r.names[0] != r.module.name) ? "  — " + string.Join(", ", r.names) : "";
+            EditorGUI.LabelField(label, new GUIContent($"{r.Label}{detail}", $"{kind}。入れる項目: {string.Join(", ", r.names)}"));
+            if (r.moveFrom && GUI.Button(new Rect(rect.xMax - 20, rect.y, 20, rect.height), new GUIContent("×", "移すのをやめる"), EditorStyles.miniButton))
+            {
+                AvmpMenuOrderModel.RemoveMove(family, path, r.itemName);
+                _menuOrderCache = null;
+                GUIUtility.ExitGUI();
+            }
         }
 
         void ShowMoveMenu(AvmpVariant v, string path)
