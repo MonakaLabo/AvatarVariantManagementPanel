@@ -35,12 +35,15 @@ namespace MonakaLabo.AVMP.Editor.Windows
 
         static readonly Regex RichTextTag = new Regex(@"</?(b|i|u|s|color|size|material|quad|sup|sub|mark|font|align|alpha|cspace|indent|line-height|lowercase|uppercase|smallcaps|nobr|noparse|rotate|voffset|width)(=[^>]*)?>", RegexOptions.IgnoreCase);
 
-        /// <summary>メニューの名前の色・太字などのタグ(&lt;color=red&gt; など)を外す。</summary>
+        static readonly Regex LineBreaks = new Regex(@"\s*[\r\n]+\s*");
+
+        /// <summary>メニューの名前の色・太字などのタグ(&lt;color=red&gt; など)を外し、改行を空白 1 つにする。</summary>
         public static string Plain(string name)
         {
-            if (string.IsNullOrEmpty(name) || name.IndexOf('<') < 0) return name;
-            var plain = RichTextTag.Replace(name, "");
-            return string.IsNullOrWhiteSpace(plain) ? name : plain;
+            if (string.IsNullOrEmpty(name)) return name;
+            var plain = name.IndexOf('<') < 0 ? name : RichTextTag.Replace(name, "");
+            if (string.IsNullOrWhiteSpace(plain)) plain = name;
+            return LineBreaks.Replace(plain, " ").Trim();
         }
 
         static IEnumerable<AvatarModule> Modules(AvatarFamily family, AvmpVariant v) =>

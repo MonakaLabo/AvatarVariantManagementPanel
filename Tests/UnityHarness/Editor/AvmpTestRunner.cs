@@ -216,6 +216,7 @@ static class AvmpTestRunner
                 Check(!AvmpMenuOrderModel.Rows(mf, mv, "").Any(r => r.itemName == "SPS"), "menu order: an item moved away is not listed in its old menu");
                 Check(AvmpMenuOrderModel.Plain("<color=#ff8080>撫で</color><b>音</b>") == "撫で音" && AvmpMenuOrderModel.Plain("a<b") == "a<b" && AvmpMenuOrderModel.Plain("<color=red></color>") == "<color=red></color>",
                     "menu order: rich text tags are removed from labels");
+                Check(AvmpMenuOrderModel.Plain("<size=60%>RNW</size>\nNadeSystem\n") == "RNW NadeSystem", $"menu order: line breaks become a space ({AvmpMenuOrderModel.Plain("<size=60%>RNW</size>\nNadeSystem\n")})");
 
                 var d1 = MakeDesc();
                 Orderer().Apply(d1, mf, mv);
