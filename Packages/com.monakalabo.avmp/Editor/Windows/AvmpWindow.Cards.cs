@@ -17,6 +17,9 @@ namespace MonakaLabo.AVMP.Editor.Windows
 
         static readonly Color IncludedCard = new Color(0.22f, 0.48f, 0.92f, 0.55f);
         static readonly Color IncludedBorder = new Color(0.35f, 0.6f, 1f, 0.95f);
+        // scene のカードを選んでいるとき、共通部分から入っている Module
+        static readonly Color FromCommonCard = new Color(0.95f, 0.55f, 0.12f, 0.55f);
+        static readonly Color FromCommonBorder = new Color(1f, 0.68f, 0.25f, 0.95f);
         static readonly Color SelectedBorder = new Color(1f, 1f, 1f, 0.8f);
         static readonly Color Divider = new Color(0.5f, 0.5f, 0.5f, 0.8f);
         static readonly Color Red = new Color(1f, 0.35f, 0.35f);
@@ -178,7 +181,9 @@ namespace MonakaLabo.AVMP.Editor.Windows
         {
             var target = CardTarget;
             Text(target == null ? "共通部分に入れる Module(全 scene に入ります)" : $"「{SceneName(target)}」に入れる Module", EditorStyles.boldLabel);
-            Text("クリックで 入れる(青)/ 入れない(灰色)を切り替え。ダブルクリックで詳細。", EditorStyles.miniLabel);
+            Text(target == null
+                ? "クリックで 入れる(青)/ 入れない(灰色)を切り替え。ダブルクリックで詳細。"
+                : "オレンジ = 共通部分から入る / 青 = この scene だけに入れる / 灰色 = 入れない。クリックで切り替え、ダブルクリックで詳細。", EditorStyles.miniLabel);
 
             _scrollCardsRight = EditorGUILayout.BeginScrollView(_scrollCardsRight);
             if (_cardInfos.Count == 0)
@@ -209,10 +214,11 @@ namespace MonakaLabo.AVMP.Editor.Windows
         {
             var m = info.module;
             var included = AvmpEdit.IsIncluded(family, target, m);
+            var fromCommon = included && target != null && info.isCommon;
             if (Event.current.type == EventType.Repaint)
             {
-                EditorGUI.DrawRect(r, included ? IncludedCard : CardBg);
-                if (included) DrawBorder(r, IncludedBorder);
+                EditorGUI.DrawRect(r, fromCommon ? FromCommonCard : included ? IncludedCard : CardBg);
+                if (included) DrawBorder(r, fromCommon ? FromCommonBorder : IncludedBorder);
             }
 
             var x = r.x + 8;
