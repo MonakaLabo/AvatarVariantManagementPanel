@@ -71,8 +71,23 @@ namespace MonakaLabo.AVMP.Editor.Windows
             foreach (var v in family.variants)
             {
                 var desc = FindLoadedAvatar(family, v);
-                if (desc != null) Store(family, v, Read(desc.gameObject));
+                if (desc == null) continue;
+                Store(family, v, Read(desc.gameObject));
+                StoreSceneParameters(family, v, desc);
             }
+        }
+
+        /// <summary>scene のアバターの Expression Parameters と、アバターに直接置いた MA のパラメータを覚えておく(閉じていても bits を出すため)。</summary>
+        public static void StoreSceneParameters(AvatarFamily family, AvmpVariant v, VRCAvatarDescriptor desc)
+        {
+            var asset = desc.customExpressions ? desc.expressionParameters : null;
+            var list = Validation.AvmpHierarchyParameters.Collect(desc.gameObject);
+            string Key(IEnumerable<AvmpParameter> ps) => string.Join("|", ps.Select(p => $"{p.name}:{p.type}:{p.synced}"));
+            if (v.sceneDescriptorParameters == asset && Key(v.sceneParameters) == Key(list) && !string.IsNullOrEmpty(v.sceneParametersReadAt)) return;
+            v.sceneDescriptorParameters = asset;
+            v.sceneParameters = list;
+            v.sceneParametersReadAt = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
+            EditorUtility.SetDirty(family);
         }
 
         /// <summary>全 scene の Blueprint ID を読む。閉じている scene は一時的に開いて、すぐ閉じる。</summary>
@@ -106,7 +121,11 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 {
                     var desc = AvmpIntegrationScanner.FindAvatar(scene, family, v, new SceneScan());
                     if (desc == null) failed.Add($"{Label(v)}(アバターが見つかりません)");
-                    else Store(family, v, Read(desc.gameObject));
+                    else
+                    {
+                        Store(family, v, Read(desc.gameObject));
+                        StoreSceneParameters(family, v, desc);
+                    }
                 }
                 finally
                 {

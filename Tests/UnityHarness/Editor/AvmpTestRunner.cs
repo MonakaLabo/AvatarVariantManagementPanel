@@ -328,6 +328,7 @@ static class AvmpTestRunner
             lib.variants.Add(la);
             lib.variants.Add(lb);
             Save(lib, "Library.family");
+            Check(ReferenceEquals(lib.variants[1], lb), "fixture: variant reference still live after saving the family");
             Check(lib.modules.Count == 0 && lib.AllModules().Count() == 2, "library: old family lists used modules via AllModules");
             Check(AvmpEdit.SyncLibrary(lib) == 2 && lib.modules.Contains(common) && lib.modules.Contains(outfit) && AvmpEdit.SyncLibrary(lib) == 0,
                 "library: SyncLibrary fills the library once");
@@ -335,6 +336,7 @@ static class AvmpTestRunner
             spare.parameters.Add(new AvmpParameter { name = "Spare", type = AvmpParameterType.Int, synced = true });
             Save(spare, "Spare.module");
             AvmpEdit.AddToLibrary(lib, spare);
+            Check(ReferenceEquals(lib.variants[1], lb), "fixture: variant reference still live after AddToLibrary");
             Check(lib.AllModules().Count() == 3 && !AvmpEdit.IsIncluded(lib, la, spare) && !AvmpEdit.IsIncluded(lib, null, spare),
                 "library: unused module stays in the library (gray everywhere)");
 
@@ -356,6 +358,7 @@ static class AvmpTestRunner
             Check(!la.excludedCommon.Contains(common) && AvmpEdit.IsIncluded(lib, la, common), "toggle: common module back in");
             AvmpEdit.SetIncluded(lib, null, spare, true);
             Check(lib.commonModules.Contains(spare) && AvmpEdit.IsIncluded(lib, la, spare) && AvmpEdit.IsIncluded(lib, lb, spare), "toggle: common card makes a module common");
+            Check(ReferenceEquals(lib.variants[1], lb), "fixture: variant reference still live before exclude");
             AvmpEdit.SetIncluded(lib, lb, spare, false);
             Check(lb.excludedCommon.Contains(spare), "toggle: then excluded on one scene");
             AvmpEdit.SetIncluded(lib, null, spare, false);
@@ -376,6 +379,59 @@ static class AvmpTestRunner
             AvmpEdit.SetIncluded(lib, la, spare, true);
             AvmpEdit.RemoveFromLibrary(lib, spare);
             Check(!lib.AllModules().Contains(spare) && !la.modules.Contains(spare), "library: removing a module takes it out of every scene");
+
+            // --- bits: Prefab 内の MA と scene 側のパラメータ ---
+            var bitsGo = new GameObject("BitsGimmick");
+            created.Add(bitsGo);
+            var rootParams = bitsGo.AddComponent<nadena.dev.modular_avatar.core.ModularAvatarParameters>();
+            rootParams.parameters = new List<nadena.dev.modular_avatar.core.ParameterConfig>
+            {
+                new nadena.dev.modular_avatar.core.ParameterConfig { nameOrPrefix = "P_Bool", syncType = nadena.dev.modular_avatar.core.ParameterSyncType.Bool },
+                new nadena.dev.modular_avatar.core.ParameterConfig { nameOrPrefix = "P_Int", syncType = nadena.dev.modular_avatar.core.ParameterSyncType.Int, localOnly = true },
+                new nadena.dev.modular_avatar.core.ParameterConfig { nameOrPrefix = "P_None", syncType = nadena.dev.modular_avatar.core.ParameterSyncType.NotSynced },
+                new nadena.dev.modular_avatar.core.ParameterConfig { nameOrPrefix = "PB_", isPrefix = true, syncType = nadena.dev.modular_avatar.core.ParameterSyncType.Bool },
+                new nadena.dev.modular_avatar.core.ParameterConfig { nameOrPrefix = "Child_X", remapTo = "Renamed", syncType = nadena.dev.modular_avatar.core.ParameterSyncType.Bool },
+            };
+            var bitsChild = new GameObject("Child");
+            bitsChild.transform.SetParent(bitsGo.transform);
+            bitsChild.AddComponent<nadena.dev.modular_avatar.core.ModularAvatarParameters>().parameters = new List<nadena.dev.modular_avatar.core.ParameterConfig>
+            {
+                new nadena.dev.modular_avatar.core.ParameterConfig { nameOrPrefix = "Child_X", syncType = nadena.dev.modular_avatar.core.ParameterSyncType.Bool },
+            };
+            var autoItem = bitsChild.AddComponent<nadena.dev.modular_avatar.core.ModularAvatarMenuItem>();
+            autoItem.Control = new VRCExpressionsMenu.Control { name = "Auto", type = VRCExpressionsMenu.Control.ControlType.Toggle, parameter = new VRCExpressionsMenu.Control.Parameter { name = "" }, value = 1 };
+            var namedItem = new GameObject("Named").AddComponent<nadena.dev.modular_avatar.core.ModularAvatarMenuItem>();
+            namedItem.transform.SetParent(bitsGo.transform);
+            namedItem.Control = new VRCExpressionsMenu.Control { name = "Named", type = VRCExpressionsMenu.Control.ControlType.Toggle, parameter = new VRCExpressionsMenu.Control.Parameter { name = "Named" }, value = 2 };
+            var editorOnly = new GameObject("EditorOnlyOutfit") { tag = "EditorOnly" };
+            editorOnly.transform.SetParent(bitsGo.transform);
+            var eoChild = new GameObject("Inner");
+            eoChild.transform.SetParent(editorOnly.transform);
+            eoChild.AddComponent<nadena.dev.modular_avatar.core.ModularAvatarParameters>().parameters = new List<nadena.dev.modular_avatar.core.ParameterConfig>
+            {
+                new nadena.dev.modular_avatar.core.ParameterConfig { nameOrPrefix = "Stripped", syncType = nadena.dev.modular_avatar.core.ParameterSyncType.Float },
+            };
+            var collected = AvmpHierarchyParameters.Collect(bitsGo);
+            Check(string.Join(",", collected.Select(p => $"{p.name}:{p.type}:{p.synced}"))
+                  == "P_Bool:Bool:True,P_Int:Int:False,Renamed:Bool:True,__MA/AutoParam/BitsGimmick/Child#0:Bool:True,Named:Int:True",
+                $"hierarchy params: prefix / not-synced / EditorOnly skipped, remap followed, auto and undeclared menu params ({string.Join(", ", collected.Select(p => $"{p.name}:{p.type}:{p.synced}"))})");
+            var bitsModule = ScriptableObject.CreateInstance<AvatarModule>();
+            bitsModule.prefab = PrefabUtility.SaveAsPrefabAsset(bitsGo, $"{Dir}/BitsGimmick.prefab");
+            Save(bitsModule, "Bits.module");
+            var prefabBits = AvmpValidator.ModuleBits(bitsModule);
+            Check(prefabBits.total == 19 && prefabBits.synced == 11, $"bits: prefab MA parameters counted ({prefabBits.total} / {prefabBits.synced})");
+
+            var sceneParamsAsset = ScriptableObject.CreateInstance<VRCExpressionParameters>();
+            sceneParamsAsset.parameters = new[] { new VRCExpressionParameters.Parameter { name = "SceneP", valueType = VRCExpressionParameters.ValueType.Int, networkSynced = true } };
+            Save(sceneParamsAsset, "SceneParams");
+            la.sceneDescriptorParameters = sceneParamsAsset;
+            la.sceneParameters = new List<AvmpParameter> { new AvmpParameter { name = "SceneMA", type = AvmpParameterType.Bool, synced = true } };
+            Check(AvmpValidator.CountSyncedBits(lib, la) == 11 && AvmpValidator.CountIndividualSyncedBits(lib, la) == 10 && AvmpValidator.CountCommonSyncedBits(lib) == 9,
+                $"bits: scene's own descriptor + MA count as the scene's part ({AvmpValidator.CountSyncedBits(lib, la)} / {AvmpValidator.CountIndividualSyncedBits(lib, la)} / {AvmpValidator.CountCommonSyncedBits(lib)})");
+            lib.baseMode = AvmpBaseMode.OverrideDescriptor;
+            Check(AvmpValidator.CountSyncedBits(lib, la) == 11 - 8 + 8 && AvmpValidator.CountIndividualSyncedBits(lib, la) == 2,
+                $"bits: with Base override the family base replaces the scene descriptor ({AvmpValidator.CountSyncedBits(lib, la)} / {AvmpValidator.CountIndividualSyncedBits(lib, la)})");
+            lib.baseMode = AvmpBaseMode.UseDescriptor;
             Object.DestroyImmediate(clip);
 
             // --- ウィンドウ描画(非フォーカスでも OnGUI を同期実行して例外を拾う) ---

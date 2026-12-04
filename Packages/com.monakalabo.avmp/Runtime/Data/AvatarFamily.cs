@@ -27,6 +27,13 @@ namespace MonakaLabo.AVMP
         [Tooltip("Blueprint ID を最後に確認した日時(空なら未確認)")]
         public string blueprintCheckedAt;
 
+        [Tooltip("scene のアバターの Expression Parameters(同期ビット数の集計用。scene を開いたときに AVMP が自動で更新する)")]
+        public VRCExpressionParameters sceneDescriptorParameters;
+        [Tooltip("scene のアバターに直接置いた MA コンポーネントが足すパラメータ(同期ビット数の集計用。AVMP が自動で更新する)")]
+        public List<AvmpParameter> sceneParameters = new List<AvmpParameter>();
+        [Tooltip("scene のパラメータを最後に読んだ日時(空なら未確認)")]
+        public string sceneParametersReadAt;
+
         /// <summary>このバリアントでの実効値(上書きを適用したコピー)。Type と Name は上書きしない。</summary>
         public AvmpParameter Effective(AvmpParameter p)
         {
