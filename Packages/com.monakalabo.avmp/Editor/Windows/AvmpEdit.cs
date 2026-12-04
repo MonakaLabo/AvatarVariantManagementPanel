@@ -175,7 +175,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
 
         /// <summary>この Slot にメニューを入れている Module。</summary>
         public static AvatarModule[] ModulesUsingSlot(AvatarFamily family, string slotId) =>
-            family.commonModules.Concat(family.variants.SelectMany(v => v.modules)).Where(m => m != null).Distinct()
+            family.AllModules()
                 .Where(m => m.menuEntries.Any(e => e.slotId == slotId)).ToArray();
 
         // ---------- Layer ----------
@@ -297,8 +297,72 @@ namespace MonakaLabo.AVMP.Editor.Windows
             var safe = Regex.Replace(string.IsNullOrWhiteSpace(name) ? "NewModule" : name, @"[\\/:*?""<>|]", "_");
             AssetDatabase.CreateAsset(module, AssetDatabase.GenerateUniqueAssetPath($"{modulesDir}/{safe}.asset"));
             Undo.RegisterCreatedObjectUndo(module, "AVMP: Module を作成");
+            AddToLibrary(family, module);
             return module;
         }
+
+        // ---------- ライブラリと入れ外し(カード画面) ----------
+
+        /// <summary>使われている Module をライブラリに入れる(古い Family 用)。足した数を返す。Undo には積まない。</summary>
+        public static int SyncLibrary(AvatarFamily family)
+        {
+            var missing = family.AllModules().Where(m => !family.modules.Contains(m)).ToList();
+            if (missing.Count == 0) return 0;
+            family.modules.AddRange(missing);
+            EditorUtility.SetDirty(family);
+            return missing.Count;
+        }
+
+        public static void AddToLibrary(AvatarFamily family, AvatarModule m)
+        {
+            if (m == null || family.modules.Contains(m)) return;
+            Undo.RecordObject(family, "AVMP: Module をライブラリに追加");
+            family.modules.Add(m);
+            EditorUtility.SetDirty(family);
+        }
+
+        /// <summary>Family から Module を外す(共通・全 scene からも外す)。アセットは消さない。</summary>
+        public static void RemoveFromLibrary(AvatarFamily family, AvatarModule m)
+        {
+            Undo.RecordObject(family, "AVMP: Module をライブラリから外す");
+            family.modules.RemoveAll(x => x == m);
+            family.commonModules.RemoveAll(x => x == m);
+            foreach (var v in family.variants)
+            {
+                v.modules.RemoveAll(x => x == m);
+                v.excludedCommon.RemoveAll(x => x == m);
+            }
+            EditorUtility.SetDirty(family);
+        }
+
+        /// <summary>カードが青か。variant が null なら共通部分のカード。</summary>
+        public static bool IsIncluded(AvatarFamily family, AvmpVariant variant, AvatarModule m) =>
+            variant == null ? family.commonModules.Contains(m) : family.ResolveModules(variant).Contains(m);
+
+        /// <summary>
+        /// カードの入れ外し。共通部分なら共通 Module に、scene なら共通 Module は除外の切り替え、それ以外は個別 Module に入れる / 外す。
+        /// </summary>
+        public static void SetIncluded(AvatarFamily family, AvmpVariant variant, AvatarModule m, bool included)
+        {
+            if (m == null || IsIncluded(family, variant, m) == included) return;
+            AddToLibrary(family, m);
+            if (variant == null)
+            {
+                if (included) AddCommonModule(family, m);
+                else RemoveCommonModule(family, m);
+            }
+            else if (family.commonModules.Contains(m))
+            {
+                // 共通にも個別にも入っていた場合は、個別のほうも外す
+                if (!included && variant.modules.Contains(m)) RemoveVariantModule(family, variant, m);
+                SetExcluded(family, variant, m, !included);
+            }
+            else if (included) AddVariantModule(family, variant, m);
+            else RemoveVariantModule(family, variant, m);
+        }
+
+        public static void ToggleIncluded(AvatarFamily family, AvmpVariant variant, AvatarModule m) =>
+            SetIncluded(family, variant, m, !IsIncluded(family, variant, m));
 
         public static void AddCommonModule(AvatarFamily family, AvatarModule m)
         {

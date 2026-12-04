@@ -340,6 +340,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
 
         static void Register(AvatarFamily family, IntegrationResult result, IntegrationCandidate c, AvatarModule module)
         {
+            if (!family.modules.Contains(module)) family.modules.Add(module);
             if (c.verdict == AvmpVerdict.Common || IsPartialBase(result, c))
             {
                 family.commonModules.Add(module);

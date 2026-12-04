@@ -313,6 +313,69 @@ static class AvmpTestRunner
             Check(gimNames.Contains("BOnly") && gimNames.Contains("Venus") && !gimNames.Contains("AOnly"),
                 $"retarget build: module menu installed into this avatar's own Gimicks ({string.Join(", ", gimNames)}; root: {string.Join(", ", builtX.expressionsMenu.controls.Select(c => c.name))})");
             Check(gimB.controls.Count == 1 && gimA.controls.Count == 1, "retarget build: original menu assets untouched");
+            var venusInfo = AvmpModuleInfo.Build(rfamily, venusModule);
+            Check(venusInfo.MenuLabel == "Gimicks" && venusInfo.layerCount == 0 && venusInfo.references.Count == 1,
+                $"card: prefab installer menu shown by retarget name ({venusInfo.MenuLabel}, refs {venusInfo.references.Count})");
+
+            // --- v0.8: Module のライブラリとカードの入れ外し ---
+            var lib = ScriptableObject.CreateInstance<AvatarFamily>();
+            lib.baseParameters = baseParams;
+            lib.menuSlots.Add(new AvmpMenuSlot { id = "root", menu = rootMenu });
+            lib.menuSlots.Add(new AvmpMenuSlot { id = "outfit", menu = outfitMenu, parentSlotId = "root" });
+            lib.commonModules.Add(common);
+            var la = new AvmpVariant { id = "a", displayName = "A", modules = { outfit } };
+            var lb = new AvmpVariant { id = "b", displayName = "B", excludedCommon = { common } };
+            lib.variants.Add(la);
+            lib.variants.Add(lb);
+            Save(lib, "Library.family");
+            Check(lib.modules.Count == 0 && lib.AllModules().Count() == 2, "library: old family lists used modules via AllModules");
+            Check(AvmpEdit.SyncLibrary(lib) == 2 && lib.modules.Contains(common) && lib.modules.Contains(outfit) && AvmpEdit.SyncLibrary(lib) == 0,
+                "library: SyncLibrary fills the library once");
+            var spare = ScriptableObject.CreateInstance<AvatarModule>();
+            spare.parameters.Add(new AvmpParameter { name = "Spare", type = AvmpParameterType.Int, synced = true });
+            Save(spare, "Spare.module");
+            AvmpEdit.AddToLibrary(lib, spare);
+            Check(lib.AllModules().Count() == 3 && !AvmpEdit.IsIncluded(lib, la, spare) && !AvmpEdit.IsIncluded(lib, null, spare),
+                "library: unused module stays in the library (gray everywhere)");
+
+            Check(AvmpValidator.CountCommonSyncedBits(lib) == 9, $"bits: common card = base + common modules ({AvmpValidator.CountCommonSyncedBits(lib)})");
+            Check(AvmpValidator.CountSyncedBits(lib, la) == 10 && AvmpValidator.CountIndividualSyncedBits(lib, la) == 1,
+                $"bits: scene total and scene-only part ({AvmpValidator.CountSyncedBits(lib, la)} / {AvmpValidator.CountIndividualSyncedBits(lib, la)})");
+            Check(AvmpValidator.CountSyncedBits(lib, lb) == 8 && AvmpValidator.CountIndividualSyncedBits(lib, lb) == 0,
+                $"bits: scene with common excluded ({AvmpValidator.CountSyncedBits(lib, lb)} / {AvmpValidator.CountIndividualSyncedBits(lib, lb)})");
+            var outfitBits = AvmpValidator.ModuleBits(outfit);
+            Check(outfitBits.total == 9 && outfitBits.synced == 1, $"bits: module total / synced ({outfitBits.total} / {outfitBits.synced})");
+
+            AvmpEdit.ToggleIncluded(lib, la, spare);
+            Check(la.modules.Contains(spare) && AvmpEdit.IsIncluded(lib, la, spare) && !AvmpEdit.IsIncluded(lib, lb, spare), "toggle: scene card adds a scene-only module");
+            AvmpEdit.ToggleIncluded(lib, la, spare);
+            Check(!la.modules.Contains(spare) && lib.modules.Contains(spare), "toggle: scene card removes it (still in library)");
+            AvmpEdit.SetIncluded(lib, la, common, false);
+            Check(la.excludedCommon.Contains(common) && !AvmpEdit.IsIncluded(lib, la, common), "toggle: common module on a scene card = exclude");
+            AvmpEdit.SetIncluded(lib, la, common, true);
+            Check(!la.excludedCommon.Contains(common) && AvmpEdit.IsIncluded(lib, la, common), "toggle: common module back in");
+            AvmpEdit.SetIncluded(lib, null, spare, true);
+            Check(lib.commonModules.Contains(spare) && AvmpEdit.IsIncluded(lib, la, spare) && AvmpEdit.IsIncluded(lib, lb, spare), "toggle: common card makes a module common");
+            AvmpEdit.SetIncluded(lib, lb, spare, false);
+            Check(lb.excludedCommon.Contains(spare), "toggle: then excluded on one scene");
+            AvmpEdit.SetIncluded(lib, null, spare, false);
+            Check(!lib.commonModules.Contains(spare) && !lb.excludedCommon.Contains(spare), "toggle: removing from common clears exclusions");
+
+            var outfitInfo = AvmpModuleInfo.Build(lib, outfit);
+            Check(outfitInfo.MenuLabel == outfitMenu.name && outfitInfo.layerCount == 1 && !outfitInfo.isCommon
+                  && outfitInfo.references.Count == 1 && outfitInfo.references[0] == la && outfitInfo.BitsLabel == "9 bits (synced 1 bits)",
+                $"card: outfit info ({outfitInfo.MenuLabel}, layers {outfitInfo.layerCount}, refs {outfitInfo.references.Count}, {outfitInfo.BitsLabel})");
+            var spareInfo = AvmpModuleInfo.Build(lib, spare);
+            Check(spareInfo.MenuLabel == "unavailable" && spareInfo.references.Count == 0 && !spareInfo.duplicateName, "card: module without menu is unavailable");
+            var dup = ScriptableObject.CreateInstance<AvatarModule>();
+            dup.name = spare.name;
+            lib.modules.Add(dup);
+            Check(AvmpModuleInfo.Build(lib, spare).duplicateName, "card: duplicate module name is flagged");
+            lib.modules.Remove(dup);
+            Object.DestroyImmediate(dup);
+            AvmpEdit.SetIncluded(lib, la, spare, true);
+            AvmpEdit.RemoveFromLibrary(lib, spare);
+            Check(!lib.AllModules().Contains(spare) && !la.modules.Contains(spare), "library: removing a module takes it out of every scene");
             Object.DestroyImmediate(clip);
 
             // --- ウィンドウ描画(非フォーカスでも OnGUI を同期実行して例外を拾う) ---

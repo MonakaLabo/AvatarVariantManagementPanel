@@ -36,8 +36,7 @@ namespace MonakaLabo.AVMP.Editor.Validation
             var issues = new List<AvmpIssue>();
             if (family == null) return issues;
 
-            var allModules = family.commonModules.Concat(family.variants.SelectMany(v => v.modules))
-                .Where(m => m != null).Distinct().ToList();
+            var allModules = family.AllModules().ToList();
 
             CheckSlots(family, allModules, issues);
             CheckParameterConsistency(allModules, issues);
@@ -51,19 +50,61 @@ namespace MonakaLabo.AVMP.Editor.Validation
         public static int CountSyncedBits(AvatarFamily family, AvmpVariant variant)
         {
             var names = new HashSet<string>();
-            var bits = 0;
-            foreach (var p in family.ResolveModules(variant).SelectMany(m => m.parameters).Select(variant.Effective))
+            return CountModuleBits(family.ResolveModules(variant), variant, names) + CountBaseBits(family, names);
+        }
+
+        /// <summary>共通部分の同期ビット数(Base の Expression Parameters + 共通 Module)。</summary>
+        public static int CountCommonSyncedBits(AvatarFamily family)
+        {
+            var names = new HashSet<string>();
+            return CountModuleBits(family.commonModules.Where(m => m != null), null, names) + CountBaseBits(family, names);
+        }
+
+        /// <summary>scene の合計のうち、その scene だけの Module(個別)が足すビット数。</summary>
+        public static int CountIndividualSyncedBits(AvatarFamily family, AvmpVariant variant)
+        {
+            var names = new HashSet<string>();
+            var excluded = new HashSet<AvatarModule>(variant.excludedCommon);
+            CountModuleBits(family.commonModules.Where(m => m != null && !excluded.Contains(m)), variant, names);
+            CountBaseBits(family, names);
+            return CountModuleBits(variant.modules.Where(m => m != null && !family.commonModules.Contains(m)), variant, names);
+        }
+
+        /// <summary>Module 1つのビット数。total は全部を同期したとき、synced は実際に同期するもの。</summary>
+        public static (int total, int synced) ModuleBits(AvatarModule m)
+        {
+            int total = 0, synced = 0;
+            var names = new HashSet<string>();
+            foreach (var p in m.parameters)
             {
                 if (string.IsNullOrEmpty(p.name) || !names.Add(p.name)) continue;
-                bits += p.SyncedBits;
+                total += p.type == AvmpParameterType.Bool ? 1 : 8;
+                synced += p.SyncedBits;
             }
-            if (family.baseParameters != null && family.baseParameters.parameters != null)
+            return (total, synced);
+        }
+
+        // 同じ名前は1回だけ数える(names に記録していく)
+        static int CountModuleBits(IEnumerable<AvatarModule> modules, AvmpVariant variant, HashSet<string> names)
+        {
+            var bits = 0;
+            foreach (var p in modules.SelectMany(m => m.parameters))
             {
-                foreach (var p in family.baseParameters.parameters)
-                {
-                    if (p == null || !p.networkSynced || !names.Add(p.name)) continue;
-                    bits += p.valueType == VRC.SDK3.Avatars.ScriptableObjects.VRCExpressionParameters.ValueType.Bool ? 1 : 8;
-                }
+                var e = variant != null ? variant.Effective(p) : p;
+                if (string.IsNullOrEmpty(e.name) || !names.Add(e.name)) continue;
+                bits += e.SyncedBits;
+            }
+            return bits;
+        }
+
+        static int CountBaseBits(AvatarFamily family, HashSet<string> names)
+        {
+            var bits = 0;
+            if (family.baseParameters == null || family.baseParameters.parameters == null) return 0;
+            foreach (var p in family.baseParameters.parameters)
+            {
+                if (p == null || !p.networkSynced || !names.Add(p.name)) continue;
+                bits += p.valueType == VRC.SDK3.Avatars.ScriptableObjects.VRCExpressionParameters.ValueType.Bool ? 1 : 8;
             }
             return bits;
         }

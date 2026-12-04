@@ -127,6 +127,8 @@ namespace MonakaLabo.AVMP.Editor.Windows
             {
                 _nextBlueprintSync = EditorApplication.timeSinceStartup + 2;
                 AvmpBlueprint.SyncLoaded(family);
+                // 古い Family は Module のライブラリが空なので、使われている Module で埋める
+                AvmpEdit.SyncLibrary(family);
             }
 
             top = (TopTab)GUILayout.Toolbar((int)top, TopLabels, GUILayout.Height(26));

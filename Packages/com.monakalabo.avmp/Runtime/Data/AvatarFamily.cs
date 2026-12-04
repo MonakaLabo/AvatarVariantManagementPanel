@@ -61,12 +61,21 @@ namespace MonakaLabo.AVMP
         public List<AvmpMenuSlot> menuSlots = new List<AvmpMenuSlot>();
 
         [Header("Modules")]
+        [Tooltip("この Family の Module の一覧(ライブラリ)。どの scene にも入っていない Module もここに残る")]
+        public List<AvatarModule> modules = new List<AvatarModule>();
         public List<AvatarModule> commonModules = new List<AvatarModule>();
         public List<AvmpVariant> variants = new List<AvmpVariant>();
 
         public AvmpVariant FindVariant(string variantId) => variants.FirstOrDefault(v => v.id == variantId);
 
         public AvmpMenuSlot FindSlot(string slotId) => menuSlots.FirstOrDefault(s => s.id == slotId);
+
+        /// <summary>
+        /// この Family の Module すべて(ライブラリ + 共通 + 各バリアント。重複なし、ライブラリの順を先に)。
+        /// 古い Family はライブラリが空なので、使われている Module から集める。
+        /// </summary>
+        public IEnumerable<AvatarModule> AllModules() =>
+            modules.Concat(commonModules).Concat(variants.SelectMany(v => v.modules)).Where(m => m != null).Distinct();
 
         /// <summary>
         /// バリアントに入る Module を合成順で返す(共通 − 除外 → 個別)。
