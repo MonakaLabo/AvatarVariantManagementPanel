@@ -214,6 +214,8 @@ static class AvmpTestRunner
                 var dragDown = string.Join(",", AvmpMenuOrderModel.Rows(mf, mv, "Gimicks").Select(r => r.itemName ?? r.module.name));
                 Check(dragUp == "SPS,ModB,ModA,Other" && dragDown == "ModB,ModA,Other,SPS", $"menu order: drag to any position ({dragUp} / {dragDown})");
                 Check(!AvmpMenuOrderModel.Rows(mf, mv, "").Any(r => r.itemName == "SPS"), "menu order: an item moved away is not listed in its old menu");
+                Check(AvmpMenuOrderModel.Plain("<color=#ff8080>撫で</color><b>音</b>") == "撫で音" && AvmpMenuOrderModel.Plain("a<b") == "a<b" && AvmpMenuOrderModel.Plain("<color=red></color>") == "<color=red></color>",
+                    "menu order: rich text tags are removed from labels");
 
                 var d1 = MakeDesc();
                 Orderer().Apply(d1, mf, mv);

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using MonakaLabo.AVMP.Editor.Build;
 using UnityEditor;
 
@@ -30,7 +31,17 @@ namespace MonakaLabo.AVMP.Editor.Windows
     /// </summary>
     public static class AvmpMenuOrderModel
     {
-        public static string PathLabel(string path) => string.IsNullOrEmpty(path) ? "ルート" : path;
+        public static string PathLabel(string path) => string.IsNullOrEmpty(path) ? "ルート" : Plain(path);
+
+        static readonly Regex RichTextTag = new Regex(@"</?(b|i|u|s|color|size|material|quad|sup|sub|mark|font|align|alpha|cspace|indent|line-height|lowercase|uppercase|smallcaps|nobr|noparse|rotate|voffset|width)(=[^>]*)?>", RegexOptions.IgnoreCase);
+
+        /// <summary>メニューの名前の色・太字などのタグ(&lt;color=red&gt; など)を外す。</summary>
+        public static string Plain(string name)
+        {
+            if (string.IsNullOrEmpty(name) || name.IndexOf('<') < 0) return name;
+            var plain = RichTextTag.Replace(name, "");
+            return string.IsNullOrWhiteSpace(plain) ? name : plain;
+        }
 
         static IEnumerable<AvatarModule> Modules(AvatarFamily family, AvmpVariant v) =>
             v != null ? family.ResolveModules(v).Distinct() : family.AllModules().Distinct();
