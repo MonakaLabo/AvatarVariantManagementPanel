@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>AVMP 画面の文の書き換え</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="top">
+  <div class="brand">AVMP 画面の文の書き換え</div>
+  <div class="overall">
+    <div class="bar"><div id="overallBar"></div></div>
+    <div id="overallText"></div>
+  </div>
+  <div class="tools">
+    <input id="search" type="search" placeholder="元の文・書いた文を探す">
+    <select id="statusFilter">
+      <option value="">すべての状態</option>
+      <option value="todo">まだ</option>
+      <option value="done">書いた</option>
+      <option value="keep">変えない</option>
+      <option value="hold">保留</option>
+      <option value="warn">注意があるもの</option>
+    </select>
+    <select id="kindFilter"><option value="">すべての種類</option></select>
+    <select id="orderSel" title="並べ方">
+      <option value="file">ファイルの順</option>
+      <option value="short">短い順</option>
+      <option value="similar">似た文どうしを並べる</option>
+    </select>
+    <button id="exportBtn">書き出す…</button>
+  </div>
+</header>
+
+<div id="main">
+  <nav id="files"></nav>
+
+  <section id="center">
+    <div id="card"></div>
+  </section>
+
+  <aside id="side">
+    <div class="tabs">
+      <button data-tab="list" class="on">このファイル</button>
+      <button data-tab="similar">似た文</button>
+      <button data-tab="terms">用語</button>
+      <button data-tab="rules">表記</button>
+      <button data-tab="stats">進み具合</button>
+    </div>
+    <div id="tabBody"></div>
+  </aside>
+</div>
+
+<footer id="keys">
+  <span><kbd>Ctrl</kbd>+<kbd>Enter</kbd> 次へ(書いてあれば「書いた」)</span>
+  <span><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd> 前へ</span>
+  <span><kbd>Alt</kbd>+<kbd>N</kbd> 変えない・次へ</span>
+  <span><kbd>Alt</kbd>+<kbd>H</kbd> 保留・次へ</span>
+  <span><kbd>Alt</kbd>+<kbd>C</kbd> 元の文を写す</span>
+  <span id="saved"></span>
+</footer>
+
+<div id="dialog" class="hidden"><div class="box" id="dialogBox"></div></div>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
