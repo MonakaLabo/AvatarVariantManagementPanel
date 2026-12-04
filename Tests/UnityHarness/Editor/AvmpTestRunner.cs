@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using MonakaLabo.AVMP;
+using MonakaLabo.AVMP.Editor.EditScene;
 using MonakaLabo.AVMP.Editor.Validation;
 using MonakaLabo.AVMP.Editor.Windows;
 using nadena.dev.ndmf;
@@ -192,6 +193,88 @@ static class AvmpTestRunner
             Check(outfit.prefab == gimmickPrefab && outfit.prefabObjectName == "Gimmick_A" && outfit.prefabParentPath == "Armature/Hips", "v0.6: set prefab (parent path trimmed)");
             Undo.PerformUndo();
             Check(outfit.prefab == null && string.IsNullOrEmpty(outfit.prefabParentPath), "v0.6: set prefab is undoable");
+
+            // --- v0.9: Module のインスタンスの変更の記録と戻し ---
+            {
+                var recSrc = new GameObject("AvmpTestRec");
+                created.Add(recSrc);
+                var recChild = new GameObject("Child");
+                recChild.transform.SetParent(recSrc.transform, false);
+                recChild.AddComponent<BoxCollider>();
+                recChild.AddComponent<FixedJoint>(); // Rigidbody も付く
+                var recPrefab = PrefabUtility.SaveAsPrefabAsset(recSrc, $"{Dir}/Rec.prefab");
+                var avatar = new GameObject("AvmpTestRecAvatar");
+                created.Add(avatar);
+                var bone = new GameObject("Bone");
+                bone.transform.SetParent(new GameObject("Armature").transform, false);
+                bone.transform.parent.SetParent(avatar.transform, false);
+                var boneBody = bone.AddComponent<Rigidbody>();
+                var holder = new GameObject("Holder");
+                holder.transform.SetParent(avatar.transform, false);
+
+                var recInst = (GameObject)PrefabUtility.InstantiatePrefab(recPrefab, holder.transform);
+                recInst.AddComponent<AvmpModuleInstance>().module = outfit;
+                recInst.name = "Rec_Moved";
+                recInst.transform.localPosition = new Vector3(1, 2, 3);
+                PrefabUtility.RecordPrefabInstancePropertyModifications(recInst.transform);
+                var col = recInst.transform.Find("Child").GetComponent<BoxCollider>();
+                col.size = new Vector3(2, 2, 2);
+                PrefabUtility.RecordPrefabInstancePropertyModifications(col);
+                var joint = recInst.transform.Find("Child").GetComponent<FixedJoint>();
+                joint.connectedBody = boneBody;
+                PrefabUtility.RecordPrefabInstancePropertyModifications(joint);
+                new GameObject("Ribbon").transform.SetParent(recInst.transform, false);
+                recInst.AddComponent<AudioSource>();
+
+                var rec = AvmpInstanceRecorder.Capture(recInst, avatar.transform);
+                Check(rec.module == outfit && rec.objectName == "Rec_Moved" && rec.parentPath == "Holder", $"v0.9: record keeps module, name and parent ({rec.parentPath})");
+                Check(rec.changes.Any(c => c.propertyPath == "m_LocalPosition.y" && c.value == "2"), "v0.9: record has the moved position");
+                Check(rec.changes.Any(c => c.propertyPath == "m_Size.x" && c.targetPath == "Child" && c.targetType == nameof(BoxCollider)), "v0.9: record has the child collider change with its path");
+                Check(rec.changes.Any(c => c.propertyPath == "m_ConnectedBody" && c.objectReference == null && c.sceneReferencePath == "Armature/Bone"), "v0.9: scene reference is kept as a path");
+                Check(rec.hints.Any(h => h.Contains("Ribbon")) && rec.hints.Any(h => h.Contains("AudioSource")) && !rec.hints.Any(h => h.Contains(nameof(AvmpModuleInstance))),
+                    $"v0.9: hints name the added child and component, not the marker ({string.Join(" / ", rec.hints)})");
+
+                Object.DestroyImmediate(recInst);
+                var inst2 = (GameObject)PrefabUtility.InstantiatePrefab(recPrefab, holder.transform);
+                var failedChanges = AvmpInstanceRecorder.Apply(rec, inst2, avatar.transform);
+                var col2 = inst2.transform.Find("Child").GetComponent<BoxCollider>();
+                var joint2 = inst2.transform.Find("Child").GetComponent<FixedJoint>();
+                Check(failedChanges.Count == 0, $"v0.9: apply restores every change ({string.Join(" / ", failedChanges)})");
+                Check(inst2.name == "Rec_Moved" && inst2.transform.localPosition == new Vector3(1, 2, 3) && col2.size == new Vector3(2, 2, 2), "v0.9: apply restores name, position and child collider");
+                Check(joint2.connectedBody == boneBody, "v0.9: apply finds the scene reference by path");
+
+                // 参照先が scene にないときは、戻せなかった物として返す
+                bone.name = "BoneRenamed";
+                var inst3 = (GameObject)PrefabUtility.InstantiatePrefab(recPrefab, holder.transform);
+                var failed3 = AvmpInstanceRecorder.Apply(rec, inst3, avatar.transform);
+                Check(failed3.Count == 1 && failed3[0].Contains("Armature/Bone") && inst3.transform.localPosition == new Vector3(1, 2, 3), "v0.9: missing scene reference is reported, the rest is applied");
+
+                // Module ごとに最新の 1 件
+                var recVariant = new AvmpVariant { id = "rec" };
+                AvmpInstanceRecorder.StoreRemoved(recVariant, rec);
+                AvmpInstanceRecorder.StoreRemoved(recVariant, new AvmpInstanceRecord { module = outfit, objectName = "newer" });
+                Check(recVariant.removedRecords.Count == 1 && recVariant.removedRecords[0].objectName == "newer", "v0.9: one removed record per module");
+                Check(AvmpInstanceRecorder.TakeRemoved(recVariant, outfit)?.objectName == "newer" && recVariant.removedRecords.Count == 0, "v0.9: take removed record");
+                Check(AvmpInstanceRecorder.FileStamp(new DateTime(2026, 12, 4, 18, 30, 5)) == "20261204-1830", "v0.9: file stamp has no colon");
+            }
+
+            // --- v0.9: 入れ外しの設定の写しと戻し ---
+            {
+                var snap = AvmpSettingsSnapshotUtil.Capture(family);
+                var commonBefore = family.commonModules.ToList();
+                var aModules = family.FindVariant("a").modules.ToList();
+                var aOverrides = family.FindVariant("a").parameterOverrides.Count;
+                family.commonModules.Clear();
+                family.FindVariant("a").modules.Clear();
+                family.FindVariant("a").parameterOverrides.Clear();
+                AvmpSettingsSnapshotUtil.Restore(family, snap);
+                var snapA = family.FindVariant("a");
+                Check(family.commonModules.SequenceEqual(commonBefore) && snapA.modules.SequenceEqual(aModules) && snapA.parameterOverrides.Count == aOverrides,
+                    "v0.9: settings snapshot restores common, scene modules and overrides");
+                Check(snap.variants.First(x => x.variantId == "a").parameterOverrides.All(o => !snapA.parameterOverrides.Contains(o)), "v0.9: restored overrides are copies, not shared with the snapshot");
+                va = family.FindVariant("a");
+                vb = family.FindVariant("b");
+            }
 
             // --- v0.6: Blueprint ID ---
             var pmType = AppDomain.CurrentDomain.GetAssemblies().Select(asm => asm.GetType("VRC.Core.PipelineManager")).FirstOrDefault(t => t != null);

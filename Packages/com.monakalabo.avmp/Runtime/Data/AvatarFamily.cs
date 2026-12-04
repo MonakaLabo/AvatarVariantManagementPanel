@@ -34,6 +34,17 @@ namespace MonakaLabo.AVMP
         [Tooltip("scene のパラメータを最後に読んだ日時(空なら未確認)")]
         public string sceneParametersReadAt;
 
+        [Header("編集用 scene")]
+        [Tooltip("AVMP で生成する前から使っていた scene(生成後は使わない。開いたら警告する)。空ならまだ生成していない")]
+        public UnityEngine.Object originalScene;
+        [Tooltip("編集用 scene を最後に生成・再生成した日時(空ならまだ生成していない)")]
+        public string generatedAt;
+        [Tooltip("編集用 scene から取り除いた Module の、取り除く前の状態(また入れたときに戻す)。Module ごとに最新の 1 件")]
+        public List<AvmpInstanceRecord> removedRecords = new List<AvmpInstanceRecord>();
+
+        /// <summary>編集用 scene を生成済みか(sceneHint が生成した scene を指している)。</summary>
+        public bool HasEditScene => originalScene != null;
+
         /// <summary>このバリアントでの実効値(上書きを適用したコピー)。Type と Name は上書きしない。</summary>
         public AvmpParameter Effective(AvmpParameter p)
         {
@@ -72,6 +83,10 @@ namespace MonakaLabo.AVMP
         public List<AvatarModule> modules = new List<AvatarModule>();
         public List<AvatarModule> commonModules = new List<AvatarModule>();
         public List<AvmpVariant> variants = new List<AvmpVariant>();
+
+        [Header("編集用 scene")]
+        [Tooltip("編集用 scene の生成・再生成の履歴")]
+        public AvmpHistory history;
 
         public AvmpVariant FindVariant(string variantId) => variants.FirstOrDefault(v => v.id == variantId);
 

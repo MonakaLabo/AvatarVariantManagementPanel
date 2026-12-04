@@ -1,0 +1,118 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace MonakaLabo.AVMP
+{
+    /// <summary>
+    /// Module のインスタンスに加えた変更 1 つ(Prefab のオーバーライド 1 行)。
+    /// target は Prefab アセットの中のオブジェクト。Prefab の作りが変わって見つからなくなったときのために、パスと型も持つ。
+    /// </summary>
+    [Serializable]
+    public class AvmpPropertyChange
+    {
+        public UnityEngine.Object target;
+        [Tooltip("target の、Prefab のルートからのパス(空ならルート)")]
+        public string targetPath;
+        [Tooltip("target の型の名前(GameObject なら GameObject)")]
+        public string targetType;
+        public string propertyPath;
+        public string value;
+        public UnityEngine.Object objectReference;
+        [Tooltip("参照先が scene の中の物(アセットに保存できない)のとき、そのアバタールートからのパス。戻すときにこのパスで探す")]
+        public string sceneReferencePath;
+        [Tooltip("sceneReferencePath の参照先の型の名前(GameObject なら GameObject)")]
+        public string sceneReferenceType;
+    }
+
+    /// <summary>
+    /// 編集用 scene に置いた Module のインスタンスの状態。
+    /// 取り除くときに記録し、また入れたときに戻す。履歴にも使う。
+    /// </summary>
+    [Serializable]
+    public class AvmpInstanceRecord
+    {
+        public AvatarModule module;
+        [Tooltip("記録したときの Module の名前。表示は module(アセットの参照)から今の名前を出し、Module を消していたときだけこれを使う")]
+        public string moduleName;
+        [Tooltip("インスタンスのオブジェクト名")]
+        public string objectName;
+        [Tooltip("インスタンスの親の、アバタールートからのパス(空ならアバター直下)")]
+        public string parentPath;
+        [Tooltip("兄弟の中での順番")]
+        public int siblingIndex = -1;
+        public List<AvmpPropertyChange> changes = new List<AvmpPropertyChange>();
+        [Tooltip("記録では戻せない変更(足した子オブジェクト・コンポーネントなど)の説明。思い出す手がかり")]
+        public List<string> hints = new List<string>();
+        public string recordedAt;
+    }
+
+    /// <summary>scene 1 つ分の入れ外しの設定。</summary>
+    [Serializable]
+    public class AvmpVariantSettings
+    {
+        public string variantId;
+        public List<AvatarModule> modules = new List<AvatarModule>();
+        public List<AvatarModule> excludedCommon = new List<AvatarModule>();
+        public List<AvmpParameterOverride> parameterOverrides = new List<AvmpParameterOverride>();
+    }
+
+    /// <summary>Family の入れ外しの設定の写し(履歴でその時点に戻すため)。</summary>
+    [Serializable]
+    public class AvmpSettingsSnapshot
+    {
+        public List<AvatarModule> commonModules = new List<AvatarModule>();
+        public List<AvmpVariantSettings> variants = new List<AvmpVariantSettings>();
+    }
+
+    public enum AvmpHistoryKind
+    {
+        /// <summary>初回の生成</summary>
+        Generate,
+        /// <summary>再生成(差分の反映)</summary>
+        Regenerate,
+        /// <summary>ロールバック</summary>
+        Rollback,
+    }
+
+    /// <summary>1 回の生成・再生成で、scene 1 つに対して行った操作。</summary>
+    [Serializable]
+    public class AvmpSceneOps
+    {
+        public string variantId;
+        [Tooltip("編集用 scene のパス")]
+        public string scenePath;
+        [Tooltip("置いた Module")]
+        public List<AvmpInstanceRecord> placed = new List<AvmpInstanceRecord>();
+        [Tooltip("取り除いた Module(取り除く前の状態)")]
+        public List<AvmpInstanceRecord> removed = new List<AvmpInstanceRecord>();
+        [Tooltip("操作の後に scene にあった、すべての Module のインスタンスの状態(手で動かした位置なども戻せるように)")]
+        public List<AvmpInstanceRecord> instances = new List<AvmpInstanceRecord>();
+        [Tooltip("操作の後に、アバターにあった Module ではない物(アバタールートからのパス)。次の回との違いをヒントにする")]
+        public List<string> nonModulePaths = new List<string>();
+        [Tooltip("前の回から増えた、Module ではない物(ヒント。戻さない)")]
+        public List<string> nonModuleAdded = new List<string>();
+        [Tooltip("前の回から消えた、Module ではない物(ヒント。戻さない)")]
+        public List<string> nonModuleRemoved = new List<string>();
+    }
+
+    /// <summary>履歴の 1 件(生成・再生成・ロールバック 1 回分)。</summary>
+    [Serializable]
+    public class AvmpHistoryEntry
+    {
+        [Tooltip("日時(yyyy-MM-dd HH:mm:ss)")]
+        public string at;
+        public AvmpHistoryKind kind;
+        [Tooltip("要約(例: Snz: +Hood −Socks)")]
+        public string summary;
+        [Tooltip("操作の後の、入れ外しの設定")]
+        public AvmpSettingsSnapshot settings = new AvmpSettingsSnapshot();
+        public List<AvmpSceneOps> scenes = new List<AvmpSceneOps>();
+    }
+
+    /// <summary>編集用 scene の生成・再生成の履歴(Family ごと)。scene のファイルはコピーせず、操作の記録だけを持つ。</summary>
+    public class AvmpHistory : ScriptableObject
+    {
+        public List<AvmpHistoryEntry> entries = new List<AvmpHistoryEntry>();
+    }
+}
