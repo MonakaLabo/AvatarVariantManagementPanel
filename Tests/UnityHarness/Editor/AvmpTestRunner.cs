@@ -348,6 +348,119 @@ static class AvmpTestRunner
                 foreach (var o in new Object[] { sf, mA, mB, mC }) Object.DestroyImmediate(o);
             }
 
+            // --- v0.9: 編集用 scene の生成・再生成(scene ファイルを使う) ---
+            AvmpEditSceneGenerator.Folder = $"{Dir}/AVMPscenes";
+            try
+            {
+                var gA = new GameObject("GenA");
+                created.Add(gA);
+                var genPrefabA = PrefabUtility.SaveAsPrefabAsset(gA, $"{Dir}/GenA.prefab");
+                var gB = new GameObject("GenB");
+                created.Add(gB);
+                var genPrefabB = PrefabUtility.SaveAsPrefabAsset(gB, $"{Dir}/GenB.prefab");
+                var gf = ScriptableObject.CreateInstance<AvatarFamily>();
+                AssetDatabase.CreateAsset(gf, $"{Dir}/Gen.family.asset");
+                var gmA = ScriptableObject.CreateInstance<AvatarModule>();
+                gmA.prefab = genPrefabA;
+                AssetDatabase.CreateAsset(gmA, $"{Dir}/GenCommon.asset");
+                var gmB = ScriptableObject.CreateInstance<AvatarModule>();
+                gmB.prefab = genPrefabB;
+                AssetDatabase.CreateAsset(gmB, $"{Dir}/GenOutfit.asset");
+                gf.modules.AddRange(new[] { gmA, gmB });
+                gf.commonModules.Add(gmA);
+
+                var srcScene = UnityEditor.SceneManagement.EditorSceneManager.NewScene(UnityEditor.SceneManagement.NewSceneSetup.EmptyScene, UnityEditor.SceneManagement.NewSceneMode.Additive);
+                var gAvatar = new GameObject("GenAvatar");
+                UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(gAvatar, srcScene);
+                gAvatar.AddComponent<VRCAvatarDescriptor>();
+                var gBinding = gAvatar.AddComponent<AvmpVariantBinding>();
+                gBinding.family = gf;
+                gBinding.variantId = "g";
+                UnityEditor.SceneManagement.EditorSceneManager.SaveScene(srcScene, $"{Dir}/GenSrc.unity");
+                UnityEditor.SceneManagement.EditorSceneManager.CloseScene(srcScene, true);
+                var gv = new AvmpVariant { id = "g", displayName = "GenScene", sceneHint = AssetDatabase.LoadAssetAtPath<SceneAsset>($"{Dir}/GenSrc.unity") };
+                gv.modules.Add(gmB);
+                gf.variants.Add(gv);
+                EditorUtility.SetDirty(gf);
+
+                var pre = AvmpEditSceneGenerator.Preview(gf).Single();
+                Check(pre.firstTime && pre.destPath == $"{Dir}/AVMPscenes/GenSrc.unity" && pre.add.Count == 2 && string.IsNullOrEmpty(pre.problem), $"v0.9 generate: preview of the first generation ({pre.destPath} / {pre.problem})");
+                var rep1 = AvmpEditSceneGenerator.Run(gf);
+                Check(rep1.errors.Count == 0, $"v0.9 generate: no errors ({string.Join(" / ", rep1.errors)})");
+                Check(gv.HasEditScene && AssetDatabase.GetAssetPath(gv.sceneHint) == $"{Dir}/AVMPscenes/GenSrc.unity" && AssetDatabase.GetAssetPath(gv.originalScene) == $"{Dir}/GenSrc.unity" && !string.IsNullOrEmpty(gv.generatedAt),
+                    "v0.9 generate: scene is copied and the family points to the copy");
+                Check(gf.history != null && gf.history.entries.Count == 1 && gf.history.entries[0].kind == AvmpHistoryKind.Generate && AssetDatabase.GetAssetPath(gf.history).StartsWith($"{Dir}/AVMPscenes/"),
+                    "v0.9 generate: history asset with one Generate entry");
+                Check(!UnityEngine.SceneManagement.SceneManager.GetSceneByPath($"{Dir}/AVMPscenes/GenSrc.unity").isLoaded, "v0.9 generate: scene opened for the run is closed again");
+                Check(!AvmpEditSceneGenerator.NeedsRegenerate(gf, gv) && !AvmpEditSceneGenerator.Preview(gf).Single().HasChanges, "v0.9 generate: nothing to do right after generating");
+
+                int CountInstances(string path)
+                {
+                    var sc = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(path, UnityEditor.SceneManagement.OpenSceneMode.Additive);
+                    try { return sc.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<AvmpModuleInstance>(true)).Count(); }
+                    finally { UnityEditor.SceneManagement.EditorSceneManager.CloseScene(sc, true); }
+                }
+                Check(CountInstances($"{Dir}/AVMPscenes/GenSrc.unity") == 2 && CountInstances($"{Dir}/GenSrc.unity") == 0, "v0.9 generate: instances are saved in the copy, the original is untouched");
+
+                gv.modules.Remove(gmB);
+                Check(AvmpEditSceneGenerator.NeedsRegenerate(gf, gv) && AvmpEditSceneGenerator.Preview(gf).Single().remove.SequenceEqual(new[] { gmB }), "v0.9 generate: removing a module needs a regeneration");
+                var rep2 = AvmpEditSceneGenerator.Run(gf);
+                Check(rep2.errors.Count == 0 && gf.history.entries.Count == 2 && gf.history.entries[1].kind == AvmpHistoryKind.Regenerate && gf.history.entries[1].summary.Contains("−GenOutfit"),
+                    $"v0.9 generate: regeneration is recorded ({rep2.entry?.summary})");
+                Check(CountInstances($"{Dir}/AVMPscenes/GenSrc.unity") == 1 && gv.removedRecords.Count == 1, "v0.9 generate: regeneration removed the instance and kept its record");
+                Check(AvmpEditSceneGenerator.Preview(gf).Single().HasChanges == false, "v0.9 generate: preview uses the last history entry");
+
+                // 名前を変えても履歴は同じ Module を指す。消したら記録した名前
+                Check(AvmpEditSceneGenerator.ModuleName(gf.history.entries[1].scenes[0].removed[0]) == "GenOutfit", "v0.9 history: module name comes from the asset");
+                var deletedRecord = new AvmpInstanceRecord { module = null, moduleName = "OldName" };
+                Check(AvmpEditSceneGenerator.ModuleName(deletedRecord) == "(削除済み)OldName", "v0.9 history: deleted module shows the recorded name");
+
+                // 同じ名前の scene が既にあると生成しない
+                var gv2 = new AvmpVariant { id = "g2", sceneHint = AssetDatabase.LoadAssetAtPath<SceneAsset>($"{Dir}/GenSrc.unity") };
+                gf.variants.Add(gv2);
+                Check(AvmpEditSceneGenerator.Preview(gf).First(x => x.variant == gv2).problem?.Contains("既にあります") == true, "v0.9 generate: an existing scene with the same name is not overwritten");
+                gf.variants.Remove(gv2);
+            }
+            finally
+            {
+                AvmpEditSceneGenerator.Folder = AvmpEditSceneGenerator.DefaultFolder;
+            }
+
+            // --- v0.9: ビルドでは、置いたインスタンスを使う ---
+            {
+                var bPrefabSrc = new GameObject("BuildPlaced");
+                created.Add(bPrefabSrc);
+                bPrefabSrc.AddComponent<BoxCollider>(); // 空だとビルドの最適化で消されることがある
+                var bPrefab = PrefabUtility.SaveAsPrefabAsset(bPrefabSrc, $"{Dir}/BuildPlaced.prefab");
+                var bf = ScriptableObject.CreateInstance<AvatarFamily>();
+                var bm = ScriptableObject.CreateInstance<AvatarModule>();
+                bm.name = "BuildPlacedModule"; bm.prefab = bPrefab;
+                var gone = ScriptableObject.CreateInstance<AvatarModule>();
+                gone.name = "NotIncluded";
+                bf.modules.AddRange(new[] { bm, gone });
+                bf.commonModules.Add(bm);
+                bf.variants.Add(new AvmpVariant { id = "b" });
+                var built = BuildAvatar(bf, "b", created, null, go =>
+                {
+                    var placedGo = (GameObject)PrefabUtility.InstantiatePrefab(bPrefab, go.transform);
+                    placedGo.name = "MovedByHand";
+                    placedGo.transform.localPosition = new Vector3(0, 1, 0);
+                    placedGo.AddComponent<AvmpModuleInstance>().module = bm;
+                    // 実際のビルドは複製して Prefab を解除してから処理するので、同じ状態にする
+                    PrefabUtility.UnpackPrefabInstance(placedGo, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+                    var stale = new GameObject("StaleInstance");
+                    stale.transform.SetParent(go.transform, false);
+                    stale.AddComponent<BoxCollider>();
+                    stale.AddComponent<AvmpModuleInstance>().module = gone;
+                });
+                var root = built.transform;
+                Check(root.Find("MovedByHand") != null && root.Find("MovedByHand").localPosition == new Vector3(0, 1, 0) && root.Find("BuildPlaced") == null,
+                    $"v0.9 build: the placed instance is used, the prefab is not instantiated again ({string.Join(", ", root.Cast<Transform>().Select(t => t.name + t.localPosition))})");
+                Check(root.Find("StaleInstance") == null, "v0.9 build: an instance of a module that is not included is removed");
+                Check(root.GetComponentsInChildren<AvmpModuleInstance>(true).Length == 0, "v0.9 build: markers are removed");
+                foreach (var o in new Object[] { bf, bm, gone }) Object.DestroyImmediate(o);
+            }
+
             // --- v0.9: 入れ外しの設定の写しと戻し ---
             {
                 var snap = AvmpSettingsSnapshotUtil.Capture(family);
@@ -739,7 +852,7 @@ static class AvmpTestRunner
         Debug.Log("[AvmpTest]\n" + log);
     }
 
-    static VRCAvatarDescriptor BuildAvatar(AvatarFamily family, string variantId, List<GameObject> created, VRCExpressionsMenu menu = null)
+    static VRCAvatarDescriptor BuildAvatar(AvatarFamily family, string variantId, List<GameObject> created, VRCExpressionsMenu menu = null, Action<GameObject> prepare = null)
     {
         var go = new GameObject($"AvmpTestAvatar_{variantId}");
         created.Add(go);
@@ -770,6 +883,7 @@ static class AvmpTestRunner
         var binding = go.AddComponent<AvmpVariantBinding>();
         binding.family = family;
         binding.variantId = variantId;
+        prepare?.Invoke(go);
 
         AvatarProcessor.ProcessAvatar(go);
         return go.GetComponent<VRCAvatarDescriptor>();

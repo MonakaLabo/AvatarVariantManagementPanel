@@ -1,0 +1,248 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using MonakaLabo.AVMP.Editor.Integrate;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace MonakaLabo.AVMP.Editor.EditScene
+{
+    /// <summary>生成・再生成で、scene 1 つに何をするか(確認の画面に出す)。</summary>
+    public class AvmpGeneratePreview
+    {
+        public AvmpVariant variant;
+        /// <summary>初回の生成(元の scene をコピーする)か。</summary>
+        public bool firstTime;
+        public string sourcePath;
+        public string destPath;
+        public readonly List<AvatarModule> add = new List<AvatarModule>();
+        public readonly List<AvatarModule> remove = new List<AvatarModule>();
+        /// <summary>生成できない理由(scene が未設定など)。空なら生成できる。</summary>
+        public string problem;
+
+        public bool HasChanges => firstTime || add.Count > 0 || remove.Count > 0;
+    }
+
+    /// <summary>生成・再生成の結果。</summary>
+    public class AvmpGenerateReport
+    {
+        public AvmpHistoryEntry entry;
+        /// <summary>scene ごとの結果(見出し → メッセージ)。</summary>
+        public readonly List<(string scene, List<string> lines)> scenes = new List<(string, List<string>)>();
+        public readonly List<string> errors = new List<string>();
+    }
+
+    /// <summary>
+    /// 編集用 scene を生成・再生成する(差分の反映)。
+    /// 初回は元の scene を Assets/AVMPscenes/ にコピーし、Family の scene をコピーした方に切り替える。
+    /// scene は開いて反映し、保存する。こちらで開いた scene は閉じる。履歴に 1 件残す。
+    /// </summary>
+    public static class AvmpEditSceneGenerator
+    {
+        public const string DefaultFolder = "Assets/AVMPscenes";
+        /// <summary>編集用 scene と履歴を置くフォルダ(テストのときだけ変える)。</summary>
+        public static string Folder = DefaultFolder;
+
+        /// <summary>何をするかを調べる(何も変えない。scene も開かない)。再生成の増減は、前回の記録と今の設定の違いから出す。</summary>
+        public static List<AvmpGeneratePreview> Preview(AvatarFamily family)
+        {
+            var list = new List<AvmpGeneratePreview>();
+            foreach (var v in family.variants)
+            {
+                var p = new AvmpGeneratePreview { variant = v, firstTime = !v.HasEditScene, sourcePath = ScenePath(v) };
+                list.Add(p);
+                if (p.sourcePath == null)
+                {
+                    p.problem = "scene が設定されていません";
+                    continue;
+                }
+                p.destPath = p.firstTime ? $"{Folder}/{Path.GetFileName(p.sourcePath)}" : p.sourcePath;
+                if (p.firstTime && File.Exists(p.destPath))
+                {
+                    p.problem = $"{p.destPath} が既にあります(別の scene と同じ名前です。どちらかの名前を変えてください)";
+                    continue;
+                }
+                var present = p.firstTime ? new List<AvatarModule>() : PlacedModules(family, v);
+                var wanted = Wanted(family, v);
+                p.add.AddRange(wanted.Where(m => !present.Contains(m)));
+                p.remove.AddRange(present.Where(m => !wanted.Contains(m)));
+            }
+            return list;
+        }
+
+        /// <summary>生成済みで、設定と編集用 scene が食い違っているか(左の scene のカードに印を出す)。</summary>
+        public static bool NeedsRegenerate(AvatarFamily family, AvmpVariant v)
+        {
+            if (!v.HasEditScene) return false;
+            var present = PlacedModules(family, v);
+            var wanted = Wanted(family, v);
+            return wanted.Count != present.Count || wanted.Any(m => !present.Contains(m));
+        }
+
+        /// <summary>
+        /// 生成・再生成する。targets を省くと全 scene。
+        /// 開いている scene に保存していない変更があるときは、呼ぶ前に保存を確認しておくこと(ここでは聞かない)。
+        /// </summary>
+        public static AvmpGenerateReport Run(AvatarFamily family, IEnumerable<AvmpVariant> targets = null)
+        {
+            var report = new AvmpGenerateReport();
+            var previews = Preview(family).Where(p => targets == null || targets.Contains(p.variant)).ToList();
+            var entry = new AvmpHistoryEntry
+            {
+                at = AvmpInstanceRecorder.Now(),
+                kind = previews.All(p => p.firstTime) ? AvmpHistoryKind.Generate : AvmpHistoryKind.Regenerate,
+            };
+            EnsureFolder(Folder);
+            Undo.RecordObject(family, "AVMP: 編集用 scene を生成");
+
+            foreach (var p in previews)
+            {
+                var v = p.variant;
+                var label = string.IsNullOrEmpty(v.displayName) ? v.id : v.displayName;
+                if (!string.IsNullOrEmpty(p.problem))
+                {
+                    report.errors.Add($"{label}: {p.problem}");
+                    continue;
+                }
+
+                if (p.firstTime)
+                {
+                    if (!AssetDatabase.CopyAsset(p.sourcePath, p.destPath))
+                    {
+                        report.errors.Add($"{label}: {p.sourcePath} を {p.destPath} にコピーできませんでした");
+                        continue;
+                    }
+                }
+
+                var scene = SceneManager.GetSceneByPath(p.destPath);
+                var opened = false;
+                try
+                {
+                    if (!scene.isLoaded)
+                    {
+                        scene = EditorSceneManager.OpenScene(p.destPath, OpenSceneMode.Additive);
+                        opened = true;
+                    }
+                    var avatar = AvmpIntegrationScanner.FindAvatar(scene, family, v, new SceneScan());
+                    if (avatar == null)
+                    {
+                        report.errors.Add($"{label}: {p.destPath} にアバターが見つかりません");
+                        continue;
+                    }
+                    var result = AvmpSceneSync.Sync(family, v, avatar.gameObject, LastOps(family, v));
+                    EditorSceneManager.SaveScene(scene);
+                    if (p.firstTime)
+                    {
+                        v.originalScene = v.sceneHint;
+                        v.sceneHint = AssetDatabase.LoadAssetAtPath<SceneAsset>(p.destPath);
+                    }
+                    v.generatedAt = entry.at;
+                    entry.scenes.Add(result.ops);
+
+                    var lines = new List<string>();
+                    if (p.firstTime) lines.Add($"{p.sourcePath} をコピーして作りました");
+                    lines.Add(Describe(result.ops));
+                    lines.AddRange(result.messages);
+                    report.scenes.Add(($"{label}({p.destPath})", lines));
+                }
+                catch (Exception e)
+                {
+                    report.errors.Add($"{label}: {e.Message}");
+                }
+                finally
+                {
+                    if (opened && scene.isLoaded) EditorSceneManager.CloseScene(scene, true);
+                }
+            }
+
+            if (entry.scenes.Count > 0)
+            {
+                entry.settings = AvmpSettingsSnapshotUtil.Capture(family);
+                entry.summary = Summary(family, entry);
+                EnsureHistory(family).entries.Add(entry);
+                EditorUtility.SetDirty(family.history);
+                report.entry = entry;
+            }
+            EditorUtility.SetDirty(family);
+            AssetDatabase.SaveAssets();
+            AvmpOriginalSceneWarning.Invalidate();
+            return report;
+        }
+
+        /// <summary>Family の履歴のアセット(なければ Assets/AVMPscenes/{Family 名}_History.asset を作る)。</summary>
+        public static AvmpHistory EnsureHistory(AvatarFamily family)
+        {
+            if (family.history != null) return family.history;
+            EnsureFolder(Folder);
+            var h = ScriptableObject.CreateInstance<AvmpHistory>();
+            AssetDatabase.CreateAsset(h, AssetDatabase.GenerateUniqueAssetPath($"{Folder}/{family.name}_History.asset"));
+            family.history = h;
+            EditorUtility.SetDirty(family);
+            return h;
+        }
+
+        static void EnsureFolder(string folder)
+        {
+            if (AssetDatabase.IsValidFolder(folder)) return;
+            var parent = Path.GetDirectoryName(folder)?.Replace('\\', '/');
+            if (!string.IsNullOrEmpty(parent)) EnsureFolder(parent);
+            AssetDatabase.CreateFolder(parent, Path.GetFileName(folder));
+        }
+
+        /// <summary>この scene の、最後の生成・再生成・ロールバックの操作(なければ null)。</summary>
+        public static AvmpSceneOps LastOps(AvatarFamily family, AvmpVariant v)
+        {
+            if (family.history == null) return null;
+            for (var i = family.history.entries.Count - 1; i >= 0; i--)
+            {
+                var ops = family.history.entries[i].scenes.FirstOrDefault(s => s.variantId == v.id);
+                if (ops != null) return ops;
+            }
+            return null;
+        }
+
+        /// <summary>前回の操作の後に、編集用 scene にあったはずの Module。</summary>
+        static List<AvatarModule> PlacedModules(AvatarFamily family, AvmpVariant v)
+        {
+            var ops = LastOps(family, v);
+            return ops == null ? new List<AvatarModule>() : ops.instances.Select(r => r.module).Where(m => m != null).Distinct().ToList();
+        }
+
+        /// <summary>編集用 scene に置くはずの Module(Prefab のあるもの)。</summary>
+        static List<AvatarModule> Wanted(AvatarFamily family, AvmpVariant v) =>
+            family.ResolveModules(v).Where(m => m.prefab != null).Distinct().ToList();
+
+        static string ScenePath(AvmpVariant v)
+        {
+            var path = v.sceneHint != null ? AssetDatabase.GetAssetPath(v.sceneHint) : null;
+            return string.IsNullOrEmpty(path) || !path.EndsWith(".unity") ? null : path;
+        }
+
+        /// <summary>1 つの scene の操作の説明(例: 置いた 3 / 取り除いた 1)。</summary>
+        public static string Describe(AvmpSceneOps ops)
+        {
+            var parts = new List<string>();
+            if (ops.placed.Count > 0) parts.Add("置いた: " + string.Join(", ", ops.placed.Select(ModuleName)));
+            if (ops.removed.Count > 0) parts.Add("取り除いた: " + string.Join(", ", ops.removed.Select(ModuleName)));
+            if (parts.Count == 0) parts.Add("変更なし");
+            return string.Join(" / ", parts);
+        }
+
+        /// <summary>要約(例: Snz: +Hood −Socks / aftersex: +Hood)。</summary>
+        public static string Summary(AvatarFamily family, AvmpHistoryEntry entry) =>
+            string.Join(" / ", entry.scenes.Select(s =>
+            {
+                var v = family.FindVariant(s.variantId);
+                var name = v == null ? s.variantId : string.IsNullOrEmpty(v.displayName) ? v.id : v.displayName;
+                var changes = s.placed.Select(r => "+" + ModuleName(r)).Concat(s.removed.Select(r => "−" + ModuleName(r))).ToList();
+                return $"{name}: {(changes.Count == 0 ? "変更なし" : string.Join(" ", changes))}";
+            }));
+
+        /// <summary>記録の Module の名前。今の名前を出し、Module を消していたときだけ記録した時点の名前。</summary>
+        public static string ModuleName(AvmpInstanceRecord r) =>
+            r.module != null ? r.module.name : $"(削除済み){r.moduleName ?? r.objectName}";
+    }
+}

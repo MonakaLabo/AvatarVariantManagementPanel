@@ -1,0 +1,212 @@
+using System.Collections.Generic;
+using System.Linq;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+
+namespace MonakaLabo.AVMP.Editor.EditScene
+{
+    /// <summary>
+    /// 編集用 scene の生成・再生成のウィザード(内容の確認 → 結果)。
+    /// 確認の画面では scene を開かず、前回の記録と今の設定の違いを出す。実行すると scene を開いて差分を反映し、保存する。
+    /// </summary>
+    public class AvmpGenerateWindow : EditorWindow
+    {
+        public enum Step { Confirm, Done }
+
+        public AvatarFamily family;
+        public Step step;
+        /// <summary>生成・再生成する scene(variant id)</summary>
+        public List<string> selectedIds = new List<string>();
+
+        /// <summary>テスト用: OnGUI が例外なく最後まで描画された回数。</summary>
+        public static int CompletedGuiCount;
+
+        static readonly string[] StepTitles = { "内容の確認", "結果" };
+        static readonly Color AddColor = new Color(0.45f, 0.75f, 1f);
+        static readonly Color RemoveColor = new Color(1f, 0.55f, 0.35f);
+
+        List<AvmpGeneratePreview> _previews = new List<AvmpGeneratePreview>();
+        AvmpGenerateReport _report;
+        Vector2 _scroll;
+
+        public static AvmpGenerateWindow Open(AvatarFamily family)
+        {
+            var w = GetWindow<AvmpGenerateWindow>();
+            w.titleContent = new GUIContent("AVMP 編集用 scene");
+            w.minSize = new Vector2(520, 360);
+            w.family = family;
+            w.step = Step.Confirm;
+            w._report = null;
+            w.Refresh(true);
+            return w;
+        }
+
+        /// <summary>確認の内容を作り直す。selectDefaults なら、変更のある scene を選んだ状態にする。</summary>
+        public void Refresh(bool selectDefaults)
+        {
+            _previews = family != null ? AvmpEditSceneGenerator.Preview(family) : new List<AvmpGeneratePreview>();
+            if (selectDefaults)
+            {
+                selectedIds = _previews.Where(p => p.HasChanges && string.IsNullOrEmpty(p.problem)).Select(p => p.variant.id).ToList();
+            }
+        }
+
+        void OnGUI()
+        {
+            if (family == null)
+            {
+                EditorGUILayout.HelpBox("AVMP ウィンドウの「編集用 scene を生成」から開いてください。", MessageType.Info);
+                CompletedGuiCount++;
+                return;
+            }
+            if (Event.current.type == EventType.Layout && step == Step.Confirm) Refresh(false);
+
+            DrawStepBar();
+            _scroll = EditorGUILayout.BeginScrollView(_scroll);
+            if (step == Step.Confirm) DrawConfirm();
+            else DrawDone();
+            EditorGUILayout.EndScrollView();
+            DrawNavigation();
+            CompletedGuiCount++;
+        }
+
+        void DrawStepBar()
+        {
+            using (new EditorGUILayout.HorizontalScope(EditorStyles.helpBox))
+            {
+                for (var i = 0; i < StepTitles.Length; i++)
+                {
+                    var current = (int)step == i;
+                    var done = (int)step > i;
+                    var style = new GUIStyle(current ? EditorStyles.boldLabel : EditorStyles.label) { alignment = TextAnchor.MiddleCenter };
+                    if (!current && !done) style.normal.textColor = Color.gray;
+                    GUILayout.Label($"{(done ? "✔" : (i + 1).ToString())} {StepTitles[i]}", style);
+                    if (i < StepTitles.Length - 1) GUILayout.Label("›", EditorStyles.centeredGreyMiniLabel, GUILayout.Width(12));
+                }
+            }
+        }
+
+        static void Heading(string title, string instruction)
+        {
+            EditorGUILayout.Space(4);
+            EditorGUILayout.LabelField(title, new GUIStyle(EditorStyles.boldLabel) { fontSize = 14 }, GUILayout.Height(20));
+            EditorGUILayout.LabelField(instruction, EditorStyles.wordWrappedLabel);
+            EditorGUILayout.Space(6);
+        }
+
+        // ======================= 1. 内容の確認 =======================
+
+        void DrawConfirm()
+        {
+            var first = _previews.Any(p => p.firstTime);
+            Heading(first ? "ステップ 1 / 2  編集用 scene を生成" : "ステップ 1 / 2  再生成",
+                first
+                    ? $"scene をコピーして {AvmpEditSceneGenerator.Folder}/ に編集用 scene を作り、入っている Module の Prefab を置きます。以後は編集用 scene を開いて作業します(元の scene はそのまま残りますが、使いません)。"
+                    : "Module の入れ外しを、編集用 scene に反映します。入った Module は置き、外れた Module は取り除きます(位置などの変更は記録して、また入れたときに戻します)。ほかの物には触りません。");
+
+            foreach (var p in _previews) DrawPreview(p);
+
+            EditorGUILayout.Space(4);
+            EditorGUILayout.HelpBox("実行すると、対象の scene を開いて反映し、保存します。開いている scene に保存していない変更があるときは、先に保存するか聞きます。\n記録は履歴に残り、あとから見たり戻したりできます。", MessageType.None);
+        }
+
+        void DrawPreview(AvmpGeneratePreview p)
+        {
+            var v = p.variant;
+            var label = string.IsNullOrEmpty(v.displayName) ? v.id : v.displayName;
+            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            {
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    var can = string.IsNullOrEmpty(p.problem) && p.HasChanges;
+                    using (new EditorGUI.DisabledScope(!can))
+                    {
+                        var on = selectedIds.Contains(v.id);
+                        var now = EditorGUILayout.ToggleLeft(label, on && can, EditorStyles.boldLabel);
+                        if (now != on)
+                        {
+                            if (now) selectedIds.Add(v.id);
+                            else selectedIds.Remove(v.id);
+                        }
+                    }
+                }
+                if (!string.IsNullOrEmpty(p.problem))
+                {
+                    EditorGUILayout.HelpBox(p.problem, MessageType.Error);
+                    return;
+                }
+                var what = p.firstTime ? $"新しく作る: {p.sourcePath} → {p.destPath}" : $"再生成: {p.destPath}";
+                if (!p.firstTime && !p.HasChanges) what += "(変更なし)";
+                EditorGUILayout.LabelField(what, EditorStyles.wordWrappedMiniLabel);
+                if (!string.IsNullOrEmpty(v.generatedAt)) EditorGUILayout.LabelField($"前回: {v.generatedAt}", EditorStyles.miniLabel);
+                ModuleLine("+ 置く", p.add, AddColor);
+                ModuleLine("− 取り除く", p.remove, RemoveColor);
+            }
+        }
+
+        static void ModuleLine(string title, List<AvatarModule> modules, Color color)
+        {
+            if (modules.Count == 0) return;
+            var style = new GUIStyle(EditorStyles.wordWrappedLabel) { normal = { textColor = color } };
+            EditorGUILayout.LabelField($"{title}({modules.Count}): {string.Join(", ", modules.Select(m => m.name))}", style);
+        }
+
+        // ======================= 2. 結果 =======================
+
+        void DrawDone()
+        {
+            Heading("ステップ 2 / 2  結果", "編集用 scene に反映して保存しました。AVMP ウィンドウの scene のカードから開けます。");
+            if (_report == null) return;
+            foreach (var e in _report.errors) EditorGUILayout.HelpBox(e, MessageType.Error);
+            foreach (var (scene, lines) in _report.scenes)
+            {
+                using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+                {
+                    EditorGUILayout.LabelField(scene, EditorStyles.boldLabel);
+                    foreach (var l in lines) EditorGUILayout.LabelField(l, EditorStyles.wordWrappedLabel);
+                }
+            }
+            if (_report.entry != null) EditorGUILayout.LabelField($"履歴に記録しました: {_report.entry.at}  {_report.entry.summary}", EditorStyles.wordWrappedMiniLabel);
+        }
+
+        // ======================= ナビゲーション =======================
+
+        void DrawNavigation()
+        {
+            using (new EditorGUILayout.HorizontalScope(EditorStyles.helpBox))
+            {
+                GUILayout.FlexibleSpace();
+                if (step == Step.Confirm)
+                {
+                    if (GUILayout.Button("キャンセル", GUILayout.Width(100), GUILayout.Height(26))) Close();
+                    var targets = _previews.Where(p => selectedIds.Contains(p.variant.id) && string.IsNullOrEmpty(p.problem) && p.HasChanges).Select(p => p.variant).ToList();
+                    using (new EditorGUI.DisabledScope(targets.Count == 0))
+                    {
+                        if (GUILayout.Button($"実行({targets.Count} scene)", GUILayout.Width(160), GUILayout.Height(26)))
+                        {
+                            Execute(targets);
+                            GUIUtility.ExitGUI();
+                        }
+                    }
+                }
+                else if (GUILayout.Button("閉じる", GUILayout.Width(100), GUILayout.Height(26))) Close();
+            }
+        }
+
+        void Execute(List<AvmpVariant> targets)
+        {
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            try
+            {
+                EditorUtility.DisplayProgressBar("AVMP", "編集用 scene に反映しています…", 0.5f);
+                _report = AvmpEditSceneGenerator.Run(family, targets);
+                step = Step.Done;
+            }
+            finally
+            {
+                EditorUtility.ClearProgressBar();
+            }
+        }
+    }
+}

@@ -127,6 +127,19 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 AvmpEdit.SyncLibrary(family);
             }
 
+            // 元の scene(編集用 scene を作る前の scene)を開いていたら警告
+            foreach (var (scene, _, v) in EditScene.AvmpOriginalSceneWarning.LoadedOriginals(family))
+            {
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    EditorGUILayout.HelpBox(EditScene.AvmpOriginalSceneWarning.Message(scene, v), MessageType.Warning);
+                    if (GUILayout.Button("編集用を開く", GUILayout.Width(90), GUILayout.Height(38)))
+                    {
+                        EditScene.AvmpOriginalSceneWarning.OpenEditScene(v);
+                        GUIUtility.ExitGUI();
+                    }
+                }
+            }
             EditorGUILayout.Space(2);
             DrawCards();
 

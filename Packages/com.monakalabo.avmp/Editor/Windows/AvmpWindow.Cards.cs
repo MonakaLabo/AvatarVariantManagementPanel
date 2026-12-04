@@ -39,6 +39,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
         static readonly Color SelectedBorder = new Color(1f, 1f, 1f, 0.8f);
         static readonly Color Divider = new Color(0.5f, 0.5f, 0.5f, 0.8f);
         static readonly Color Red = new Color(1f, 0.35f, 0.35f);
+        static readonly Color EditSceneStale = new Color(1f, 0.7f, 0.25f);
 
         const float LineH = 16;
         const float ModuleCardW = 220;
@@ -48,6 +49,8 @@ namespace MonakaLabo.AVMP.Editor.Windows
         /// <summary>カードの情報(Layout のときだけ作り直し、Repaint では使い回す)</summary>
         List<AvmpModuleInfo> _cardInfos = new List<AvmpModuleInfo>();
         readonly Dictionary<AvmpVariant, (int total, int individual)> _sceneBits = new Dictionary<AvmpVariant, (int, int)>();
+        /// <summary>編集用 scene の再生成が必要な scene(Layout のときだけ作り直す)</summary>
+        readonly HashSet<AvmpVariant> _needsRegenerate = new HashSet<AvmpVariant>();
         int _commonBits;
         bool _pickerOpen;
         /// <summary>「既存の Module アセットを追加…」の Object Picker を見分ける番号(ほかの欄と重ならない値)</summary>
@@ -84,6 +87,11 @@ namespace MonakaLabo.AVMP.Editor.Windows
             foreach (var v in family.variants)
             {
                 _sceneBits[v] = (AvmpValidator.CountSyncedBits(family, v), AvmpValidator.CountIndividualSyncedBits(family, v));
+            }
+            _needsRegenerate.Clear();
+            foreach (var v in family.variants)
+            {
+                if (EditScene.AvmpEditSceneGenerator.NeedsRegenerate(family, v)) _needsRegenerate.Add(v);
             }
         }
 
@@ -128,6 +136,14 @@ namespace MonakaLabo.AVMP.Editor.Windows
                     : string.IsNullOrEmpty(v.knownBlueprintId) ? "Blueprint ID: 未設定"
                     : (duplicate ? "⚠ 重複: " : "Blueprint ID: ") + v.knownBlueprintId;
                 GUI.Label(new Rect(x, r.y + 4 + LineH * 2, w, LineH), new GUIContent(bp, string.IsNullOrEmpty(v.knownBlueprintId) ? "右クリック →「Blueprint ID を確認」" : v.knownBlueprintId), bpStyle);
+                // 編集用 scene の状態
+                var regen = _needsRegenerate.Contains(v);
+                var esStyle = new GUIStyle(EditorStyles.miniLabel);
+                if (regen) esStyle.normal.textColor = EditSceneStale;
+                var es = !v.HasEditScene ? new GUIContent("編集用 scene: まだ生成していません", "左下の「編集用 scene を生成…」で作ります")
+                    : regen ? new GUIContent("⟳ 再生成が必要です", "Module の入れ外しを変えたので、編集用 scene に反映してください(左下の「再生成…」)")
+                    : new GUIContent($"編集用 scene: {v.generatedAt}", "編集用 scene を最後に生成・再生成した日時");
+                GUI.Label(new Rect(x, r.y + 4 + LineH * 3, w, LineH), es, esStyle);
 
                 if (Event.current.type == EventType.ContextClick && r.Contains(Event.current.mousePosition))
                 {
@@ -146,7 +162,24 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 EditorGUILayout.HelpBox("scene がありません。下の欄に scene ファイルを入れて追加してください。", MessageType.None);
             }
             DrawAddScene();
+            DrawGenerateButton();
             EditorGUILayout.EndScrollView();
+        }
+
+        /// <summary>編集用 scene の生成・再生成のウィザードを開くボタン。</summary>
+        void DrawGenerateButton()
+        {
+            if (family.variants.Count == 0) return;
+            EditorGUILayout.Space(4);
+            var notYet = family.variants.Count(v => !v.HasEditScene);
+            var label = notYet > 0 ? new GUIContent($"編集用 scene を生成…({notYet})", "scene をコピーして編集用 scene を作り、入っている Module を置きます(確認してから実行)")
+                : _needsRegenerate.Count > 0 ? new GUIContent($"再生成…({_needsRegenerate.Count})", "Module の入れ外しを、編集用 scene に反映します(確認してから実行)")
+                : new GUIContent("再生成…", "編集用 scene は設定どおりです(押すと内容を確認できます)");
+            if (GUILayout.Button(label, GUILayout.Height(24)))
+            {
+                EditScene.AvmpGenerateWindow.Open(family);
+                GUIUtility.ExitGUI();
+            }
         }
 
         /// <summary>scene を Family に追加する欄(scene ファイルを入れると追加)。</summary>

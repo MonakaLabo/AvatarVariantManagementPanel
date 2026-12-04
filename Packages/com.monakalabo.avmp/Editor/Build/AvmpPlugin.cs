@@ -45,6 +45,23 @@ namespace MonakaLabo.AVMP.Editor.Build
                 ApplyBase(avatarRoot.GetComponent<VRCAvatarDescriptor>(), family);
             }
 
+            // 編集用 scene に置いた Module のインスタンス。入っている Module はこれを使い(Prefab から生成しない)、
+            // 入っていない Module のものは取り除く(再生成していないときのため)
+            var wanted = family.ResolveModules(variant).ToList();
+            var placed = new Dictionary<AvatarModule, GameObject>();
+            foreach (var inst in avatarRoot.GetComponentsInChildren<AvmpModuleInstance>(true))
+            {
+                if (inst == null) continue;
+                var go = inst.gameObject;
+                if (inst.module == null || !wanted.Contains(inst.module) || placed.ContainsKey(inst.module))
+                {
+                    Debug.LogWarning($"[AVMP] '{go.name}' は入っていない Module のインスタンスなので、ビルドでは取り除きます(AVMP ウィンドウで再生成してください)");
+                    Object.DestroyImmediate(go);
+                    continue;
+                }
+                placed[inst.module] = go;
+                Object.DestroyImmediate(inst);
+            }
 
             foreach (var module in family.ResolveModules(variant))
             {
@@ -54,7 +71,11 @@ namespace MonakaLabo.AVMP.Editor.Build
                 AddLayers(go, module);
                 AddMenus(go, module, family, avatarRoot.GetComponent<VRCAvatarDescriptor>());
 
-                if (module.prefab != null)
+                if (placed.TryGetValue(module, out var placedInstance))
+                {
+                    Retarget(placedInstance, module, avatarRoot.GetComponent<VRCAvatarDescriptor>());
+                }
+                else if (module.prefab != null)
                 {
                     // 元のシーンと同じ親・同じ名前で置く(FX のアニメーションが参照するパスを保つ)
                     var parent = string.IsNullOrEmpty(module.prefabParentPath) ? null : avatarRoot.transform.Find(module.prefabParentPath);

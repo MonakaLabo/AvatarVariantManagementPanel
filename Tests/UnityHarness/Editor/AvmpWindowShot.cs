@@ -72,6 +72,12 @@ static class AvmpWindowShot
 
     static void Plan(AvatarFamily family, string[] a)
     {
+        // 4列目が "Generate" なら、編集用 scene の生成ウィザード(確認の画面)を撮る
+        if (a.Length > 3 && a[3] == "Generate")
+        {
+            PlanGenerate(family, a);
+            return;
+        }
         AvmpWindow w = null;
         var name = a[0];
         Steps.Enqueue(() =>
@@ -107,6 +113,27 @@ static class AvmpWindowShot
             File.AppendAllText($"{OutDir}/log.txt", $"{name}: {pos}\n");
             try { w.Close(); }
             catch { UnityEngine.Object.DestroyImmediate(w); }
+        });
+    }
+
+    static void PlanGenerate(AvatarFamily family, string[] a)
+    {
+        MonakaLabo.AVMP.Editor.EditScene.AvmpGenerateWindow g = null;
+        var name = a[0];
+        Steps.Enqueue(() =>
+        {
+            g = MonakaLabo.AVMP.Editor.EditScene.AvmpGenerateWindow.Open(family);
+            g.position = new Rect(60, 60, float.Parse(a[1]), float.Parse(a[2]));
+            g.Repaint();
+        });
+        Steps.Enqueue(() => g.Repaint());
+        Steps.Enqueue(() =>
+        {
+            var tex = Grab(g, g.position);
+            File.WriteAllBytes($"{OutDir}/{name}.png", tex.EncodeToPNG());
+            UnityEngine.Object.DestroyImmediate(tex);
+            File.AppendAllText($"{OutDir}/log.txt", $"{name}: {g.position}\n");
+            g.Close();
         });
     }
 
