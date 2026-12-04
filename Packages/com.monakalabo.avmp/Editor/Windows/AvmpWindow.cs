@@ -12,12 +12,12 @@ namespace MonakaLabo.AVMP.Editor.Windows
     /// AVMP のメイン画面(設計書 5.1)。
     /// 1段目: 管理画面 / scene の追加・共通 Module の編集、2段目: Parameter / Menu / Layer / Prefab。
     /// </summary>
-    public class AvmpWindow : EditorWindow
+    public partial class AvmpWindow : EditorWindow
     {
-        public enum TopTab { Manage, Edit }
+        public enum TopTab { Cards, Manage, Edit }
         public enum SubTab { Parameter, Menu, Layer, Prefab }
 
-        static readonly string[] TopLabels = { "管理画面", "sceneの追加・共通Moduleの編集" };
+        static readonly string[] TopLabels = { "Module(新画面)", "管理画面", "sceneの追加・共通Moduleの編集" };
         static readonly string[] SubLabels = { "Parameter", "Menu", "Layer", "Prefab" };
 
         // 上書き中の表示色
@@ -132,10 +132,11 @@ namespace MonakaLabo.AVMP.Editor.Windows
             }
 
             top = (TopTab)GUILayout.Toolbar((int)top, TopLabels, GUILayout.Height(26));
-            sub = (SubTab)GUILayout.Toolbar((int)sub, SubLabels);
+            if (top != TopTab.Cards) sub = (SubTab)GUILayout.Toolbar((int)sub, SubLabels);
             EditorGUILayout.Space(4);
 
-            if (top == TopTab.Manage) DrawManage();
+            if (top == TopTab.Cards) DrawCards();
+            else if (top == TopTab.Manage) DrawManage();
             else DrawEdit();
 
             DrawFooter();

@@ -452,6 +452,10 @@ static class AvmpTestRunner
             }
             try
             {
+                w.top = AvmpWindow.TopTab.Cards; w.commonSelected = true; Draw("cards / common");
+                w.commonSelected = false; w.selectedVariantId = "b"; Draw("cards / scene b");
+                w.selectedVariantId = "missing"; Draw("cards / unknown scene falls back to common");
+                Check(w.commonSelected, "cards: unknown scene selects the common card");
                 w.top = AvmpWindow.TopTab.Manage; w.sub = AvmpWindow.SubTab.Parameter; w.selectedVariantId = null; Draw("manage / no scene");
                 AvmpEdit.SetOverride(family, va, commonA, AvmpOverrideField.Synced, 0);
                 w.selectedVariantId = "a"; Draw("manage / scene a (with override)");

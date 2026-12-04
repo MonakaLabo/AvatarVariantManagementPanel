@@ -82,6 +82,7 @@ static class AvmpWindowShot
             w.top = (AvmpWindow.TopTab)Enum.Parse(typeof(AvmpWindow.TopTab), a[3]);
             w.sub = (AvmpWindow.SubTab)Enum.Parse(typeof(AvmpWindow.SubTab), a[4]);
             w.selectedVariantId = a.Length > 5 && a[5].Length > 0 ? a[5] : null;
+            w.commonSelected = w.selectedVariantId == null;
             w.editingModule = a.Length > 6 && a[6].Length > 0
                 ? family.commonModules.Concat(family.variants.SelectMany(v => v.modules)).FirstOrDefault(m => m != null && m.name == a[6])
                 : null;
