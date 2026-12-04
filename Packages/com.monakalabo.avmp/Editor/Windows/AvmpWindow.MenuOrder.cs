@@ -105,8 +105,10 @@ namespace MonakaLabo.AVMP.Editor.Windows
             if (Event.current.type == EventType.Repaint) EditorGUI.DrawRect(new Rect(rect.x, rect.y, 4, rect.height), color);
             var label = new Rect(rect.x + 8, rect.y, rect.width - 8 - (r.moveFrom ? 24 : 0), rect.height);
             var kind = r.module == null ? (r.moveFrom ? "移す" : "Module ではない") : r.isCommon ? "共通" : "scene";
-            var detail = r.module != null && (r.names.Count > 1 || r.names[0] != r.module.name) ? "  — " + string.Join(", ", r.names) : "";
-            EditorGUI.LabelField(label, new GUIContent($"{r.Label}{detail}", $"{kind}。入れる項目: {string.Join(", ", r.names)}"));
+            // 行には項目名(なければ Module 名)だけ。カーソルを乗せると Module 名・移す元・種類
+            var shown = r.names.Count > 0 ? string.Join(", ", r.names) : r.module != null ? r.module.name : r.itemName;
+            var detail = r.module != null && (r.names.Count > 1 || r.names[0] != r.module.name) ? " — " + string.Join(", ", r.names) : "";
+            EditorGUI.LabelField(label, new GUIContent(shown, $"{r.Label}{detail}\n{kind}"));
             if (r.moveFrom && GUI.Button(new Rect(rect.xMax - 20, rect.y, 20, rect.height), new GUIContent("×", "移すのをやめる"), EditorStyles.miniButton))
             {
                 AvmpMenuOrderModel.RemoveMove(family, path, r.itemName);
