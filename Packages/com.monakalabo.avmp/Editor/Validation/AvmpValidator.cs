@@ -42,6 +42,7 @@ namespace MonakaLabo.AVMP.Editor.Validation
             CheckParameterConsistency(allModules, issues);
             foreach (var variant in family.variants) CheckVariant(family, variant, issues);
             CheckBlueprints(family, issues);
+            EditScene.AvmpEditSceneCheck.Check(family, issues);
 
             return issues;
         }

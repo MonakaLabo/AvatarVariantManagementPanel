@@ -178,6 +178,11 @@ namespace MonakaLabo.AVMP.Editor.Windows
         void SceneCardMenu(AvmpVariant v)
         {
             var menu = new GenericMenu();
+            if (v.HasEditScene && v.sceneHint != null)
+            {
+                menu.AddItem(new GUIContent("編集用 scene を開く"), false, () => EditScene.AvmpOriginalSceneWarning.OpenEditScene(v));
+                menu.AddSeparator("");
+            }
             var count = v.parameterOverrides.Count;
             if (count > 0)
             {

@@ -410,6 +410,41 @@ static class AvmpTestRunner
                 Check(CountInstances($"{Dir}/AVMPscenes/GenSrc.unity") == 1 && gv.removedRecords.Count == 1, "v0.9 generate: regeneration removed the instance and kept its record");
                 Check(AvmpEditSceneGenerator.Preview(gf).Single().HasChanges == false, "v0.9 generate: preview uses the last history entry");
 
+                // 検証: 閉じているときは記録と設定を比べる
+                bool HasIssue(AvmpSeverity sev, string text) => AvmpValidator.Validate(gf).Any(i => i.severity == sev && i.message.Contains(text));
+                Check(!HasIssue(AvmpSeverity.Warning, "GenScene:"), "v0.9 check: no edit scene warning when it matches");
+                gv.modules.Add(gmB);
+                Check(HasIssue(AvmpSeverity.Warning, "反映されていません"), "v0.9 check: closed edit scene that needs a regeneration is warned");
+                gv.modules.Remove(gmB);
+                // 開いているときは中を見る(残った・重複・足りない)
+                var openSc = UnityEditor.SceneManagement.EditorSceneManager.OpenScene($"{Dir}/AVMPscenes/GenSrc.unity", UnityEditor.SceneManagement.OpenSceneMode.Additive);
+                try
+                {
+                    var openAvatar = openSc.GetRootGameObjects().First(r => r.name == "GenAvatar");
+                    var keptA = AvmpSceneSync.Instances(openAvatar).Single(i => i.module == gmA);
+                    var dupA = UnityEngine.Object.Instantiate(keptA.gameObject, openAvatar.transform);
+                    var stray = new GameObject("Stray");
+                    stray.transform.SetParent(openAvatar.transform);
+                    stray.AddComponent<AvmpModuleInstance>().module = gmB;
+                    AvmpEditSceneCheck.ClearCache();
+                    Check(HasIssue(AvmpSeverity.Warning, "残っています: GenOutfit"), "v0.9 check: an instance of a not-included module is warned");
+                    Check(HasIssue(AvmpSeverity.Warning, "GenCommon のインスタンスが 2 個"), "v0.9 check: duplicate instances are warned");
+                    UnityEngine.Object.DestroyImmediate(dupA);
+                    // Prefab のインスタンスの GameObject を消すと後のテストの Undo が乱れるので、目印だけ外す
+                    UnityEngine.Object.DestroyImmediate(keptA);
+                    AvmpEditSceneCheck.ClearCache();
+                    Check(HasIssue(AvmpSeverity.Warning, "置かれていません: GenCommon"), "v0.9 check: a missing instance is warned");
+                }
+                finally
+                {
+                    UnityEditor.SceneManagement.EditorSceneManager.CloseScene(openSc, true);
+                    AvmpEditSceneCheck.ClearCache();
+                }
+                var keepHint = gv.sceneHint;
+                gv.sceneHint = null;
+                Check(HasIssue(AvmpSeverity.Error, "編集用 scene が見つかりません"), "v0.9 check: a lost edit scene is an error");
+                gv.sceneHint = keepHint;
+
                 // 名前を変えても履歴は同じ Module を指す。消したら記録した名前
                 Check(AvmpEditSceneGenerator.ModuleName(gf.history.entries[1].scenes[0].removed[0]) == "GenOutfit", "v0.9 history: module name comes from the asset");
                 var deletedRecord = new AvmpInstanceRecord { module = null, moduleName = "OldName" };

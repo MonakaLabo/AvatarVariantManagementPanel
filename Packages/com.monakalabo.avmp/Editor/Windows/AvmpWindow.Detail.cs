@@ -305,6 +305,18 @@ namespace MonakaLabo.AVMP.Editor.Windows
                     EditorUtility.SetDirty(family);
                 }
             }
+            if (v.HasEditScene)
+            {
+                using (new EditorGUI.DisabledScope(true))
+                using (new LabelWidthScope(70))
+                {
+                    EditorGUILayout.ObjectField(new GUIContent("元の scene", "編集用 scene を作る前の scene(もう使いません)"), v.originalScene, typeof(SceneAsset), false);
+                }
+                using (new EditorGUI.DisabledScope(v.sceneHint == null))
+                {
+                    if (GUILayout.Button("編集用 scene を開く")) EditScene.AvmpOriginalSceneWarning.OpenEditScene(v);
+                }
+            }
             using (new EditorGUILayout.HorizontalScope())
             {
                 if (GUILayout.Button(new GUIContent("AVMP Variant を付ける", "シーンを開き、アバターに AVMP Variant を付ける(保存はしない)"))) _message = AvmpEdit.AttachToScene(family, v);
