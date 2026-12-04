@@ -59,7 +59,10 @@ namespace MonakaLabo.AVMP.Editor.Windows
         [MenuItem("Tools/AVMP/Panel")]
         public static AvmpWindow Open()
         {
-            var w = GetWindow<AvmpWindow>();
+            // 詳細ウィンドウも同じ型なので、一覧のウィンドウだけを探す
+            var w = Resources.FindObjectsOfTypeAll<AvmpWindow>().FirstOrDefault(x => !x.detailOnly) ?? CreateWindow<AvmpWindow>();
+            w.Show();
+            w.Focus();
             w.titleContent = new GUIContent("AVMP", EditorGUIUtility.IconContent("SceneAsset Icon").image);
             w.minSize = new Vector2(720, 400);
             return w;
@@ -108,6 +111,12 @@ namespace MonakaLabo.AVMP.Editor.Windows
 
         void OnGUI()
         {
+            if (detailOnly)
+            {
+                DrawDetailWindow();
+                CompletedGuiCount++;
+                return;
+            }
             using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
             {
                 EditorGUILayout.LabelField("Family", GUILayout.Width(44));

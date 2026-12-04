@@ -129,11 +129,11 @@ namespace MonakaLabo.AVMP.Editor.Windows
             EditorGUILayout.EndScrollView();
         }
 
-        /// <summary>左のカードを選んだ: ダブルクリック、または共通部分 / scene の詳細を開いているときは、そのカードの詳細を出す。</summary>
+        /// <summary>左のカードを選んだ。ダブルクリックなら詳細ウィンドウを開く。</summary>
         void OnTargetClicked()
         {
             GUI.FocusControl(null);
-            if (Event.current.clickCount == 2 || detail == DetailKind.Common || detail == DetailKind.Scene) OpenTargetDetail();
+            if (Event.current.clickCount == 2) OpenTargetDetail();
         }
 
         static Rect CardRect(int lines)
@@ -191,7 +191,6 @@ namespace MonakaLabo.AVMP.Editor.Windows
 
         void DrawModuleCards(float width)
         {
-            if (DrawDetailPane()) return;
             var target = CardTarget;
             Text(target == null ? "共通部分に入れる Module(全 scene に入ります)" : $"「{SceneName(target)}」に入れる Module", EditorStyles.boldLabel);
             Text(target == null

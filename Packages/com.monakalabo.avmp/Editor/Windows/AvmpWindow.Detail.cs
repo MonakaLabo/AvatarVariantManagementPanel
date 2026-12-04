@@ -7,7 +7,7 @@ using VRC.SDK3.Avatars.ScriptableObjects;
 namespace MonakaLabo.AVMP.Editor.Windows
 {
     /// <summary>
-    /// カードをダブルクリックしたときの詳細画面(右ペインが切り替わり、「← 一覧へ」で戻る)。
+    /// カードをダブルクリックしたときに開く詳細ウィンドウ(AvmpWindow を detailOnly で開く。Esc で閉じる)。
     /// Module: 名前・説明・Prefab・Parameters・FX・Menu / 共通部分: Base と Menu Slot / scene: 値の上書き・Blueprint ID・メニュー構成。
     /// </summary>
     public partial class AvmpWindow
@@ -21,44 +21,97 @@ namespace MonakaLabo.AVMP.Editor.Windows
         string _renameText;
         AvatarModule _renameFor;
 
-        void OpenModuleDetail(AvatarModule m)
-        {
-            detail = DetailKind.Module;
-            detailModule = m;
-            _scrollDetail = Vector2.zero;
-            _renameFor = null;
-        }
+        /// <summary>このウィンドウが詳細ウィンドウ(一覧を持たず、1つのカードの詳細だけを出す)か。</summary>
+        public bool detailOnly;
 
-        void OpenTargetDetail()
-        {
-            detail = commonSelected ? DetailKind.Common : DetailKind.Scene;
-            _scrollDetail = Vector2.zero;
-        }
+        void OpenModuleDetail(AvatarModule m) =>
+            OpenDetail(family, DetailKind.Module, m, commonSelected ? null : selectedVariantId);
 
-        /// <summary>詳細画面を描いたら true(一覧は描かない)。</summary>
-        bool DrawDetailPane()
-        {
-            if (detail == DetailKind.Module && detailModule == null) detail = DetailKind.None;
-            if (detail == DetailKind.Scene && (commonSelected || SelectedVariant == null)) detail = commonSelected ? DetailKind.Common : DetailKind.None;
-            if (detail == DetailKind.None) return false;
+        void OpenTargetDetail() =>
+            OpenDetail(family, commonSelected ? DetailKind.Common : DetailKind.Scene, null, commonSelected ? null : selectedVariantId);
 
-            using (new EditorGUILayout.HorizontalScope())
+        /// <summary>
+        /// 詳細ウィンドウを開く。同じものがもう開いていれば前に出す。
+        /// variantId は、Module の詳細では「どの scene を見ながら開いたか」(Layer のパス確認に使う)、scene の詳細ではその scene。
+        /// </summary>
+        public static AvmpWindow OpenDetail(AvatarFamily family, DetailKind kind, AvatarModule module, string variantId)
+        {
+            var existing = Resources.FindObjectsOfTypeAll<AvmpWindow>().FirstOrDefault(w => w.detailOnly && w.family == family && w.detail == kind
+                && (kind == DetailKind.Module ? w.detailModule == module : kind != DetailKind.Scene || w.selectedVariantId == variantId));
+            if (existing != null)
             {
-                if (GUILayout.Button("← 一覧へ", GUILayout.Width(80)))
-                {
-                    detail = DetailKind.None;
-                    GUI.FocusControl(null);
-                }
-                GUILayout.FlexibleSpace();
+                if (kind == DetailKind.Module) existing.selectedVariantId = variantId;
+                existing.commonSelected = string.IsNullOrEmpty(variantId);
+                existing.Show();
+                existing.Focus();
+                return existing;
             }
+
+            var w = CreateInstance<AvmpWindow>();
+            w.detailOnly = true;
+            w.family = family;
+            w.detail = kind;
+            w.detailModule = module;
+            w.selectedVariantId = variantId;
+            w.commonSelected = string.IsNullOrEmpty(variantId);
+            w.UpdateDetailTitle();
+            w.minSize = new Vector2(420, 300);
+            w.Show();
+            // 一覧のウィンドウから少しずらして開く(重なって見えなくならないように)
+            var from = focusedWindow != null ? focusedWindow.position : new Rect(100, 100, 900, 600);
+            var count = Resources.FindObjectsOfTypeAll<AvmpWindow>().Count(x => x.detailOnly) - 1;
+            w.position = new Rect(from.x + 60 + 24 * (count % 6), from.y + 40 + 24 * (count % 6), 640, Mathf.Max(480, from.height - 60));
+            return w;
+        }
+
+        void UpdateDetailTitle()
+        {
+            var text = detail == DetailKind.Module ? (detailModule != null ? detailModule.name : "Module")
+                : detail == DetailKind.Common ? "共通部分"
+                : SelectedVariant != null ? SceneName(SelectedVariant) : "scene";
+            var icon = detail == DetailKind.Scene ? "SceneAsset Icon" : detail == DetailKind.Common ? "d_Settings" : "ScriptableObject Icon";
+            if (titleContent == null || titleContent.text != text) titleContent = new GUIContent(text, EditorGUIUtility.IconContent(icon).image);
+        }
+
+        /// <summary>詳細ウィンドウの中身。</summary>
+        void DrawDetailWindow()
+        {
             if (Event.current.type == EventType.KeyDown && Event.current.keyCode == KeyCode.Escape && GUIUtility.keyboardControl == 0)
             {
-                detail = DetailKind.None;
                 Event.current.Use();
+                Close();
+                GUIUtility.ExitGUI();
             }
-            if (detail == DetailKind.None) return false;
 
-            _scrollDetail = EditorGUILayout.BeginScrollView(_scrollDetail);
+            var missing = family == null ? "Family が見つかりません。"
+                : detail == DetailKind.Module && detailModule == null ? "この Module は削除されました。"
+                : detail == DetailKind.Scene && SelectedVariant == null ? "この scene は Family から外されました。"
+                : detail == DetailKind.None ? "表示するものがありません。" : null;
+            if (missing != null)
+            {
+                EditorGUILayout.HelpBox(missing, MessageType.Info);
+                if (GUILayout.Button("閉じる")) Close();
+                return;
+            }
+
+            if (Event.current.type == EventType.Layout)
+            {
+                RebuildCardInfo();
+                var target = detail == DetailKind.Common ? null : SelectedVariant;
+                _avatar = target != null ? AvmpBlueprint.FindLoadedAvatar(family, target) : null;
+                UpdateDetailTitle();
+            }
+
+            if (!string.IsNullOrEmpty(_message))
+            {
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    EditorGUILayout.HelpBox(_message, MessageType.Info);
+                    if (GUILayout.Button("×", GUILayout.Width(22), GUILayout.Height(38))) _message = null;
+                }
+            }
+
+            _scrollDetail = EditorGUILayout.BeginScrollView(_scrollDetail, PaneStyle);
             switch (detail)
             {
                 case DetailKind.Module: DrawModuleDetail(detailModule); break;
@@ -67,7 +120,6 @@ namespace MonakaLabo.AVMP.Editor.Windows
             }
             EditorGUILayout.Space(10);
             EditorGUILayout.EndScrollView();
-            return true;
         }
 
         static void Section(string title, string note = null)
@@ -124,7 +176,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             var excluded = family.variants.Where(v => AvmpEdit.IsExcluded(v, m)).Select(SceneName).ToArray();
             Text($"入っている scene: {(info.references.Count == 0 ? "なし" : string.Join(", ", info.references.Select(SceneName)))}({where}{(excluded.Length > 0 ? $"、除外: {string.Join(", ", excluded)}" : "")})",
                 EditorStyles.wordWrappedMiniLabel);
-            Text("ここでの変更は、この Module を使うすべての scene に適用されます。scene ごとの値は、scene のカードをダブルクリックして変えます。", EditorStyles.wordWrappedMiniLabel);
+            Text("ここでの変更は、この Module を使うすべての scene に適用されます。scene ごとの値は、一覧で scene のカードをダブルクリックして変えます。", EditorStyles.wordWrappedMiniLabel);
 
             Section("Prefab", "ビルド時にアバターへ生成する GameObject(MA 対応の外部ギミックなど)。");
             DrawPrefabFields(m);
@@ -153,8 +205,8 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 }
             }
 
-            Section($"FX({info.layerCount} Layers)", "アバターに合成する Animator Controller。scene のカードを選んで、その scene を開いていると、animation が動かすオブジェクトがあるか確認します。");
-            DrawLayerEntries(m, CardTarget);
+            Section($"FX({info.layerCount} Layers)", SelectedVariant != null ? $"アバターに合成する Animator Controller。{SceneName(SelectedVariant)} を開いていると、animation が動かすオブジェクトがあるか確認します。" : "アバターに合成する Animator Controller。一覧で scene のカードを選んでから開くと、その scene で animation が動かすオブジェクトがあるか確認します。");
+            DrawLayerEntries(m, SelectedVariant);
 
             Section($"Menu({info.MenuLabel})", "Module のメニューを入れる先。");
             DrawMenuEntries(m);
@@ -232,8 +284,6 @@ namespace MonakaLabo.AVMP.Editor.Windows
                     && EditorUtility.DisplayDialog("AVMP", $"scene「{Label(v)}」を Family から外しますか？(シーン自体は削除しません。Undo で戻せます)", "外す", "キャンセル"))
                 {
                     AvmpEdit.RemoveVariant(family, v);
-                    detail = DetailKind.None;
-                    commonSelected = true;
                     GUIUtility.ExitGUI();
                 }
             }

@@ -461,15 +461,26 @@ static class AvmpTestRunner
                 w.commonSelected = false; w.selectedVariantId = "b"; Draw("cards / scene b");
                 w.selectedVariantId = "missing"; Draw("cards / unknown scene falls back to common");
                 Check(w.commonSelected, "cards: unknown scene selects the common card");
-                w.detail = AvmpWindow.DetailKind.Module; w.detailModule = outfit; Draw("detail / module");
-                w.detailModule = common; w.commonSelected = false; w.selectedVariantId = "a"; Draw("detail / common module with scene a");
-                w.detail = AvmpWindow.DetailKind.Scene; Draw("detail / scene a");
-                w.selectedVariantId = "b"; Draw("detail / scene b");
-                w.detail = AvmpWindow.DetailKind.Common; w.commonSelected = true; Draw("detail / common");
-                w.detail = AvmpWindow.DetailKind.Scene; Draw("detail / scene detail with common selected falls back");
-                Check(w.detail == AvmpWindow.DetailKind.Common, "detail: scene detail without a scene shows the common detail");
-                w.detail = AvmpWindow.DetailKind.Module; w.detailModule = null; Draw("detail / missing module");
-                Check(w.detail == AvmpWindow.DetailKind.None, "detail: missing module goes back to the list");
+                void DrawDetail(AvmpWindow dw, string what)
+                {
+                    errors.Clear();
+                    var before = AvmpWindow.CompletedGuiCount;
+                    repaintNow?.Invoke(dw, null);
+                    Check(AvmpWindow.CompletedGuiCount > before && errors.Count == 0, $"window: {what} {(errors.Count > 0 ? string.Join(" | ", errors) : "")}");
+                }
+                var dm = AvmpWindow.OpenDetail(family, AvmpWindow.DetailKind.Module, outfit, "a");
+                DrawDetail(dm, "detail window / module (seen from scene a)");
+                Check(dm != w && dm.detailOnly && dm.titleContent.text == outfit.name, $"detail: separate window titled with the module name ({dm.titleContent.text})");
+                Check(AvmpWindow.OpenDetail(family, AvmpWindow.DetailKind.Module, outfit, null) == dm, "detail: same module reuses the open window");
+                var dc = AvmpWindow.OpenDetail(family, AvmpWindow.DetailKind.Common, null, null);
+                DrawDetail(dc, "detail window / common");
+                var ds = AvmpWindow.OpenDetail(family, AvmpWindow.DetailKind.Scene, null, "b");
+                DrawDetail(ds, "detail window / scene b");
+                Check(ds != dc && AvmpWindow.OpenDetail(family, AvmpWindow.DetailKind.Scene, null, "a") != ds, "detail: each scene gets its own window");
+                Check(AvmpWindow.Open() == w, "detail: Tools/AVMP/Panel still finds the list window, not a detail window");
+                dm.detailModule = null;
+                DrawDetail(dm, "detail window / deleted module shows a notice");
+                foreach (var dw in Resources.FindObjectsOfTypeAll<AvmpWindow>().Where(x => x.detailOnly).ToList()) dw.Close();
                 w.top = AvmpWindow.TopTab.Manage; w.sub = AvmpWindow.SubTab.Parameter; w.selectedVariantId = null; Draw("manage / no scene");
                 AvmpEdit.SetOverride(family, va, commonA, AvmpOverrideField.Synced, 0);
                 w.selectedVariantId = "a"; Draw("manage / scene a (with override)");
