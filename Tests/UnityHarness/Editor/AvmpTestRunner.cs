@@ -445,6 +445,42 @@ static class AvmpTestRunner
                 Check(HasIssue(AvmpSeverity.Error, "編集用 scene が見つかりません"), "v0.9 check: a lost edit scene is an error");
                 gv.sceneHint = keepHint;
 
+                // ロールバック: 手で動かした位置と入れ外しを、生成した時点に戻す(バックアップ付き)
+                Vector3? PosOfA(string path)
+                {
+                    var sc = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(path, UnityEditor.SceneManagement.OpenSceneMode.Additive);
+                    try
+                    {
+                        var inst = sc.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<AvmpModuleInstance>(true)).FirstOrDefault(i => i.module == gmA);
+                        return inst != null ? inst.transform.localPosition : (Vector3?)null;
+                    }
+                    finally { UnityEditor.SceneManagement.EditorSceneManager.CloseScene(sc, true); }
+                }
+                var editPath = $"{Dir}/AVMPscenes/GenSrc.unity";
+                {
+                    var sc = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(editPath, UnityEditor.SceneManagement.OpenSceneMode.Additive);
+                    sc.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<AvmpModuleInstance>(true)).First(i => i.module == gmA).transform.localPosition = new Vector3(1, 2, 3);
+                    UnityEditor.SceneManagement.EditorSceneManager.SaveScene(sc);
+                    UnityEditor.SceneManagement.EditorSceneManager.CloseScene(sc, true);
+                }
+                var rbPre = AvmpRollback.Preview(gf, 0).Single();
+                Check(rbPre.add.SequenceEqual(new[] { gmB }) && rbPre.remove.Count == 0 && rbPre.restore.SequenceEqual(new[] { gmA }) && string.IsNullOrEmpty(rbPre.problem),
+                    "v0.9 rollback: preview to the first generation (+GenOutfit, restore GenCommon)");
+                var rbRep = AvmpRollback.Run(gf, 0, true);
+                Check(rbRep.errors.Count == 0, $"v0.9 rollback: no errors ({string.Join(" / ", rbRep.errors)})");
+                Check(gv.modules.Contains(gmB) && gf.history.entries.Count == 3 && gf.history.entries[2].kind == AvmpHistoryKind.Rollback,
+                    "v0.9 rollback: settings are restored and a Rollback entry is added");
+                Check(CountInstances(editPath) == 2 && PosOfA(editPath) == Vector3.zero, $"v0.9 rollback: instances and the moved position are restored ({PosOfA(editPath)})");
+                Check(!AvmpEditSceneGenerator.NeedsRegenerate(gf, gv), "v0.9 rollback: no regeneration needed afterwards");
+                var backups = AvmpRollback.Backups(gf);
+                Check(backups.Count == 1 && backups[0].variantId == "g" && backups[0].historyIndex == 1 && backups[0].zipPath.StartsWith($"{Dir}/AVMPscenes/backup/GenSrc_rollback_"),
+                    $"v0.9 rollback: the scene is backed up as a zip ({backups.FirstOrDefault()?.zipPath})");
+                var rsRep = AvmpRollback.RestoreBackup(gf, backups[0]);
+                Check(rsRep.errors.Count == 0 && CountInstances(editPath) == 1 && PosOfA(editPath) == new Vector3(1, 2, 3),
+                    $"v0.9 backup: restoring brings back the scene ({string.Join(" / ", rsRep.errors)})");
+                Check(!gv.modules.Contains(gmB) && gf.history.entries.Count == 4 && !AvmpEditSceneGenerator.NeedsRegenerate(gf, gv),
+                    "v0.9 backup: the scene's settings come back too and it is recorded");
+
                 // 名前を変えても履歴は同じ Module を指す。消したら記録した名前
                 Check(AvmpEditSceneGenerator.ModuleName(gf.history.entries[1].scenes[0].removed[0]) == "GenOutfit", "v0.9 history: module name comes from the asset");
                 var deletedRecord = new AvmpInstanceRecord { module = null, moduleName = "OldName" };
@@ -459,6 +495,8 @@ static class AvmpTestRunner
             finally
             {
                 AvmpEditSceneGenerator.Folder = AvmpEditSceneGenerator.DefaultFolder;
+                // 閉じた scene の Undo が残ると、後のテストの Undo.RecordObject で Family が読み直されることがあるので消す
+                Undo.ClearAll();
             }
 
             // --- v0.9: ビルドでは、置いたインスタンスを使う ---

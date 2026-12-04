@@ -181,6 +181,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             if (v.HasEditScene && v.sceneHint != null)
             {
                 menu.AddItem(new GUIContent("編集用 scene を開く"), false, () => EditScene.AvmpOriginalSceneWarning.OpenEditScene(v));
+                menu.AddItem(new GUIContent("履歴…"), false, () => EditScene.AvmpHistoryWindow.Open(family));
                 menu.AddSeparator("");
             }
             var count = v.parameterOverrides.Count;

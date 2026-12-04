@@ -78,6 +78,12 @@ static class AvmpWindowShot
             PlanGenerate(family, a);
             return;
         }
+        // 4列目が "History" なら履歴のウィンドウを撮る(5列目: 開く件の番号)
+        if (a.Length > 3 && a[3] == "History")
+        {
+            PlanHistory(family, a);
+            return;
+        }
         AvmpWindow w = null;
         var name = a[0];
         Steps.Enqueue(() =>
@@ -134,6 +140,28 @@ static class AvmpWindowShot
             UnityEngine.Object.DestroyImmediate(tex);
             File.AppendAllText($"{OutDir}/log.txt", $"{name}: {g.position}\n");
             g.Close();
+        });
+    }
+
+    static void PlanHistory(AvatarFamily family, string[] a)
+    {
+        MonakaLabo.AVMP.Editor.EditScene.AvmpHistoryWindow h = null;
+        var name = a[0];
+        Steps.Enqueue(() =>
+        {
+            h = MonakaLabo.AVMP.Editor.EditScene.AvmpHistoryWindow.Open(family);
+            if (a.Length > 4 && a[4].Length > 0) h.selected = int.Parse(a[4]);
+            h.position = new Rect(60, 60, float.Parse(a[1]), float.Parse(a[2]));
+            h.Repaint();
+        });
+        Steps.Enqueue(() => h.Repaint());
+        Steps.Enqueue(() =>
+        {
+            var tex = Grab(h, h.position);
+            File.WriteAllBytes($"{OutDir}/{name}.png", tex.EncodeToPNG());
+            UnityEngine.Object.DestroyImmediate(tex);
+            File.AppendAllText($"{OutDir}/log.txt", $"{name}: {h.position}\n");
+            h.Close();
         });
     }
 

@@ -90,11 +90,12 @@ namespace MonakaLabo.AVMP.Editor.EditScene
         /// <summary>
         /// 記録した変更をインスタンスに当てる。戻せなかった変更の説明を返す(Prefab の作りが変わって対象が見つからない、など)。
         /// </summary>
-        public static List<string> Apply(AvmpInstanceRecord record, GameObject instance, Transform avatarRoot)
+        public static List<string> Apply(AvmpInstanceRecord record, GameObject instance, Transform avatarRoot, bool replace = false)
         {
             var failed = new List<string>();
             var source = PrefabUtility.GetCorrespondingObjectFromSource(instance);
-            var mods = (PrefabUtility.GetPropertyModifications(instance) ?? new PropertyModification[0]).ToList();
+            // replace: 今の変更を捨てて、記録の変更だけにする(ロールバック用)
+            var mods = replace ? new List<PropertyModification>() : (PrefabUtility.GetPropertyModifications(instance) ?? new PropertyModification[0]).ToList();
             foreach (var c in record.changes)
             {
                 var target = c.target != null ? c.target : FindInPrefab(source, c.targetPath, c.targetType);

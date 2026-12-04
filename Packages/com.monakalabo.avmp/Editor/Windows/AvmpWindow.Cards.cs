@@ -175,10 +175,21 @@ namespace MonakaLabo.AVMP.Editor.Windows
             var label = notYet > 0 ? new GUIContent($"編集用 scene を生成…({notYet})", "scene をコピーして編集用 scene を作り、入っている Module を置きます(確認してから実行)")
                 : _needsRegenerate.Count > 0 ? new GUIContent($"再生成…({_needsRegenerate.Count})", "Module の入れ外しを、編集用 scene に反映します(確認してから実行)")
                 : new GUIContent("再生成…", "編集用 scene は設定どおりです(押すと内容を確認できます)");
-            if (GUILayout.Button(label, GUILayout.Height(24)))
+            using (new EditorGUILayout.HorizontalScope())
             {
-                EditScene.AvmpGenerateWindow.Open(family);
-                GUIUtility.ExitGUI();
+                if (GUILayout.Button(label, GUILayout.Height(24)))
+                {
+                    EditScene.AvmpGenerateWindow.Open(family);
+                    GUIUtility.ExitGUI();
+                }
+                using (new EditorGUI.DisabledScope(family.history == null))
+                {
+                    if (GUILayout.Button(new GUIContent("履歴…", "生成・再生成の記録を見て、ある時点に戻す"), GUILayout.Width(56), GUILayout.Height(24)))
+                    {
+                        EditScene.AvmpHistoryWindow.Open(family);
+                        GUIUtility.ExitGUI();
+                    }
+                }
             }
         }
 
