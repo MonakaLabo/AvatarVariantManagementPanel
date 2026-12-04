@@ -370,6 +370,40 @@ static class AvmpTestRunner
                 $"card: outfit info ({outfitInfo.MenuLabel}, layers {outfitInfo.layerCount}, refs {outfitInfo.references.Count}, {outfitInfo.BitsLabel})");
             var spareInfo = AvmpModuleInfo.Build(lib, spare);
             Check(spareInfo.MenuLabel == "unavailable" && spareInfo.references.Count == 0 && !spareInfo.duplicateName, "card: module without menu is unavailable");
+            // --- 検索・絞り込み・並べ替え ---
+            outfit.tags = new List<string> { "衣装" };
+            var infos = AvmpModuleInfo.BuildAll(lib);
+            var q = new AvmpCardQuery();
+            string Names(List<AvmpModuleInfo> l) => string.Join(",", l.Select(i => i.name));
+            Check(q.Apply(lib, la, infos).Count == infos.Count && !q.IsFiltering, "query: empty query shows everything");
+            q.search = "OUTFIT";
+            Check(Names(q.Apply(lib, la, infos)) == outfit.name && q.IsFiltering, $"query: search ignores case ({Names(q.Apply(lib, la, infos))})");
+            q.search = "衣装";
+            Check(Names(q.Apply(lib, la, infos)) == outfit.name, "query: search matches tags");
+            q.search = "spare nothing";
+            Check(q.Apply(lib, la, infos).Count == 0, "query: every word must match");
+            q.ClearFilter();
+            q.inclusion = AvmpCardInclusion.Included;
+            Check(Names(q.Apply(lib, lb, infos)) == "", $"query: scene b includes nothing ({Names(q.Apply(lib, lb, infos))})");
+            Check(q.Apply(lib, la, infos).Select(i => i.module).OrderBy(m => m.name).SequenceEqual(new[] { common, outfit }.OrderBy(m => m.name)), "query: included in scene a");
+            q.inclusion = AvmpCardInclusion.NotIncluded;
+            Check(Names(q.Apply(lib, la, infos)) == spare.name, "query: not included in scene a");
+            q.ClearFilter();
+            q.needFx = true;
+            Check(q.Apply(lib, la, infos).All(i => i.layerCount > 0) && q.Apply(lib, la, infos).Count == 2, "query: has FX");
+            q.ClearFilter();
+            q.tag = "衣装";
+            Check(Names(q.Apply(lib, la, infos)) == outfit.name, "query: tag filter");
+            q.ClearFilter();
+            q.sort = AvmpCardSort.Bits;
+            Check(q.Apply(lib, la, infos)[0].module == spare, "query: sort by synced bits (int spare first)");
+            q.sort = AvmpCardSort.IncludedFirst;
+            Check(q.Apply(lib, lb, infos).Last().module == outfit || !AvmpEdit.IsIncluded(lib, lb, q.Apply(lib, lb, infos).Last().module), "query: included first");
+            q.sort = AvmpCardSort.Name;
+            var byName = q.Apply(lib, la, infos).Select(i => i.name).ToList();
+            Check(byName.SequenceEqual(byName.OrderBy(n => n, StringComparer.OrdinalIgnoreCase)), "query: sort by name");
+            outfit.tags.Clear();
+
             var dup = ScriptableObject.CreateInstance<AvatarModule>();
             dup.name = spare.name;
             lib.modules.Add(dup);
@@ -459,6 +493,9 @@ static class AvmpTestRunner
             {
                 w.top = AvmpWindow.TopTab.Cards; w.commonSelected = true; Draw("cards / common");
                 w.commonSelected = false; w.selectedVariantId = "b"; Draw("cards / scene b");
+                w.cardQuery.search = "outfit"; w.cardQuery.sort = AvmpCardSort.Name; Draw("cards / searching");
+                w.cardQuery.search = "no such module"; Draw("cards / search without results");
+                w.cardQuery.ClearFilter(); w.cardQuery.sort = AvmpCardSort.Registered;
                 w.commonSectionOpen = false; Draw("cards / common section folded");
                 w.sceneSectionOpen = false; Draw("cards / both sections folded");
                 w.commonSectionOpen = w.sceneSectionOpen = true;

@@ -6,6 +6,63 @@ using UnityEditor;
 
 namespace MonakaLabo.AVMP.Editor.Windows
 {
+    public enum AvmpCardSort { Registered, Name, Bits, References, IncludedFirst }
+    public enum AvmpCardInclusion { All, Included, NotIncluded }
+
+    /// <summary>Module カードの検索・絞り込み・並べ替えの条件。</summary>
+    [System.Serializable]
+    public class AvmpCardQuery
+    {
+        public string search = "";
+        public AvmpCardSort sort = AvmpCardSort.Registered;
+        public AvmpCardInclusion inclusion = AvmpCardInclusion.All;
+        public bool needPrefab, needMenu, needFx;
+        public string tag = "";
+
+        /// <summary>何か絞り込んでいるか(並べ替えは含まない)。</summary>
+        public bool IsFiltering => !string.IsNullOrWhiteSpace(search) || inclusion != AvmpCardInclusion.All || needPrefab || needMenu || needFx || !string.IsNullOrEmpty(tag);
+
+        public void ClearFilter()
+        {
+            search = "";
+            inclusion = AvmpCardInclusion.All;
+            needPrefab = needMenu = needFx = false;
+            tag = "";
+        }
+
+        /// <summary>
+        /// 条件に合うカードを並べて返す。検索は名前・説明・タグ(大文字小文字を区別しない。空白区切りはすべてを含むもの)。
+        /// target は左で選んでいる scene(共通部分なら null)。「入っている」はそのカードに入っているか。
+        /// </summary>
+        public List<AvmpModuleInfo> Apply(AvatarFamily family, AvmpVariant target, IEnumerable<AvmpModuleInfo> infos)
+        {
+            var words = (search ?? "").Split(new[] { ' ', '　' }, System.StringSplitOptions.RemoveEmptyEntries).Select(w => w.ToLowerInvariant()).ToArray();
+            var list = infos.Where(i =>
+            {
+                var m = i.module;
+                if (words.Length > 0)
+                {
+                    var hay = (i.name + "\n" + m.description + "\n" + string.Join("\n", m.tags)).ToLowerInvariant();
+                    if (!words.All(hay.Contains)) return false;
+                }
+                if (inclusion != AvmpCardInclusion.All && AvmpEdit.IsIncluded(family, target, m) != (inclusion == AvmpCardInclusion.Included)) return false;
+                if (needPrefab && m.prefab == null) return false;
+                if (needMenu && i.menuParents.Count == 0) return false;
+                if (needFx && i.layerCount == 0) return false;
+                if (!string.IsNullOrEmpty(tag) && !m.tags.Contains(tag)) return false;
+                return true;
+            });
+            switch (sort)
+            {
+                case AvmpCardSort.Name: list = list.OrderBy(i => i.name, System.StringComparer.OrdinalIgnoreCase); break;
+                case AvmpCardSort.Bits: list = list.OrderByDescending(i => i.syncedBits).ThenByDescending(i => i.totalBits); break;
+                case AvmpCardSort.References: list = list.OrderByDescending(i => i.references.Count); break;
+                case AvmpCardSort.IncludedFirst: list = list.OrderBy(i => AvmpEdit.IsIncluded(family, target, i.module) ? 0 : 1); break;
+            }
+            return list.ToList();
+        }
+    }
+
     /// <summary>Module のカードに出す情報。</summary>
     public class AvmpModuleInfo
     {

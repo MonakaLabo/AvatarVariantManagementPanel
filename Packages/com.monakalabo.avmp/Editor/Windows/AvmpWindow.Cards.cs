@@ -16,6 +16,12 @@ namespace MonakaLabo.AVMP.Editor.Windows
         public bool commonSelected = true;
         /// <summary>右ペインの「共通 Module」「scene 別 Module」の見出しを開いているか。</summary>
         public bool commonSectionOpen = true, sceneSectionOpen = true;
+        /// <summary>右ペインの検索・絞り込み・並べ替え。</summary>
+        public AvmpCardQuery cardQuery = new AvmpCardQuery();
+        /// <summary>条件を通したカード(Layout のときだけ作り直す。キー入力の途中で並ぶ数が変わらないように)</summary>
+        List<AvmpModuleInfo> _shownInfos = new List<AvmpModuleInfo>();
+
+        static readonly string[] SortLabels = { "並び: 登録順", "並び: 名前", "並び: bits", "並び: 参照数", "並び: 入っている順" };
 
         static readonly Color IncludedCard = new Color(0.22f, 0.48f, 0.92f, 0.55f);
         static readonly Color IncludedBorder = new Color(0.35f, 0.6f, 1f, 0.95f);
@@ -199,15 +205,22 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 ? "クリックで 入れる(オレンジ)/ 入れない(灰色)を切り替え。ダブルクリックで詳細。"
                 : "オレンジ = 共通部分から入る / 青 = この scene だけに入れる / 灰色 = 入れない。クリックで切り替え、ダブルクリックで詳細。", EditorStyles.miniLabel);
 
+            DrawCardToolbar(target);
+            if (Event.current.type == EventType.Layout) _shownInfos = cardQuery.Apply(family, target, _cardInfos);
+
             _scrollCardsRight = EditorGUILayout.BeginScrollView(_scrollCardsRight);
             if (_cardInfos.Count == 0)
             {
-                EditorGUILayout.HelpBox("Module がありません。既存のプロジェクトなら、統合ウィザード(Tools/AVMP/Integrate)で作れます。", MessageType.None);
+                EditorGUILayout.HelpBox("Module がありません。「+ Module」で作るか、既存のプロジェクトなら「統合…」で作れます。", MessageType.None);
+            }
+            else if (_shownInfos.Count == 0)
+            {
+                EditorGUILayout.HelpBox("条件に合う Module はありません。", MessageType.None);
             }
 
             // 共通 Module と scene 別 Module に分けて、それぞれ折りたためるようにする
-            var commons = _cardInfos.Where(i => i.isCommon).ToList();
-            var others = _cardInfos.Where(i => !i.isCommon).ToList();
+            var commons = _shownInfos.Where(i => i.isCommon).ToList();
+            var others = _shownInfos.Where(i => !i.isCommon).ToList();
             if (commons.Count > 0)
             {
                 var label = target == null ? $"共通 Module({commons.Count})"
@@ -227,6 +240,63 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 }
             }
             EditorGUILayout.EndScrollView();
+        }
+
+        void DrawCardToolbar(AvmpVariant target)
+        {
+            using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
+            {
+                cardQuery.search = GUILayout.TextField(cardQuery.search ?? "", EditorStyles.toolbarSearchField, GUILayout.MinWidth(80), GUILayout.MaxWidth(240));
+                cardQuery.sort = (AvmpCardSort)EditorGUILayout.Popup((int)cardQuery.sort, SortLabels, EditorStyles.toolbarPopup, GUILayout.Width(120));
+                // 検索以外の絞り込みをしているときは印を付ける
+                var narrowed = cardQuery.inclusion != AvmpCardInclusion.All || cardQuery.needPrefab || cardQuery.needMenu || cardQuery.needFx || !string.IsNullOrEmpty(cardQuery.tag);
+                var filterLabel = narrowed ? "絞り込み ●" : "絞り込み";
+                var fr = GUILayoutUtility.GetRect(new GUIContent(filterLabel), EditorStyles.toolbarDropDown, GUILayout.Width(84));
+                if (GUI.Button(fr, filterLabel, EditorStyles.toolbarDropDown)) FilterMenu().DropDown(fr);
+                if (cardQuery.IsFiltering && GUILayout.Button(new GUIContent("解除", "検索と絞り込みをやめて、すべて表示"), EditorStyles.toolbarButton, GUILayout.Width(40)))
+                {
+                    cardQuery.ClearFilter();
+                    GUI.FocusControl(null);
+                }
+                GUILayout.FlexibleSpace();
+                if (GUILayout.Button(new GUIContent("+ Module", target == null
+                        ? "新しい Module を作って共通部分に入れ、詳細を開きます"
+                        : $"新しい Module を作って「{SceneName(target)}」に入れ、詳細を開きます"), EditorStyles.toolbarButton, GUILayout.Width(70)))
+                {
+                    var m = AvmpEdit.CreateModule(family, "NewModule");
+                    AvmpEdit.SetIncluded(family, target, m, true);
+                    OpenModuleDetail(m);
+                    GUIUtility.ExitGUI();
+                }
+                using (new EditorGUI.DisabledScope(family.variants.Count < 2))
+                {
+                    if (GUILayout.Button(new GUIContent("統合…", family.variants.Count < 2
+                            ? "統合には scene が2つ以上必要です"
+                            : "scene ごとに改変済みのアバターから Module を作ります(手順に沿って進めます)"), EditorStyles.toolbarButton, GUILayout.Width(48)))
+                    {
+                        global::MonakaLabo.AVMP.Editor.Integrate.AvmpIntegrateWindow.Open(family);
+                    }
+                }
+            }
+        }
+
+        GenericMenu FilterMenu()
+        {
+            var q = cardQuery;
+            var menu = new GenericMenu();
+            menu.AddItem(new GUIContent("表示/すべて"), q.inclusion == AvmpCardInclusion.All, () => q.inclusion = AvmpCardInclusion.All);
+            menu.AddItem(new GUIContent("表示/入っているものだけ"), q.inclusion == AvmpCardInclusion.Included, () => q.inclusion = AvmpCardInclusion.Included);
+            menu.AddItem(new GUIContent("表示/入っていないものだけ"), q.inclusion == AvmpCardInclusion.NotIncluded, () => q.inclusion = AvmpCardInclusion.NotIncluded);
+            menu.AddItem(new GUIContent("中身/Prefab がある"), q.needPrefab, () => q.needPrefab = !q.needPrefab);
+            menu.AddItem(new GUIContent("中身/Menu がある"), q.needMenu, () => q.needMenu = !q.needMenu);
+            menu.AddItem(new GUIContent("中身/FX がある"), q.needFx, () => q.needFx = !q.needFx);
+            var tags = family.AllModules().SelectMany(m => m.tags).Where(t => !string.IsNullOrEmpty(t)).Distinct().OrderBy(t => t).ToList();
+            menu.AddItem(new GUIContent("タグ/(指定しない)"), string.IsNullOrEmpty(q.tag), () => q.tag = "");
+            foreach (var t in tags) menu.AddItem(new GUIContent("タグ/" + t.Replace("/", "／")), q.tag == t, () => q.tag = t);
+            if (tags.Count == 0) menu.AddDisabledItem(new GUIContent("タグ/(タグの付いた Module はありません。詳細で付けられます)"));
+            menu.AddSeparator("");
+            menu.AddItem(new GUIContent("すべて解除"), false, q.ClearFilter);
+            return menu;
         }
 
         /// <summary>折りたためる見出し(三角 + 名前 + 右に水平線)。戻り値は開いているか。</summary>

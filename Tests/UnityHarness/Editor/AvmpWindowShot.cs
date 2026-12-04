@@ -90,6 +90,9 @@ static class AvmpWindowShot
                 w.detailOnly = true;
             }
             if (a.Length > 8) w.detailModule = family.AllModules().FirstOrDefault(m => m.name == a[8]);
+            // 10列目: カードの検索文字、11列目: 並べ替え
+            if (a.Length > 9) w.cardQuery.search = a[9];
+            if (a.Length > 10 && a[10].Length > 0) w.cardQuery.sort = (AvmpCardSort)Enum.Parse(typeof(AvmpCardSort), a[10]);
             w.editingModule = a.Length > 6 && a[6].Length > 0
                 ? family.commonModules.Concat(family.variants.SelectMany(v => v.modules)).FirstOrDefault(m => m != null && m.name == a[6])
                 : null;
