@@ -289,7 +289,12 @@ namespace MonakaLabo.AVMP.Editor.Windows
         {
             Text(SceneName(v), EditorStyles.boldLabel);
             _sceneBits.TryGetValue(v, out var bits);
-            Text($"Parameters: {bits.total} / {AvmpValidator.MaxSyncedBits} bits(うち個別 {bits.individual})", EditorStyles.miniLabel);
+            var uncounted = v.UncountedBits;
+            Text(uncounted.HasValue
+                    ? $"Parameters: 推定 {AvmpValidator.EstimateSyncedBits(bits.total, v)} / {AvmpValidator.MaxSyncedBits} bits(AVMP の数え {bits.total} + 前回のビルドで数えきれなかった {uncounted.Value:+0;-0;0}。うち個別 {bits.individual})"
+                    : $"Parameters: 最低 {bits.total} / {AvmpValidator.MaxSyncedBits} bits(VRCFury などがビルドで足す分は、一度ビルドするまで分かりません。うち個別 {bits.individual})",
+                EditorStyles.wordWrappedMiniLabel);
+            if (uncounted.HasValue) Text($"前回のビルド({v.lastBuildAt}): 実際 {v.lastBuildBits} bits", EditorStyles.miniLabel);
 
             Section("scene");
             using (new LabelWidthScope(70))

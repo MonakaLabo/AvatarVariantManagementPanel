@@ -81,7 +81,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
         public static void StoreSceneParameters(AvatarFamily family, AvmpVariant v, VRCAvatarDescriptor desc)
         {
             var asset = desc.customExpressions ? desc.expressionParameters : null;
-            var list = Validation.AvmpHierarchyParameters.Collect(desc.gameObject);
+            var list = Validation.AvmpHierarchyParameters.Collect(desc.gameObject, true);
             string Key(IEnumerable<AvmpParameter> ps) => string.Join("|", ps.Select(p => $"{p.name}:{p.type}:{p.synced}"));
             if (v.sceneDescriptorParameters == asset && Key(v.sceneParameters) == Key(list) && !string.IsNullOrEmpty(v.sceneParametersReadAt)) return;
             v.sceneDescriptorParameters = asset;

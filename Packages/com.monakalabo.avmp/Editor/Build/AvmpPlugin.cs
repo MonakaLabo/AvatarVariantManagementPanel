@@ -40,6 +40,9 @@ namespace MonakaLabo.AVMP.Editor.Build
                 return;
             }
 
+            // ビルドの最後に実測と比べるため、今の数えを覚えておく
+            AvmpBuildMeasure.Register(avatarRoot, family, variant);
+
             if (family.baseMode == AvmpBaseMode.OverrideDescriptor)
             {
                 ApplyBase(avatarRoot.GetComponent<VRCAvatarDescriptor>(), family);

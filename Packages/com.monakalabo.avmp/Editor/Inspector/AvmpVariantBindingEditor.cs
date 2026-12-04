@@ -36,8 +36,8 @@ namespace MonakaLabo.AVMP.Editor.Inspector
                 else
                 {
                     var variant = family.variants[index];
-                    var bits = Validation.AvmpValidator.CountSyncedBits(family, variant);
-                    EditorGUILayout.LabelField("Synced bits", $"{bits} / {Validation.AvmpValidator.MaxSyncedBits}");
+                    var bits = Validation.AvmpValidator.EstimateSyncedBits(family, variant);
+                    EditorGUILayout.LabelField("Synced bits", $"{(variant.UncountedBits.HasValue ? "推定" : "最低")} {bits} / {Validation.AvmpValidator.MaxSyncedBits}");
                     EditorGUILayout.LabelField("Modules", EditorStyles.boldLabel);
                     using (new EditorGUI.IndentLevelScope())
                     {

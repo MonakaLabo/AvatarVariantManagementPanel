@@ -54,6 +54,14 @@ namespace MonakaLabo.AVMP.Editor.Validation
         public static int CountSyncedBits(AvatarFamily family, AvmpVariant variant) =>
             Sum(SceneSources(family, variant), _ => true);
 
+        /// <summary>
+        /// 推定のビット数 = AVMP が数えた分 + 前回のビルドで数えきれなかった分(VRCFury などが足した分)。
+        /// まだビルドしていなければ、AVMP が数えた分(最低値)。
+        /// </summary>
+        public static int EstimateSyncedBits(int counted, AvmpVariant variant) => counted + (variant.UncountedBits ?? 0);
+
+        public static int EstimateSyncedBits(AvatarFamily family, AvmpVariant variant) => EstimateSyncedBits(CountSyncedBits(family, variant), variant);
+
         /// <summary>scene の合計のうち、共通部分以外(個別 Module・scene 側のパラメータ)が足すビット数。</summary>
         public static int CountIndividualSyncedBits(AvatarFamily family, AvmpVariant variant) =>
             Sum(SceneSources(family, variant), common => !common);
@@ -190,6 +198,11 @@ namespace MonakaLabo.AVMP.Editor.Validation
             if (bits > MaxSyncedBits)
             {
                 issues.Add(new AvmpIssue(AvmpSeverity.Error, $"{variant.id}: 同期パラメータが {bits}/{MaxSyncedBits} bit で上限を超えています", family));
+            }
+            else if (variant.UncountedBits.HasValue && EstimateSyncedBits(bits, variant) > MaxSyncedBits)
+            {
+                issues.Add(new AvmpIssue(AvmpSeverity.Warning,
+                    $"{variant.id}: 同期パラメータが推定 {EstimateSyncedBits(bits, variant)}/{MaxSyncedBits} bit で上限を超えそうです(AVMP の数え {bits} + 前回のビルドで VRCFury などが足した {variant.UncountedBits.Value})", family));
             }
 
             foreach (var m in variant.excludedCommon.Where(m => m != null && !family.commonModules.Contains(m)))

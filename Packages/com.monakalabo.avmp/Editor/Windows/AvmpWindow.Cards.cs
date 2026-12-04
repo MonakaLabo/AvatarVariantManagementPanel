@@ -128,7 +128,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 DrawCardBg(r, selected);
                 GUI.Label(new Rect(x, r.y + 4, w, LineH), new GUIContent(SceneName(v), Label(v)), EditorStyles.boldLabel);
                 _sceneBits.TryGetValue(v, out var bits);
-                BitsLabel(new Rect(x, r.y + 4 + LineH, w, LineH), bits.total, bits.individual);
+                BitsLabel(new Rect(x, r.y + 4 + LineH, w, LineH), bits.total, bits.individual, v);
                 var duplicate = !string.IsNullOrEmpty(v.knownBlueprintId) && family.variants.Count(o => o.knownBlueprintId == v.knownBlueprintId) > 1;
                 var bpStyle = new GUIStyle(EditorStyles.miniLabel);
                 if (duplicate) bpStyle.normal.textColor = Red;
@@ -240,20 +240,40 @@ namespace MonakaLabo.AVMP.Editor.Windows
             if (selected) DrawBorder(r, SelectedBorder);
         }
 
-        static void BitsLabel(Rect r, int bits, int? individual)
+        /// <summary>
+        /// 同期 bit 数の表示。scene(v あり)は目安として出す: まだビルドしていなければ「最低」(AVMP が数えた分)、
+        /// ビルドしていれば「推定」(AVMP が数えた分 + 前回のビルドで数えきれなかった分)。
+        /// </summary>
+        static void BitsLabel(Rect r, int bits, int? individual, AvmpVariant v = null)
         {
             var style = new GUIStyle(EditorStyles.label);
-            if (bits > AvmpValidator.MaxSyncedBits) style.normal.textColor = Red;
-            var text = $"Parameters: {bits} / {AvmpValidator.MaxSyncedBits} bits";
+            var shown = v != null ? AvmpValidator.EstimateSyncedBits(bits, v) : bits;
+            if (shown > AvmpValidator.MaxSyncedBits) style.normal.textColor = Red;
+            var prefix = v == null ? "Parameters: " : v.UncountedBits.HasValue ? "推定 " : "最低 ";
+            var text = $"{prefix}{shown} / {AvmpValidator.MaxSyncedBits} bits";
             if (individual.HasValue) text += $"(うち個別 {individual.Value})";
             // 入りきらないときは短く
             if (style.CalcSize(new GUIContent(text)).x > r.width)
             {
-                text = $"{bits} / {AvmpValidator.MaxSyncedBits} bits" + (individual.HasValue ? $"(個別 {individual.Value})" : "");
+                text = $"{(v == null ? "" : prefix)}{shown} / {AvmpValidator.MaxSyncedBits}" + (individual.HasValue ? $"(個別 {individual.Value})" : "");
             }
-            var tip = "同期するパラメータのビット数。256 を超えるとアップロードできません";
+            GUI.Label(r, new GUIContent(text, BitsTooltip(bits, individual, v)), style);
+        }
+
+        static string BitsTooltip(int bits, int? individual, AvmpVariant v)
+        {
+            var tip = "同期するパラメータのビット数。256 を超えるとアップロードできません。";
+            if (v != null)
+            {
+                var uncounted = v.UncountedBits;
+                tip += uncounted.HasValue
+                    ? $"\n推定 = AVMP が数えた {bits} + 前回のビルドで数えきれなかった {uncounted.Value:+0;-0;0}(VRCFury などが足した分)。" +
+                      $"\n前回のビルド({v.lastBuildAt}): 実際 {v.lastBuildBits} bits、そのときの AVMP の数え {v.lastBuildCountedBits}。"
+                    : "\n最低 = AVMP が数えた分。VRCFury などがビルドで足すパラメータは入っていません。" +
+                      "\n一度ビルド(アップロード / Build & Test)すると、数えきれなかった分を覚えて「推定」になります。";
+            }
             if (individual.HasValue) tip += $"\nうち、この scene だけの分(個別 Module と scene に直接置いたもの): {individual.Value} bits";
-            GUI.Label(r, new GUIContent(text, tip), style);
+            return tip;
         }
 
         static string SceneName(AvmpVariant v) => v.sceneHint != null ? v.sceneHint.name : Label(v);

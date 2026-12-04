@@ -158,6 +158,7 @@ Optimizing フェーズ(MAの後)
 - **左ペイン**: 一番上に「共通部分」のカード(同期 bit 数、Base の要約)、水平線の下に scene のカード(scene 名、同期 bit 数と「うち個別」、Blueprint ID。256 超・ID 重複は赤)。クリックで選ぶ。左下の「+ scene」に scene ファイルを入れると追加する。
 - 左下(v0.9): 「編集用 scene を生成…(n) / 再生成…(n) / 再生成…」と「履歴…」(5.4)。scene のカードの 4 行目に「編集用 scene: まだ生成していません / ⟳ 再生成が必要です / 生成日時」。
 - scene カードの右クリック(v0.6 から): 「編集用 scene を開く」「履歴…」(v0.9、生成済みのとき) / 「この scene の値の上書きをすべて解除」(確認あり、Undo 可) / 「Blueprint ID を確認(全 scene)」 / 「Blueprint ID を外す…」(SDK の Detach と同じ。確認あり、scene は保存しない)。
+- **同期 bit 数の目安**(v0.9): scene の bit 数は「最低」か「推定」で出す。AVMP は VRCFury などがビルドで足すパラメータを数えられないため、ビルド(アップロード / Build & Test)の最後(VRChat SDK の前処理、callbackOrder 100000。NDMF・MA・VRCFury の後)に Expression Parameters の実際の bit 数を読み、scene ごとに `lastBuildBits`(実際)と `lastBuildCountedBits`(そのときの AVMP の数え)を記録する。記録がなければ「最低 = AVMP の数え」、あれば「推定 = AVMP の数え + (実際 − そのときの数え)」。検証は、数えが 256 超ならエラー、推定が 256 超なら警告。編集用 scene に置いた Module のインスタンスの中の MA は、scene 側のパラメータとして数えない(Module の側で数えるので二重になる)。
 - **右ペイン**: Family の Module(ライブラリ `AvatarFamily.modules`)をカードで並べる。カードには prefab / parameters(bits) / menu(入る先の親メニュー。無ければ unavailable) / FX(レイヤー数) / 参照先一覧。左で選んだカードに入れる / 入れないをクリックで切り替える。
   - 色: オレンジ = 共通部分に入っている、青 = その scene だけに入れる、灰色 = 入れない。scene を選んでいるとき、共通の Module には「共通」、その scene で除外したものには「除外」の印を出す。
   - クリックの意味: 共通部分を選択中 → `commonModules`、scene を選択中で共通の Module → `excludedCommon`、それ以外 → `variant.modules`。Undo 可。
@@ -277,6 +278,7 @@ Optimizing フェーズ(MAの後)
 | Error | 同期パラメータの合計が256bitを超える(バリアント毎) |
 | Error | 同名パラメータが別Moduleで別の型で定義されている |
 | Error | Module が存在しない Slot ID を指している |
+| Warning | 同期パラメータの推定(前回のビルドで数えきれなかった分を足したもの)が256bitを超える(v0.9) |
 | Warning | 同名パラメータが別Moduleで既定値/Savedが食い違う(どちらを採るか明示を促す) |
 | Warning | controller内で使われているパラメータがModule(とVRChat組み込みパラメータ)に無い |
 | Warning | メニュー1階層の項目数が8を超える |

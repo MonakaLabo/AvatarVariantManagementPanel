@@ -112,6 +112,47 @@ static class AvmpTestRunner
             Check(AvmpValidator.CountSyncedBits(family, family.variants[0]) == 8 + 1 + 1, "validator: variant a = 10 bits (Int 8 + 2 Bool)");
             Check(AvmpValidator.CountSyncedBits(family, family.variants[1]) == 8, "validator: variant b = 8 bits (common excluded, Outfit_Top local via override)");
 
+            // 推定: ビルドしていなければ最低値(数えた分)、ビルドの実測があれば数えきれなかった分を足す
+            {
+                var ev = family.variants[0];
+                Check(!ev.UncountedBits.HasValue && AvmpValidator.EstimateSyncedBits(family, ev) == 10, "estimate: without a build record it is the counted bits");
+                var measured = new GameObject("MeasureAvatar");
+                created.Add(measured);
+                var mdesc = measured.AddComponent<VRCAvatarDescriptor>();
+                mdesc.customExpressions = true;
+                mdesc.expressionParameters = ScriptableObject.CreateInstance<VRCExpressionParameters>();
+                mdesc.expressionParameters.parameters = Enumerable.Range(0, 20).Select(i => new VRCExpressionParameters.Parameter { name = $"M{i}", valueType = VRCExpressionParameters.ValueType.Bool, networkSynced = true }).ToArray();
+                MonakaLabo.AVMP.Editor.Build.AvmpBuildMeasure.Register(measured, family, ev);
+                new MonakaLabo.AVMP.Editor.Build.AvmpBuildMeasure().OnPreprocessAvatar(measured);
+                Check(ev.lastBuildBits == 20 && ev.lastBuildCountedBits == 10 && ev.UncountedBits == 10 && AvmpValidator.EstimateSyncedBits(family, ev) == 20,
+                    $"estimate: a build records the real bits and the uncounted part ({ev.lastBuildBits} / {ev.lastBuildCountedBits})");
+                MonakaLabo.AVMP.Editor.Build.AvmpBuildMeasure.Record(family, ev, 300, 10); // 数えきれなかった分 290 → 推定 300
+                Check(AvmpValidator.Validate(family).Any(i => i.severity == AvmpSeverity.Warning && i.message.Contains("推定")), "estimate: warns when the estimate goes over 256");
+                ev.lastBuildBits = -1;
+                ev.lastBuildCountedBits = -1;
+                ev.lastBuildAt = null;
+            }
+
+            // scene のパラメータは、編集用 scene に置いた Module のインスタンスの中を数えない(Module の側で数えるため)
+            {
+                var sceneAvatar = new GameObject("SceneParamAvatar");
+                created.Add(sceneAvatar);
+                var own = new GameObject("Own");
+                own.transform.SetParent(sceneAvatar.transform);
+                own.AddComponent<nadena.dev.modular_avatar.core.ModularAvatarParameters>().parameters = new List<nadena.dev.modular_avatar.core.ParameterConfig>
+                    { new nadena.dev.modular_avatar.core.ParameterConfig { nameOrPrefix = "OwnP", syncType = nadena.dev.modular_avatar.core.ParameterSyncType.Bool } };
+                var placedInst = new GameObject("Placed");
+                placedInst.transform.SetParent(sceneAvatar.transform);
+                placedInst.AddComponent<AvmpModuleInstance>();
+                var placedChild = new GameObject("Child");
+                placedChild.transform.SetParent(placedInst.transform);
+                placedChild.AddComponent<nadena.dev.modular_avatar.core.ModularAvatarParameters>().parameters = new List<nadena.dev.modular_avatar.core.ParameterConfig>
+                    { new nadena.dev.modular_avatar.core.ParameterConfig { nameOrPrefix = "PlacedP", syncType = nadena.dev.modular_avatar.core.ParameterSyncType.Bool } };
+                var all = AvmpHierarchyParameters.Collect(sceneAvatar).Select(p => p.name).ToList();
+                var sceneOnly = AvmpHierarchyParameters.Collect(sceneAvatar, true).Select(p => p.name).ToList();
+                Check(all.Contains("PlacedP") && sceneOnly.SequenceEqual(new[] { "OwnP" }), $"scene params: module instances are skipped ({string.Join(",", sceneOnly)})");
+            }
+
             var bad = ScriptableObject.CreateInstance<AvatarModule>();
             bad.parameters.Add(new AvmpParameter { name = "Common_A", type = AvmpParameterType.Int });
             bad.menuEntries.Add(new AvmpMenuEntry { slotId = "nope", menu = outfitMenu });

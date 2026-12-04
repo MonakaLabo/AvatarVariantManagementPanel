@@ -22,10 +22,10 @@ namespace MonakaLabo.AVMP.Editor.Inspector
             EditorGUILayout.LabelField("Synced bits", EditorStyles.boldLabel);
             foreach (var v in family.variants)
             {
-                var bits = AvmpValidator.CountSyncedBits(family, v);
+                var bits = AvmpValidator.EstimateSyncedBits(family, v);
                 var rect = EditorGUILayout.GetControlRect();
                 EditorGUI.ProgressBar(rect, Mathf.Clamp01(bits / (float)AvmpValidator.MaxSyncedBits),
-                    $"{(string.IsNullOrEmpty(v.displayName) ? v.id : v.displayName)}: {bits} / {AvmpValidator.MaxSyncedBits}");
+                    $"{(string.IsNullOrEmpty(v.displayName) ? v.id : v.displayName)}: {(v.UncountedBits.HasValue ? "推定" : "最低")} {bits} / {AvmpValidator.MaxSyncedBits}");
             }
 
             EditorGUILayout.Space();

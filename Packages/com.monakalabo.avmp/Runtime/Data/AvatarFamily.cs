@@ -34,6 +34,17 @@ namespace MonakaLabo.AVMP
         [Tooltip("scene のパラメータを最後に読んだ日時(空なら未確認)")]
         public string sceneParametersReadAt;
 
+        [Header("ビルド時の実測")]
+        [Tooltip("前回のビルド(アップロード / Build & Test)で、最終的に同期パラメータが使った bit 数。-1 ならまだビルドしていない")]
+        public int lastBuildBits = -1;
+        [Tooltip("そのとき AVMP が数えていた bit 数(差は VRCFury など、AVMP が数えられない物が足した分)")]
+        public int lastBuildCountedBits = -1;
+        [Tooltip("前回のビルドの日時")]
+        public string lastBuildAt;
+
+        /// <summary>前回のビルドで、AVMP が数えきれなかった bit 数(VRCFury などが足した分)。まだビルドしていなければ null。</summary>
+        public int? UncountedBits => lastBuildBits >= 0 && lastBuildCountedBits >= 0 ? lastBuildBits - lastBuildCountedBits : (int?)null;
+
         [Header("編集用 scene")]
         [Tooltip("AVMP で生成する前から使っていた scene(生成後は使わない。開いたら警告する)。空ならまだ生成していない")]
         public UnityEngine.Object originalScene;

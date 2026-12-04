@@ -16,14 +16,15 @@ namespace MonakaLabo.AVMP.Editor.Validation
 
         /// <summary>
         /// MA Parameters で宣言されたもの → MA Menu Item が使うだけのもの(自動パラメータ・未宣言の名前)の順に返す。名前の重複はない。
+        /// skipModuleInstances: 編集用 scene に置いた Module のインスタンスの中は数えない(Module の側で数えるので、二重になる)。
         /// </summary>
-        public static List<AvmpParameter> Collect(GameObject root)
+        public static List<AvmpParameter> Collect(GameObject root, bool skipModuleInstances = false)
         {
             var result = new List<AvmpParameter>();
             if (root == null) return result;
             var names = new HashSet<string>();
 
-            var configs = root.GetComponentsInChildren<ModularAvatarParameters>(true).Where(c => !IsEditorOnly(root, c))
+            var configs = root.GetComponentsInChildren<ModularAvatarParameters>(true).Where(c => !IsEditorOnly(root, c) && !(skipModuleInstances && c.GetComponentInParent<AvmpModuleInstance>(true) != null))
                 .SelectMany(c => c.parameters.Select(p => (c, p))).ToList();
             // 親の MA Parameters で名前を付け替えている(remapTo)ものは、付け替え後の名前で数える
             var remaps = new Dictionary<string, string>();
@@ -52,7 +53,7 @@ namespace MonakaLabo.AVMP.Editor.Validation
 
             // MA Menu Item: パラメータ名が空なら自動パラメータ(Bool)。名前があって未宣言なら、値が 0/1 だけなら Bool、それ以外は Int
             var items = root.GetComponentsInChildren<ModularAvatarMenuItem>(true)
-                .Where(i => !IsEditorOnly(root, i))
+                .Where(i => !IsEditorOnly(root, i) && !(skipModuleInstances && i.GetComponentInParent<AvmpModuleInstance>(true) != null))
                 .Where(i => i.Control != null && (i.Control.type == VRCExpressionsMenu.Control.ControlType.Toggle
                                                   || i.Control.type == VRCExpressionsMenu.Control.ControlType.Button))
                 .ToList();
