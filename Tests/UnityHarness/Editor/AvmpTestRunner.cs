@@ -492,6 +492,15 @@ static class AvmpTestRunner
             try
             {
                 w.commonSelected = true; Draw("cards / common");
+                // 共通部分で入れ外ししても、カードはその場に残る(ダブルクリックできるように)。選び直すと並び直す
+                var wasCommon = family.commonModules.Contains(outfit);
+                w.RefreshCardLayout(); Draw("cards / common (layout refreshed)");
+                Check(w.ShownInCommonSection(outfit) == wasCommon, "cards: layout starts from the current state");
+                AvmpEdit.SetIncluded(family, null, outfit, !wasCommon); Draw("cards / common after toggle");
+                Check(family.commonModules.Contains(outfit) != wasCommon && w.ShownInCommonSection(outfit) == wasCommon, "cards: toggled card stays in its section until the target is chosen again");
+                w.RefreshCardLayout(); Draw("cards / common re-chosen");
+                Check(w.ShownInCommonSection(outfit) != wasCommon, "cards: choosing the card again moves the toggled card");
+                AvmpEdit.SetIncluded(family, null, outfit, wasCommon); w.RefreshCardLayout(); Draw("cards / common restored");
                 w.commonSelected = false; w.selectedVariantId = "b"; Draw("cards / scene b");
                 w.cardQuery.search = "outfit"; w.cardQuery.sort = AvmpCardSort.Name; Draw("cards / searching");
                 w.cardQuery.search = "no such module"; Draw("cards / search without results");

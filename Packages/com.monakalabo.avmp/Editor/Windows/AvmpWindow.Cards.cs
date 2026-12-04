@@ -20,6 +20,14 @@ namespace MonakaLabo.AVMP.Editor.Windows
         public AvmpCardQuery cardQuery = new AvmpCardQuery();
         /// <summary>条件を通したカード(Layout のときだけ作り直す。キー入力の途中で並ぶ数が変わらないように)</summary>
         List<AvmpModuleInfo> _shownInfos = new List<AvmpModuleInfo>();
+        /// <summary>
+        /// カードを並べるときに使う状態(共通か・入っているか)。左で選ぶカードを変えたときだけ取り直す。
+        /// クリックで入れ外ししても、カードはその場に残り色だけ変わる(ダブルクリックできるように)。
+        /// </summary>
+        readonly Dictionary<AvatarModule, (bool common, bool included)> _layoutState = new Dictionary<AvatarModule, (bool, bool)>();
+        string _layoutKey;
+        /// <summary>並びが今の状態と食い違っているか(Layout のときだけ求める。描く行の数が途中で変わらないように)</summary>
+        bool _layoutStale;
 
         static readonly string[] SortLabels = { "並び: 登録順", "並び: 名前", "並び: bits", "並び: 参照数", "並び: 入っている順" };
 
@@ -168,6 +176,8 @@ namespace MonakaLabo.AVMP.Editor.Windows
         /// <summary>左のカードを選んだ。ダブルクリックなら詳細ウィンドウを開く。</summary>
         void OnTargetClicked()
         {
+            // 同じカードをクリックし直したときも、並びを新しい状態にする
+            RefreshCardLayout();
             GUI.FocusControl(null);
             if (Event.current.clickCount == 2) OpenTargetDetail();
         }
@@ -235,7 +245,16 @@ namespace MonakaLabo.AVMP.Editor.Windows
 
             DrawCardToolbar(target);
             HandleModulePicker();
-            if (Event.current.type == EventType.Layout) _shownInfos = cardQuery.Apply(family, target, _cardInfos);
+            if (Event.current.type == EventType.Layout)
+            {
+                UpdateLayoutState(target);
+                _shownInfos = cardQuery.Apply(family, target, _cardInfos, m => LayoutState(m).included);
+                _layoutStale = LayoutIsStale(target);
+            }
+            if (_layoutStale)
+            {
+                Text("※ 並びは、左のカードをクリックし直す(または別のカードを選んで戻る)と更新されます。", EditorStyles.miniLabel);
+            }
 
             _scrollCardsRight = EditorGUILayout.BeginScrollView(_scrollCardsRight);
             if (_cardInfos.Count == 0)
@@ -248,8 +267,8 @@ namespace MonakaLabo.AVMP.Editor.Windows
             }
 
             // 共通 Module と scene 別 Module に分けて、それぞれ折りたためるようにする
-            var commons = _shownInfos.Where(i => i.isCommon).ToList();
-            var others = _shownInfos.Where(i => !i.isCommon).ToList();
+            var commons = _shownInfos.Where(i => LayoutState(i.module).common).ToList();
+            var others = _shownInfos.Where(i => !LayoutState(i.module).common).ToList();
             if (commons.Count > 0)
             {
                 var label = target == null ? $"共通 Module({commons.Count})"
@@ -312,6 +331,45 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 : $"Module {string.Join(", ", added)} を追加しました(灰色 = まだどこにも入っていません。カードをクリックで入れます)。";
             Repaint();
         }
+
+        /// <summary>左で選ぶカード(または Family)が変わったら、並べるための状態を取り直す。</summary>
+        void UpdateLayoutState(AvmpVariant target)
+        {
+            var key = $"{family.GetInstanceID()}/{(target == null ? "common" : target.id)}";
+            if (key == _layoutKey) return;
+            _layoutKey = key;
+            _layoutState.Clear();
+        }
+
+        /// <summary>並べるための状態。まだ覚えていない Module(新しく追加したもの)は今の状態で覚える。</summary>
+        (bool common, bool included) LayoutState(AvatarModule m)
+        {
+            if (!_layoutState.TryGetValue(m, out var s))
+            {
+                s = (family.commonModules.Contains(m), AvmpEdit.IsIncluded(family, CardTarget, m));
+                _layoutState[m] = s;
+            }
+            return s;
+        }
+
+        /// <summary>覚えている並びと、今の状態が食い違っているか(並びに影響するときだけ)。</summary>
+        bool LayoutIsStale(AvmpVariant target)
+        {
+            var includedMatters = cardQuery.inclusion != AvmpCardInclusion.All || cardQuery.sort == AvmpCardSort.IncludedFirst;
+            foreach (var kv in _layoutState)
+            {
+                if (kv.Key == null) continue;
+                if (kv.Value.common != family.commonModules.Contains(kv.Key)) return true;
+                if (includedMatters && kv.Value.included != AvmpEdit.IsIncluded(family, target, kv.Key)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>テスト用: いま共通 Module の見出しに並べているか。</summary>
+        public bool ShownInCommonSection(AvatarModule m) => _shownInfos.Any(i => i.module == m && LayoutState(m).common);
+
+        /// <summary>テスト用: 並びを取り直す(左で別のカードを選んで戻ったのと同じ)。</summary>
+        public void RefreshCardLayout() => _layoutKey = null;
 
         void DrawCardToolbar(AvmpVariant target)
         {
