@@ -438,13 +438,14 @@ namespace MonakaLabo.AVMP.Editor.Windows
             var y = r.y + 4;
 
             // 名前(共通の Module には印)
-            var badge = info.isCommon && target != null ? "共通" : null;
+            // scene で外した共通の Module は「除外」(灰色だけだと、共通かどうか分からないので)
+            var badge = info.isCommon && target != null ? (included ? "共通" : "除外") : null;
             var nameW = badge != null ? w - 34 : w;
             var nameStyle = new GUIStyle(EditorStyles.boldLabel);
             if (info.duplicateName) nameStyle.normal.textColor = Red;
             GUI.Label(new Rect(x, y, nameW, LineH), new GUIContent((info.duplicateName ? "⚠ " : "") + info.name,
                 info.duplicateName ? "同じ名前の Module がほかにもあります" : m.description), nameStyle);
-            if (badge != null) GUI.Label(new Rect(x + w - 32, y, 32, LineH), new GUIContent(badge, "全 scene に入る共通の Module。外すとこの scene だけ除外します"), EditorStyles.miniBoldLabel);
+            if (badge != null) GUI.Label(new Rect(x + w - 32, y, 32, LineH), new GUIContent(badge, included ? "全 scene に入る共通の Module。外すとこの scene だけ除外します" : "共通の Module を、この scene だけ除外しています。クリックで戻します"), EditorStyles.miniBoldLabel);
             y += LineH;
 
             var prefab = m.prefab != null ? EditorGUIUtility.ObjectContent(m.prefab, typeof(GameObject)) : new GUIContent("-");

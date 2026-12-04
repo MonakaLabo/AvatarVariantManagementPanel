@@ -149,7 +149,7 @@ Optimizing フェーズ(MAの後)
 - **左ペイン**: 一番上に「共通部分」のカード(同期 bit 数、Base の要約)、水平線の下に scene のカード(scene 名、同期 bit 数と「うち個別」、Blueprint ID。256 超・ID 重複は赤)。クリックで選ぶ。左下の「+ scene」に scene ファイルを入れると追加する。
 - scene カードの右クリック(v0.6 から): 「この scene の値の上書きをすべて解除」(確認あり、Undo 可) / 「Blueprint ID を確認(全 scene)」 / 「Blueprint ID を外す…」(SDK の Detach と同じ。確認あり、scene は保存しない)。
 - **右ペイン**: Family の Module(ライブラリ `AvatarFamily.modules`)をカードで並べる。カードには prefab / parameters(bits) / menu(入る先の親メニュー。無ければ unavailable) / FX(レイヤー数) / 参照先一覧。左で選んだカードに入れる / 入れないをクリックで切り替える。
-  - 色: オレンジ = 共通部分に入っている、青 = その scene だけに入れる、灰色 = 入れない。
+  - 色: オレンジ = 共通部分に入っている、青 = その scene だけに入れる、灰色 = 入れない。scene を選んでいるとき、共通の Module には「共通」、その scene で除外したものには「除外」の印を出す。
   - クリックの意味: 共通部分を選択中 → `commonModules`、scene を選択中で共通の Module → `excludedCommon`、それ以外 → `variant.modules`。Undo 可。
   - 「共通 Module」「scene 別 Module」の見出しで折りたためる。
   - ツールバー(v0.8): 検索(名前・説明・タグ。空白区切りはすべてを含むもの)、並べ替え(登録順 / 名前 / bits / 参照数 / 入っている順)、絞り込み(入っている / いない、Prefab・Menu・FX あり、タグ)。「+ Module」は新規作成(選択中のカードに入れて詳細を開く)か既存の Module アセットの追加(右ペインへのドラッグでも可)。「統合…」は 5.3。

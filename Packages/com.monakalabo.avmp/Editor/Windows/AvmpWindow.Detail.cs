@@ -208,10 +208,23 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 var fromPrefab = AvmpHierarchyParameters.Collect(m.prefab);
                 if (fromPrefab.Count > 0)
                 {
-                    Text("Prefab 内の MA が足すパラメータ(読み取り専用。変えるときは Prefab 側で)", EditorStyles.miniBoldLabel);
-                    using (new EditorGUI.DisabledScope(true))
+                    // 多いと FX・Menu が下に押し出されるので、たたんでおけるようにする(既定: 8 個以下なら開く)
+                    var key = "prefabParams/" + m.GetInstanceID();
+                    var open = _openKeys.Contains(key) || (fromPrefab.Count <= 8 && !_openKeys.Contains(key + "/closed"));
+                    var synced = fromPrefab.Count(p => p.synced);
+                    var nowOpen = EditorGUILayout.Foldout(open, $"Prefab 内の MA が足すパラメータ {fromPrefab.Count} 個(synced {synced} 個。読み取り専用。変えるときは Prefab 側で)", true);
+                    if (nowOpen != open)
                     {
-                        foreach (var p in fromPrefab) DrawRowReadOnly(p);
+                        _openKeys.Remove(key);
+                        _openKeys.Remove(key + "/closed");
+                        _openKeys.Add(nowOpen ? key : key + "/closed");
+                    }
+                    if (nowOpen)
+                    {
+                        using (new EditorGUI.DisabledScope(true))
+                        {
+                            foreach (var p in fromPrefab) DrawRowReadOnly(p);
+                        }
                     }
                 }
             }
@@ -248,6 +261,10 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 parameters = (VRCExpressionParameters)EditorGUILayout.ObjectField("Parameters", family.baseParameters, typeof(VRCExpressionParameters), false);
             }
             if (EditorGUI.EndChangeCheck()) AvmpEdit.SetBase(family, mode, fx, gesture, action, menu, parameters);
+            if (family.baseMode == AvmpBaseMode.UseDescriptor)
+            {
+                Text("「Descriptor のまま」では、上の FX / Gesture / Action / Menu / Parameters はビルドに使いません。統合では、FX と Parameters を素体の基準(アバターに残すもの)として使います。", EditorStyles.wordWrappedMiniLabel);
+            }
 
             Section("Base の Parameters");
             if (family.baseParameters == null)
