@@ -1,0 +1,558 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="4300" height="2988" viewBox="0 0 4300 2988" font-family="'Yu Gothic UI','Meiryo','Hiragino Sans',sans-serif">
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="22" markerHeight="22" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#57606a"/></marker><marker id="arw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#ffffff"/></marker></defs>
+<rect width="4300" height="2988" fill="#fbfbfc"/>
+<text x="60" y="78" font-size="52" font-weight="bold" fill="#1f2328" text-anchor="start" >AVMP のコードの地図</text>
+<text x="60" y="118" font-size="22" font-weight="normal" fill="#57606a" text-anchor="start" >Avatar Variant Management Panel v0.9.0 ・ パッケージの C# 約 9,000 行 ・ 2026-12-05 時点。箱の下の棒は、ファイルの行数(長いほど大きい)。</text>
+<text x="60" y="168" font-size="26" font-weight="bold" fill="#57606a" text-anchor="start" >あなたがすること</text>
+<rect x="60" y="185" width="660" height="86" rx="43" fill="#3b7ddd"/>
+<text x="390" y="222" font-size="26" font-weight="bold" fill="#ffffff" text-anchor="middle" >AVMP ウィンドウを開く</text>
+<text x="390" y="254" font-size="18" font-weight="normal" fill="#ffffff" text-anchor="middle" >Tools &gt; AVMP &gt; Panel</text>
+<rect x="760" y="185" width="660" height="86" rx="43" fill="#3f9a4b"/>
+<text x="1090" y="222" font-size="26" font-weight="bold" fill="#ffffff" text-anchor="middle" >カードで Module を入れる・外す</text>
+<text x="1090" y="254" font-size="18" font-weight="normal" fill="#ffffff" text-anchor="middle" >値の上書き・メニューの並び</text>
+<rect x="1460" y="185" width="660" height="86" rx="43" fill="#e08a1e"/>
+<text x="1790" y="222" font-size="26" font-weight="bold" fill="#ffffff" text-anchor="middle" >統合…</text>
+<text x="1790" y="254" font-size="18" font-weight="normal" fill="#ffffff" text-anchor="middle" >既存の改変を Module に分ける</text>
+<rect x="2160" y="185" width="660" height="86" rx="43" fill="#8a4fd0"/>
+<text x="2490" y="222" font-size="26" font-weight="bold" fill="#ffffff" text-anchor="middle" >編集用 scene を生成…</text>
+<text x="2490" y="254" font-size="18" font-weight="normal" fill="#ffffff" text-anchor="middle" >Module の Prefab を scene に置く</text>
+<rect x="2860" y="185" width="660" height="86" rx="43" fill="#8a4fd0"/>
+<text x="3190" y="222" font-size="26" font-weight="bold" fill="#ffffff" text-anchor="middle" >履歴…</text>
+<text x="3190" y="254" font-size="18" font-weight="normal" fill="#ffffff" text-anchor="middle" >前の状態に戻す・zip から復元</text>
+<rect x="3560" y="185" width="660" height="86" rx="43" fill="#1f8a96"/>
+<text x="3890" y="222" font-size="26" font-weight="bold" fill="#ffffff" text-anchor="middle" >Build &amp; Test / アップロード</text>
+<text x="3890" y="254" font-size="18" font-weight="normal" fill="#ffffff" text-anchor="middle" >VRChat SDK から</text>
+<rect x="60" y="330" width="842" height="886" rx="20" fill="#e8f1fd" stroke="#3b7ddd" stroke-width="3"/>
+<text x="82" y="372" font-size="28" font-weight="bold" fill="#3b7ddd" text-anchor="start" >画面(ウィンドウ・インスペクター)</text>
+<text x="880" y="372" font-size="18" font-weight="normal" fill="#3b7ddd" text-anchor="end" >10 ファイル・3,262 行</text>
+<rect x="80" y="394" width="390" height="142" rx="12" fill="#ffffff" stroke="#3b7ddd" stroke-width="2"/>
+<rect x="92" y="522" width="366" height="6" rx="3" fill="#e8f1fd"/>
+<rect x="92" y="522" width="351" height="6" rx="3" fill="#3b7ddd"/>
+<text x="94" y="424" font-size="21" font-weight="bold" fill="#3b7ddd" text-anchor="start" >メイン画面(共通の部品)</text>
+<text x="456" y="424" font-size="16" font-weight="normal" fill="#6e7781" text-anchor="end" >728 行</text>
+<text x="94" y="446" font-size="15" font-weight="normal" fill="#6e7781" text-anchor="start" font-family="Consolas,monospace">AvmpWindow.cs</text>
+<text x="94" y="470" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >ウィンドウの土台。セクション・表・ボタンなど、</text>
+<text x="94" y="490" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >ほかの画面が使う部品</text>
+<rect x="492" y="394" width="390" height="142" rx="12" fill="#ffffff" stroke="#3b7ddd" stroke-width="2"/>
+<rect x="504" y="522" width="366" height="6" rx="3" fill="#e8f1fd"/>
+<rect x="504" y="522" width="311" height="6" rx="3" fill="#3b7ddd"/>
+<text x="506" y="424" font-size="21" font-weight="bold" fill="#3b7ddd" text-anchor="start" >カードの画面</text>
+<text x="868" y="424" font-size="16" font-weight="normal" fill="#6e7781" text-anchor="end" >646 行</text>
+<text x="506" y="446" font-size="15" font-weight="normal" fill="#6e7781" text-anchor="start" font-family="Consolas,monospace">AvmpWindow.Cards.cs</text>
+<text x="506" y="470" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >左に共通部分と scene のカード、右に Module </text>
+<text x="506" y="490" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >のカード。クリックで入れる・外す</text>
+<rect x="80" y="558" width="390" height="142" rx="12" fill="#ffffff" stroke="#3b7ddd" stroke-width="2"/>
+<rect x="92" y="686" width="366" height="6" rx="3" fill="#e8f1fd"/>
+<rect x="92" y="686" width="186" height="6" rx="3" fill="#3b7ddd"/>
+<text x="94" y="588" font-size="21" font-weight="bold" fill="#3b7ddd" text-anchor="start" >詳細ウィンドウ</text>
+<text x="456" y="588" font-size="16" font-weight="normal" fill="#6e7781" text-anchor="end" >387 行</text>
+<text x="94" y="610" font-size="15" font-weight="normal" fill="#6e7781" text-anchor="start" font-family="Consolas,monospace">AvmpWindow.Detail.cs</text>
+<text x="94" y="634" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >カードをダブルクリックで開く。Module・共通部</text>
+<text x="94" y="654" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >分・scene の中身を編集</text>
+<rect x="492" y="558" width="390" height="142" rx="12" fill="#ffffff" stroke="#3b7ddd" stroke-width="2"/>
+<rect x="504" y="686" width="366" height="6" rx="3" fill="#e8f1fd"/>
+<rect x="504" y="686" width="67" height="6" rx="3" fill="#3b7ddd"/>
+<text x="506" y="588" font-size="21" font-weight="bold" fill="#3b7ddd" text-anchor="start" >メニューの並び</text>
+<text x="868" y="588" font-size="16" font-weight="normal" fill="#6e7781" text-anchor="end" >140 行</text>
+<text x="506" y="610" font-size="15" font-weight="normal" fill="#6e7781" text-anchor="start" font-family="Consolas,monospace">AvmpWindow.MenuOrder.cs</text>
+<text x="506" y="634" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >詳細の一番下。≡ をドラッグして並べる、ほかの</text>
+<text x="506" y="654" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >メニューから移す</text>
+<rect x="80" y="722" width="390" height="142" rx="12" fill="#ffffff" stroke="#3b7ddd" stroke-width="2"/>
+<rect x="92" y="850" width="366" height="6" rx="3" fill="#e8f1fd"/>
+<rect x="92" y="850" width="336" height="6" rx="3" fill="#3b7ddd"/>
+<text x="94" y="752" font-size="21" font-weight="bold" fill="#3b7ddd" text-anchor="start" >統合ウィザード</text>
+<text x="456" y="752" font-size="16" font-weight="normal" fill="#6e7781" text-anchor="end" >698 行</text>
+<text x="94" y="774" font-size="15" font-weight="normal" fill="#6e7781" text-anchor="start" font-family="Consolas,monospace">AvmpIntegrateWindow.cs</text>
+<text x="94" y="798" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >準備 → 結果の確認 → 移すものを選ぶ → 適用 </text>
+<text x="94" y="818" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >の 4 ステップ</text>
+<rect x="492" y="722" width="390" height="142" rx="12" fill="#ffffff" stroke="#3b7ddd" stroke-width="2"/>
+<rect x="504" y="850" width="366" height="6" rx="3" fill="#e8f1fd"/>
+<rect x="504" y="850" width="102" height="6" rx="3" fill="#3b7ddd"/>
+<text x="506" y="752" font-size="21" font-weight="bold" fill="#3b7ddd" text-anchor="start" >生成ウィザード</text>
+<text x="868" y="752" font-size="16" font-weight="normal" fill="#6e7781" text-anchor="end" >212 行</text>
+<text x="506" y="774" font-size="15" font-weight="normal" fill="#6e7781" text-anchor="start" font-family="Consolas,monospace">AvmpGenerateWindow.cs</text>
+<text x="506" y="798" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >編集用 scene の生成・再生成。内容の確認 → </text>
+<text x="506" y="818" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >結果</text>
+<rect x="80" y="886" width="390" height="142" rx="12" fill="#ffffff" stroke="#3b7ddd" stroke-width="2"/>
+<rect x="92" y="1014" width="366" height="6" rx="3" fill="#e8f1fd"/>
+<rect x="92" y="1014" width="118" height="6" rx="3" fill="#3b7ddd"/>
+<text x="94" y="916" font-size="21" font-weight="bold" fill="#3b7ddd" text-anchor="start" >履歴ウィンドウ</text>
+<text x="456" y="916" font-size="16" font-weight="normal" fill="#6e7781" text-anchor="end" >245 行</text>
+<text x="94" y="938" font-size="15" font-weight="normal" fill="#6e7781" text-anchor="start" font-family="Consolas,monospace">AvmpHistoryWindow.cs</text>
+<text x="94" y="962" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >生成・再生成・ロールバックの履歴。選んだ時点</text>
+<text x="94" y="982" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >に戻す、zip から復元</text>
+<rect x="492" y="886" width="390" height="142" rx="12" fill="#ffffff" stroke="#3b7ddd" stroke-width="2"/>
+<rect x="504" y="1014" width="366" height="6" rx="3" fill="#e8f1fd"/>
+<rect x="504" y="1014" width="46" height="6" rx="3" fill="#3b7ddd"/>
+<text x="506" y="916" font-size="21" font-weight="bold" fill="#3b7ddd" text-anchor="start" >元の scene の警告</text>
+<text x="868" y="916" font-size="16" font-weight="normal" fill="#6e7781" text-anchor="end" >95 行</text>
+<text x="506" y="938" font-size="15" font-weight="normal" fill="#6e7781" text-anchor="start" font-family="Consolas,monospace">AvmpOriginalSceneWarning.cs</text>
+<text x="506" y="962" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >編集用 scene ではない方を開いていたら、Scen</text>
+<text x="506" y="982" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >e ビューの上に警告を出す</text>
+<rect x="80" y="1050" width="390" height="142" rx="12" fill="#ffffff" stroke="#3b7ddd" stroke-width="2"/>
+<rect x="92" y="1178" width="366" height="6" rx="3" fill="#e8f1fd"/>
+<rect x="92" y="1178" width="26" height="6" rx="3" fill="#3b7ddd"/>
+<text x="94" y="1080" font-size="21" font-weight="bold" fill="#3b7ddd" text-anchor="start" >Family のインスペクター</text>
+<text x="456" y="1080" font-size="16" font-weight="normal" fill="#6e7781" text-anchor="end" >55 行</text>
+<text x="94" y="1102" font-size="15" font-weight="normal" fill="#6e7781" text-anchor="start" font-family="Consolas,monospace">AvatarFamilyEditor.cs</text>
+<text x="94" y="1126" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >Family アセットを選んだときの表示と、検証の</text>
+<text x="94" y="1146" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >結果</text>
+<rect x="492" y="1050" width="390" height="142" rx="12" fill="#ffffff" stroke="#3b7ddd" stroke-width="2"/>
+<rect x="504" y="1178" width="366" height="6" rx="3" fill="#e8f1fd"/>
+<rect x="504" y="1178" width="27" height="6" rx="3" fill="#3b7ddd"/>
+<text x="506" y="1080" font-size="21" font-weight="bold" fill="#3b7ddd" text-anchor="start" >AVMP Variant のインスペクター</text>
+<text x="868" y="1080" font-size="16" font-weight="normal" fill="#6e7781" text-anchor="end" >56 行</text>
+<text x="506" y="1102" font-size="15" font-weight="normal" fill="#6e7781" text-anchor="start" font-family="Consolas,monospace">AvmpVariantBindingEditor.cs</text>
+<text x="506" y="1126" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >アバターに付けた AVMP Variant の表示(どの </text>
+<text x="506" y="1146" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >Family のどの scene か)</text>
+<rect x="942" y="330" width="430" height="886" rx="20" fill="#eef7ee" stroke="#3f9a4b" stroke-width="3"/>
+<text x="964" y="372" font-size="28" font-weight="bold" fill="#3f9a4b" text-anchor="start" >計算・編集</text>
+<text x="1350" y="372" font-size="18" font-weight="normal" fill="#3f9a4b" text-anchor="end" >5 ファイル・1,203 行</text>
+<rect x="962" y="394" width="390" height="142" rx="12" fill="#ffffff" stroke="#3f9a4b" stroke-width="2"/>
+<rect x="974" y="522" width="366" height="6" rx="3" fill="#eef7ee"/>
+<rect x="974" y="522" width="213" height="6" rx="3" fill="#3f9a4b"/>
+<text x="976" y="424" font-size="21" font-weight="bold" fill="#3f9a4b" text-anchor="start" >編集の処理</text>
+<text x="1338" y="424" font-size="16" font-weight="normal" fill="#6e7781" text-anchor="end" >442 行</text>
+<text x="976" y="446" font-size="15" font-weight="normal" fill="#6e7781" text-anchor="start" font-family="Consolas,monospace">AvmpEdit.cs</text>
+<text x="976" y="470" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >画面からのデータ変更を全部ここで(Undo 付き)。</text>
+<text x="976" y="490" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >テストしやすいよう画面と分けた</text>
+<rect x="962" y="558" width="390" height="142" rx="12" fill="#ffffff" stroke="#3f9a4b" stroke-width="2"/>
+<rect x="974" y="686" width="366" height="6" rx="3" fill="#eef7ee"/>
+<rect x="974" y="686" width="70" height="6" rx="3" fill="#3f9a4b"/>
+<text x="976" y="588" font-size="21" font-weight="bold" fill="#3f9a4b" text-anchor="start" >カードの中身の計算</text>
+<text x="1338" y="588" font-size="16" font-weight="normal" fill="#6e7781" text-anchor="end" >145 行</text>
+<text x="976" y="610" font-size="15" font-weight="normal" fill="#6e7781" text-anchor="start" font-family="Consolas,monospace">AvmpModuleInfo.cs</text>
+<text x="976" y="634" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >Module の bits・参照数・メニュー先。検索・</text>
+<text x="976" y="654" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >絞り込み・並べ替え</text>
+<rect x="962" y="722" width="390" height="142" rx="12" fill="#ffffff" stroke="#3f9a4b" stroke-width="2"/>
+<rect x="974" y="850" width="366" height="6" rx="3" fill="#eef7ee"/>
+<rect x="974" y="850" width="104" height="6" rx="3" fill="#3f9a4b"/>
+<text x="976" y="752" font-size="21" font-weight="bold" fill="#3f9a4b" text-anchor="start" >メニュー構成・FX の計算</text>
+<text x="1338" y="752" font-size="16" font-weight="normal" fill="#6e7781" text-anchor="end" >216 行</text>
+<text x="976" y="774" font-size="15" font-weight="normal" fill="#6e7781" text-anchor="start" font-family="Consolas,monospace">AvmpMenuLayer.cs</text>
+<text x="976" y="798" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >scene ごとのメニューの項目数、FX レイヤーの</text>
+<text x="976" y="818" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >一覧とパスの確認</text>
+<rect x="962" y="886" width="390" height="142" rx="12" fill="#ffffff" stroke="#3f9a4b" stroke-width="2"/>
+<rect x="974" y="1014" width="366" height="6" rx="3" fill="#eef7ee"/>
+<rect x="974" y="1014" width="118" height="6" rx="3" fill="#3f9a4b"/>
+<text x="976" y="916" font-size="21" font-weight="bold" fill="#3f9a4b" text-anchor="start" >並びの計算</text>
+<text x="1338" y="916" font-size="16" font-weight="normal" fill="#6e7781" text-anchor="end" >246 行</text>
+<text x="976" y="938" font-size="15" font-weight="normal" fill="#6e7781" text-anchor="start" font-family="Consolas,monospace">AvmpMenuOrderModel.cs</text>
+<text x="976" y="962" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >並びの画面の行を作る。動かす・移す・名前が同</text>
+<text x="976" y="982" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >じ項目は同じ位置に</text>
+<rect x="962" y="1050" width="390" height="142" rx="12" fill="#ffffff" stroke="#3f9a4b" stroke-width="2"/>
+<rect x="974" y="1178" width="366" height="6" rx="3" fill="#eef7ee"/>
+<rect x="974" y="1178" width="74" height="6" rx="3" fill="#3f9a4b"/>
+<text x="976" y="1080" font-size="21" font-weight="bold" fill="#3f9a4b" text-anchor="start" >Blueprint ID</text>
+<text x="1338" y="1080" font-size="16" font-weight="normal" fill="#6e7781" text-anchor="end" >154 行</text>
+<text x="976" y="1102" font-size="15" font-weight="normal" fill="#6e7781" text-anchor="start" font-family="Consolas,monospace">AvmpBlueprint.cs</text>
+<text x="976" y="1126" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >scene ごとの BPID を読む・外す・重複を探す。</text>
+<text x="976" y="1146" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >scene 側のパラメータも読む</text>
+<rect x="1412" y="330" width="842" height="558" rx="20" fill="#fff4e5" stroke="#e08a1e" stroke-width="3"/>
+<text x="1434" y="372" font-size="28" font-weight="bold" fill="#e08a1e" text-anchor="start" >統合(既存の改変 → Module)</text>
+<text x="2232" y="372" font-size="18" font-weight="normal" fill="#e08a1e" text-anchor="end" >6 ファイル・1,875 行</text>
+<rect x="1432" y="394" width="390" height="142" rx="12" fill="#ffffff" stroke="#e08a1e" stroke-width="2"/>
+<rect x="1444" y="522" width="366" height="6" rx="3" fill="#fff4e5"/>
+<rect x="1444" y="522" width="364" height="6" rx="3" fill="#e08a1e"/>
+<text x="1446" y="424" font-size="21" font-weight="bold" fill="#e08a1e" text-anchor="start" >調べる(第 1 段階)</text>
+<text x="1808" y="424" font-size="16" font-weight="normal" fill="#6e7781" text-anchor="end" >755 行</text>
+<text x="1446" y="446" font-size="15" font-weight="normal" fill="#6e7781" text-anchor="start" font-family="Consolas,monospace">AvmpIntegrationScanner.cs</text>
+<text x="1446" y="470" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >各 scene のアバターを読み、ギミックごとにま</text>
+<text x="1446" y="490" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >とめて Base / 共通 / 個別 に分ける</text>
+<rect x="1844" y="394" width="390" height="142" rx="12" fill="#ffffff" stroke="#e08a1e" stroke-width="2"/>
+<rect x="1856" y="522" width="366" height="6" rx="3" fill="#fff4e5"/>
+<rect x="1856" y="522" width="111" height="6" rx="3" fill="#e08a1e"/>
+<text x="1858" y="424" font-size="21" font-weight="bold" fill="#e08a1e" text-anchor="start" >指紋</text>
+<text x="2220" y="424" font-size="16" font-weight="normal" fill="#6e7781" text-anchor="end" >231 行</text>
+<text x="1858" y="446" font-size="15" font-weight="normal" fill="#6e7781" text-anchor="start" font-family="Consolas,monospace">AvmpFingerprint.cs</text>
+<text x="1858" y="470" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >レイヤーやメニューの中身を文字にして比べる。</text>
+<text x="1858" y="490" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >コピーされた同じ物を同じと見る</text>
+<rect x="1432" y="558" width="390" height="142" rx="12" fill="#ffffff" stroke="#e08a1e" stroke-width="2"/>
+<rect x="1444" y="686" width="366" height="6" rx="3" fill="#fff4e5"/>
+<rect x="1444" y="686" width="61" height="6" rx="3" fill="#e08a1e"/>
+<text x="1446" y="588" font-size="21" font-weight="bold" fill="#e08a1e" text-anchor="start" >調べた結果の形</text>
+<text x="1808" y="588" font-size="16" font-weight="normal" fill="#6e7781" text-anchor="end" >127 行</text>
+<text x="1446" y="610" font-size="15" font-weight="normal" fill="#6e7781" text-anchor="start" font-family="Consolas,monospace">AvmpScanModel.cs</text>
+<text x="1446" y="634" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >見つけたパラメータ・レイヤー・メニュー項目・</text>
+<text x="1446" y="654" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >ギミックのデータ</text>
+<rect x="1844" y="558" width="390" height="142" rx="12" fill="#ffffff" stroke="#e08a1e" stroke-width="2"/>
+<rect x="1856" y="686" width="366" height="6" rx="3" fill="#fff4e5"/>
+<rect x="1856" y="686" width="80" height="6" rx="3" fill="#e08a1e"/>
+<text x="1858" y="588" font-size="21" font-weight="bold" fill="#e08a1e" text-anchor="start" >素体の FX 探し</text>
+<text x="2220" y="588" font-size="16" font-weight="normal" fill="#6e7781" text-anchor="end" >166 行</text>
+<text x="1858" y="610" font-size="15" font-weight="normal" fill="#6e7781" text-anchor="start" font-family="Consolas,monospace">AvmpBaseFxFinder.cs</text>
+<text x="1858" y="634" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >素体 Prefab のフォルダから、改変されていない</text>
+<text x="1858" y="654" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >FX の候補を探す</text>
+<rect x="1432" y="722" width="390" height="142" rx="12" fill="#ffffff" stroke="#e08a1e" stroke-width="2"/>
+<rect x="1444" y="850" width="366" height="6" rx="3" fill="#fff4e5"/>
+<rect x="1444" y="850" width="254" height="6" rx="3" fill="#e08a1e"/>
+<text x="1446" y="752" font-size="21" font-weight="bold" fill="#e08a1e" text-anchor="start" >適用(第 2 段階)</text>
+<text x="1808" y="752" font-size="16" font-weight="normal" fill="#6e7781" text-anchor="end" >528 行</text>
+<text x="1446" y="774" font-size="15" font-weight="normal" fill="#6e7781" text-anchor="start" font-family="Consolas,monospace">AvmpIntegrationApplier.cs</text>
+<text x="1446" y="798" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >選んだものを Module にして Family に登録し、</text>
+<text x="1446" y="818" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >各 scene から取り除く</text>
+<rect x="1844" y="722" width="390" height="142" rx="12" fill="#ffffff" stroke="#e08a1e" stroke-width="2"/>
+<rect x="1856" y="850" width="366" height="6" rx="3" fill="#fff4e5"/>
+<rect x="1856" y="850" width="33" height="6" rx="3" fill="#e08a1e"/>
+<text x="1858" y="752" font-size="21" font-weight="bold" fill="#e08a1e" text-anchor="start" >診断用の文字</text>
+<text x="2220" y="752" font-size="16" font-weight="normal" fill="#6e7781" text-anchor="end" >68 行</text>
+<text x="1858" y="774" font-size="15" font-weight="normal" fill="#6e7781" text-anchor="start" font-family="Consolas,monospace">AvmpScanReport.cs</text>
+<text x="1858" y="798" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >調べた結果をテキストにする(不具合の報告用)</text>
+<rect x="2294" y="330" width="842" height="558" rx="20" fill="#f4ecfb" stroke="#8a4fd0" stroke-width="3"/>
+<text x="2316" y="372" font-size="28" font-weight="bold" fill="#8a4fd0" text-anchor="start" >編集用 scene・履歴・ロールバック</text>
+<text x="3114" y="372" font-size="18" font-weight="normal" fill="#8a4fd0" text-anchor="end" >6 ファイル・1,181 行</text>
+<rect x="2314" y="394" width="390" height="142" rx="12" fill="#ffffff" stroke="#8a4fd0" stroke-width="2"/>
+<rect x="2326" y="522" width="366" height="6" rx="3" fill="#f4ecfb"/>
+<rect x="2326" y="522" width="119" height="6" rx="3" fill="#8a4fd0"/>
+<text x="2328" y="424" font-size="21" font-weight="bold" fill="#8a4fd0" text-anchor="start" >生成・再生成</text>
+<text x="2690" y="424" font-size="16" font-weight="normal" fill="#6e7781" text-anchor="end" >248 行</text>
+<text x="2328" y="446" font-size="15" font-weight="normal" fill="#6e7781" text-anchor="start" font-family="Consolas,monospace">AvmpEditSceneGenerator.cs</text>
+<text x="2328" y="470" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >元の scene を Assets/AVMPscenes/ にコピー。</text>
+<text x="2328" y="490" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >前回の記録と今の設定の差を出す</text>
+<rect x="2726" y="394" width="390" height="142" rx="12" fill="#ffffff" stroke="#8a4fd0" stroke-width="2"/>
+<rect x="2738" y="522" width="366" height="6" rx="3" fill="#f4ecfb"/>
+<rect x="2738" y="522" width="79" height="6" rx="3" fill="#8a4fd0"/>
+<text x="2740" y="424" font-size="21" font-weight="bold" fill="#8a4fd0" text-anchor="start" >差分の反映</text>
+<text x="3102" y="424" font-size="16" font-weight="normal" fill="#6e7781" text-anchor="end" >164 行</text>
+<text x="2740" y="446" font-size="15" font-weight="normal" fill="#6e7781" text-anchor="start" font-family="Consolas,monospace">AvmpSceneSync.cs</text>
+<text x="2740" y="470" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >入った Module の Prefab を置き、外れたもの</text>
+<text x="2740" y="490" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >を取り除く</text>
+<rect x="2314" y="558" width="390" height="142" rx="12" fill="#ffffff" stroke="#8a4fd0" stroke-width="2"/>
+<rect x="2326" y="686" width="366" height="6" rx="3" fill="#f4ecfb"/>
+<rect x="2326" y="686" width="87" height="6" rx="3" fill="#8a4fd0"/>
+<text x="2328" y="588" font-size="21" font-weight="bold" fill="#8a4fd0" text-anchor="start" >変更の記録と復元</text>
+<text x="2690" y="588" font-size="16" font-weight="normal" fill="#6e7781" text-anchor="end" >180 行</text>
+<text x="2328" y="610" font-size="15" font-weight="normal" fill="#6e7781" text-anchor="start" font-family="Consolas,monospace">AvmpInstanceRecorder.cs</text>
+<text x="2328" y="634" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >置いた Prefab への変更を覚え、外して戻したと</text>
+<text x="2328" y="654" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >きに再現する</text>
+<rect x="2726" y="558" width="390" height="142" rx="12" fill="#ffffff" stroke="#8a4fd0" stroke-width="2"/>
+<rect x="2738" y="686" width="366" height="6" rx="3" fill="#f4ecfb"/>
+<rect x="2738" y="686" width="212" height="6" rx="3" fill="#8a4fd0"/>
+<text x="2740" y="588" font-size="21" font-weight="bold" fill="#8a4fd0" text-anchor="start" >ロールバック</text>
+<text x="3102" y="588" font-size="16" font-weight="normal" fill="#6e7781" text-anchor="end" >440 行</text>
+<text x="2740" y="610" font-size="15" font-weight="normal" fill="#6e7781" text-anchor="start" font-family="Consolas,monospace">AvmpRollback.cs</text>
+<text x="2740" y="634" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >履歴のある時点に戻す。戻す前に scene を zip</text>
+<text x="2740" y="654" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >でバックアップ</text>
+<rect x="2314" y="722" width="390" height="142" rx="12" fill="#ffffff" stroke="#8a4fd0" stroke-width="2"/>
+<rect x="2326" y="850" width="366" height="6" rx="3" fill="#f4ecfb"/>
+<rect x="2326" y="850" width="48" height="6" rx="3" fill="#8a4fd0"/>
+<text x="2328" y="752" font-size="21" font-weight="bold" fill="#8a4fd0" text-anchor="start" >編集用 scene の検証</text>
+<text x="2690" y="752" font-size="16" font-weight="normal" fill="#6e7781" text-anchor="end" >99 行</text>
+<text x="2328" y="774" font-size="15" font-weight="normal" fill="#6e7781" text-anchor="start" font-family="Consolas,monospace">AvmpEditSceneCheck.cs</text>
+<text x="2328" y="798" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >再生成が必要か、残ったり足りなかったりするイ</text>
+<text x="2328" y="818" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >ンスタンスがないか</text>
+<rect x="2726" y="722" width="390" height="142" rx="12" fill="#ffffff" stroke="#8a4fd0" stroke-width="2"/>
+<rect x="2738" y="850" width="366" height="6" rx="3" fill="#f4ecfb"/>
+<rect x="2738" y="850" width="24" height="6" rx="3" fill="#8a4fd0"/>
+<text x="2740" y="752" font-size="21" font-weight="bold" fill="#8a4fd0" text-anchor="start" >設定の写し</text>
+<text x="3102" y="752" font-size="16" font-weight="normal" fill="#6e7781" text-anchor="end" >50 行</text>
+<text x="2740" y="774" font-size="15" font-weight="normal" fill="#6e7781" text-anchor="start" font-family="Consolas,monospace">AvmpSettingsSnapshotUtil.cs</text>
+<text x="2740" y="798" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >どのカードに何が入っているか・上書きを写す・</text>
+<text x="2740" y="818" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >戻す(履歴用)</text>
+<rect x="3176" y="330" width="430" height="558" rx="20" fill="#fdecec" stroke="#d0453f" stroke-width="3"/>
+<text x="3198" y="372" font-size="28" font-weight="bold" fill="#d0453f" text-anchor="start" >検証・bit 数</text>
+<text x="3584" y="372" font-size="18" font-weight="normal" fill="#d0453f" text-anchor="end" >3 ファイル・366 行</text>
+<rect x="3196" y="394" width="390" height="142" rx="12" fill="#ffffff" stroke="#d0453f" stroke-width="2"/>
+<rect x="3208" y="522" width="366" height="6" rx="3" fill="#fdecec"/>
+<rect x="3208" y="522" width="106" height="6" rx="3" fill="#d0453f"/>
+<text x="3210" y="424" font-size="21" font-weight="bold" fill="#d0453f" text-anchor="start" >検証</text>
+<text x="3572" y="424" font-size="16" font-weight="normal" fill="#6e7781" text-anchor="end" >220 行</text>
+<text x="3210" y="446" font-size="15" font-weight="normal" fill="#6e7781" text-anchor="start" font-family="Consolas,monospace">AvmpValidator.cs</text>
+<text x="3210" y="470" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >Family 全体を調べる。型の食い違い、bit 超過、</text>
+<text x="3210" y="490" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >Slot がない…</text>
+<rect x="3196" y="558" width="390" height="142" rx="12" fill="#ffffff" stroke="#d0453f" stroke-width="2"/>
+<rect x="3208" y="686" width="366" height="6" rx="3" fill="#fdecec"/>
+<rect x="3208" y="686" width="61" height="6" rx="3" fill="#d0453f"/>
+<text x="3210" y="588" font-size="21" font-weight="bold" fill="#d0453f" text-anchor="start" >階層のパラメータ</text>
+<text x="3572" y="588" font-size="16" font-weight="normal" fill="#6e7781" text-anchor="end" >127 行</text>
+<text x="3210" y="610" font-size="15" font-weight="normal" fill="#6e7781" text-anchor="start" font-family="Consolas,monospace">AvmpHierarchyParameters.cs</text>
+<text x="3210" y="634" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >Prefab や scene の MA から、ビルドで増える</text>
+<text x="3210" y="654" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >パラメータを数える</text>
+<rect x="3196" y="722" width="390" height="142" rx="12" fill="#ffffff" stroke="#d0453f" stroke-width="2"/>
+<rect x="3208" y="850" width="366" height="6" rx="3" fill="#fdecec"/>
+<rect x="3208" y="850" width="9" height="6" rx="3" fill="#d0453f"/>
+<text x="3210" y="752" font-size="21" font-weight="bold" fill="#d0453f" text-anchor="start" >組み込みパラメータ</text>
+<text x="3572" y="752" font-size="16" font-weight="normal" fill="#6e7781" text-anchor="end" >19 行</text>
+<text x="3210" y="774" font-size="15" font-weight="normal" fill="#6e7781" text-anchor="start" font-family="Consolas,monospace">AvmpBuiltinParameters.cs</text>
+<text x="3210" y="798" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >VRChat が最初から持っているパラメータの名前</text>
+<rect x="3646" y="330" width="594" height="558" rx="20" fill="#ffffff" stroke="#8c959f" stroke-width="2"/>
+<text x="3668" y="372" font-size="28" font-weight="bold" fill="#57606a" text-anchor="start" >見方</text>
+<text x="3672" y="420" font-size="18" font-weight="normal" fill="#1f2328" text-anchor="start" >大きな枠 = 役割ごとのまとまり(フォルダとほぼ同じ)</text>
+<text x="3672" y="454" font-size="18" font-weight="normal" fill="#1f2328" text-anchor="start" >白い箱 = ファイル 1 つ。上が役割の名前、</text>
+<text x="3672" y="488" font-size="18" font-weight="normal" fill="#1f2328" text-anchor="start" >その下がファイル名、右上が行数</text>
+<text x="3672" y="522" font-size="18" font-weight="normal" fill="#1f2328" text-anchor="start" >箱の下の棒 = 行数(一番長い 755 行で満タン)</text>
+<text x="3672" y="556" font-size="18" font-weight="normal" fill="#1f2328" text-anchor="start" >点線の箱 = AVMP の外のツール</text>
+<text x="3672" y="590" font-size="18" font-weight="normal" fill="#1f2328" text-anchor="start" >矢印 = 頼む・読む・書く の向き</text>
+<text x="3672" y="624" font-size="18" font-weight="normal" fill="#1f2328" text-anchor="start" >Editor/ = Unity の中だけで動く部分</text>
+<text x="3672" y="658" font-size="18" font-weight="normal" fill="#1f2328" text-anchor="start" >Runtime/ = アバターと一緒に保存される部分</text>
+<text x="3672" y="712" font-size="18" font-weight="bold" fill="#57606a" text-anchor="start" >下の「よく通る道」は、操作ごとの</text>
+<text x="3672" y="738" font-size="18" font-weight="bold" fill="#57606a" text-anchor="start" >ファイルの動く順番</text>
+<rect x="60" y="1306" width="1254" height="394" rx="20" fill="#f3f4f6" stroke="#59636e" stroke-width="3"/>
+<text x="82" y="1348" font-size="28" font-weight="bold" fill="#59636e" text-anchor="start" >データ(Runtime。アセットとして保存される)</text>
+<text x="1292" y="1348" font-size="18" font-weight="normal" fill="#59636e" text-anchor="end" >6 ファイル・450 行</text>
+<rect x="80" y="1370" width="390" height="142" rx="12" fill="#ffffff" stroke="#59636e" stroke-width="2"/>
+<rect x="92" y="1498" width="366" height="6" rx="3" fill="#f3f4f6"/>
+<rect x="92" y="1498" width="65" height="6" rx="3" fill="#59636e"/>
+<text x="94" y="1400" font-size="21" font-weight="bold" fill="#59636e" text-anchor="start" >AvatarFamily / AvmpVariant</text>
+<text x="456" y="1400" font-size="16" font-weight="normal" fill="#6e7781" text-anchor="end" >135 行</text>
+<text x="94" y="1422" font-size="15" font-weight="normal" fill="#6e7781" text-anchor="start" font-family="Consolas,monospace">AvatarFamily.cs</text>
+<text x="94" y="1446" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >素体 1 体分の定義と、scene(衣装)ごとの設定。</text>
+<text x="94" y="1466" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >メニューの並び・前回のビルドの記録も</text>
+<rect x="492" y="1370" width="390" height="142" rx="12" fill="#ffffff" stroke="#59636e" stroke-width="2"/>
+<rect x="504" y="1498" width="366" height="6" rx="3" fill="#f3f4f6"/>
+<rect x="504" y="1498" width="15" height="6" rx="3" fill="#59636e"/>
+<text x="506" y="1400" font-size="21" font-weight="bold" fill="#59636e" text-anchor="start" >AvatarModule</text>
+<text x="868" y="1400" font-size="16" font-weight="normal" fill="#6e7781" text-anchor="end" >32 行</text>
+<text x="506" y="1422" font-size="15" font-weight="normal" fill="#6e7781" text-anchor="start" font-family="Consolas,monospace">AvatarModule.cs</text>
+<text x="506" y="1446" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >1 ギミック分の束: パラメータ + FX レイヤー </text>
+<text x="506" y="1466" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >+ メニュー + Prefab</text>
+<rect x="904" y="1370" width="390" height="142" rx="12" fill="#ffffff" stroke="#59636e" stroke-width="2"/>
+<rect x="916" y="1498" width="366" height="6" rx="3" fill="#f3f4f6"/>
+<rect x="916" y="1498" width="63" height="6" rx="3" fill="#59636e"/>
+<text x="918" y="1400" font-size="21" font-weight="bold" fill="#59636e" text-anchor="start" >細かいデータの形</text>
+<text x="1280" y="1400" font-size="16" font-weight="normal" fill="#6e7781" text-anchor="end" >130 行</text>
+<text x="918" y="1422" font-size="15" font-weight="normal" fill="#6e7781" text-anchor="start" font-family="Consolas,monospace">AvmpTypes.cs</text>
+<text x="918" y="1446" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >パラメータ・レイヤー・メニューの入れ先・Slot・</text>
+<text x="918" y="1466" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >並びの項目</text>
+<rect x="80" y="1534" width="390" height="142" rx="12" fill="#ffffff" stroke="#59636e" stroke-width="2"/>
+<rect x="92" y="1662" width="366" height="6" rx="3" fill="#f3f4f6"/>
+<rect x="92" y="1662" width="57" height="6" rx="3" fill="#59636e"/>
+<text x="94" y="1564" font-size="21" font-weight="bold" fill="#59636e" text-anchor="start" >履歴のデータ</text>
+<text x="456" y="1564" font-size="16" font-weight="normal" fill="#6e7781" text-anchor="end" >118 行</text>
+<text x="94" y="1586" font-size="15" font-weight="normal" fill="#6e7781" text-anchor="start" font-family="Consolas,monospace">AvmpEditScene.cs</text>
+<text x="94" y="1610" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >生成の記録、置いたインスタンスへの変更、設定</text>
+<text x="94" y="1630" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >の写し</text>
+<rect x="492" y="1534" width="390" height="142" rx="12" fill="#ffffff" stroke="#59636e" stroke-width="2"/>
+<rect x="504" y="1662" width="366" height="6" rx="3" fill="#f3f4f6"/>
+<rect x="504" y="1662" width="9" height="6" rx="3" fill="#59636e"/>
+<text x="506" y="1564" font-size="21" font-weight="bold" fill="#59636e" text-anchor="start" >AVMP Variant(部品)</text>
+<text x="868" y="1564" font-size="16" font-weight="normal" fill="#6e7781" text-anchor="end" >19 行</text>
+<text x="506" y="1586" font-size="15" font-weight="normal" fill="#6e7781" text-anchor="start" font-family="Consolas,monospace">AvmpVariantBinding.cs</text>
+<text x="506" y="1610" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >アバターに付ける印。どの Family のどの scen</text>
+<text x="506" y="1630" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >e か</text>
+<rect x="904" y="1534" width="390" height="142" rx="12" fill="#ffffff" stroke="#59636e" stroke-width="2"/>
+<rect x="916" y="1662" width="366" height="6" rx="3" fill="#f3f4f6"/>
+<rect x="916" y="1662" width="8" height="6" rx="3" fill="#59636e"/>
+<text x="918" y="1564" font-size="21" font-weight="bold" fill="#59636e" text-anchor="start" >AVMP Module Instance(部品)</text>
+<text x="1280" y="1564" font-size="16" font-weight="normal" fill="#6e7781" text-anchor="end" >16 行</text>
+<text x="918" y="1586" font-size="15" font-weight="normal" fill="#6e7781" text-anchor="start" font-family="Consolas,monospace">AvmpModuleInstance.cs</text>
+<text x="918" y="1610" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >編集用 scene に置いた Module の Prefab に</text>
+<text x="918" y="1630" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >付ける印</text>
+<rect x="1354" y="1306" width="520" height="394" rx="20" fill="#fffbe6" stroke="#b59400" stroke-width="3"/>
+<text x="1376" y="1348" font-size="28" font-weight="bold" fill="#b59400" text-anchor="start" >ディスク上のファイル</text>
+<text x="1380" y="1396" font-size="19" font-weight="bold" fill="#1f2328" text-anchor="start" font-family="Consolas,monospace">Family の .asset</text>
+<text x="1380" y="1416" font-size="15" font-weight="normal" fill="#57606a" text-anchor="start" >Family と全 scene の設定</text>
+<text x="1380" y="1442" font-size="19" font-weight="bold" fill="#1f2328" text-anchor="start" font-family="Consolas,monospace">Module の .asset</text>
+<text x="1380" y="1462" font-size="15" font-weight="normal" fill="#57606a" text-anchor="start" >1 ギミックずつ</text>
+<text x="1380" y="1488" font-size="19" font-weight="bold" fill="#1f2328" text-anchor="start" font-family="Consolas,monospace">Integrated_&lt;日時&gt;/</text>
+<text x="1380" y="1508" font-size="15" font-weight="normal" fill="#57606a" text-anchor="start" >統合で作った Module・FX・メニュー</text>
+<text x="1380" y="1534" font-size="19" font-weight="bold" fill="#1f2328" text-anchor="start" font-family="Consolas,monospace">Assets/AVMPscenes/*.unity</text>
+<text x="1380" y="1554" font-size="15" font-weight="normal" fill="#57606a" text-anchor="start" >編集用 scene</text>
+<text x="1380" y="1580" font-size="19" font-weight="bold" fill="#1f2328" text-anchor="start" font-family="Consolas,monospace">&lt;Family&gt;_History.asset</text>
+<text x="1380" y="1600" font-size="15" font-weight="normal" fill="#57606a" text-anchor="start" >履歴</text>
+<text x="1380" y="1626" font-size="19" font-weight="bold" fill="#1f2328" text-anchor="start" font-family="Consolas,monospace">Backups/*.zip</text>
+<text x="1380" y="1646" font-size="15" font-weight="normal" fill="#57606a" text-anchor="start" >ロールバック前のバックアップ</text>
+<rect x="1914" y="1306" width="2326" height="394" rx="20" fill="#e9f7f8" stroke="#1f8a96" stroke-width="3"/>
+<text x="1936" y="1348" font-size="28" font-weight="bold" fill="#1f8a96" text-anchor="start" >ビルド(アップロード / Build &amp; Test のとき)。左から順に動く</text>
+<rect x="1934.0" y="1376" width="417" height="150" rx="12" fill="#ffffff" stroke="#1f8a96" stroke-width="2"/>
+<rect x="1946.0" y="1512" width="393" height="6" rx="3" fill="#e9f7f8"/>
+<rect x="1946.0" y="1512" width="143" height="6" rx="3" fill="#1f8a96"/>
+<text x="1948.0" y="1406" font-size="21" font-weight="bold" fill="#1f8a96" text-anchor="start" >AVMP: 展開</text>
+<text x="2337.0" y="1406" font-size="16" font-weight="normal" fill="#6e7781" text-anchor="end" >276 行</text>
+<text x="1948.0" y="1428" font-size="15" font-weight="normal" fill="#6e7781" text-anchor="start" font-family="Consolas,monospace">AvmpPlugin.cs</text>
+<text x="1948.0" y="1452" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >NDMF Resolving(-11000)。Module を MA の部品</text>
+<text x="1948.0" y="1472" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >にして、アバターに付ける</text>
+<line x1="2357" y1="1451" x2="2395" y2="1451" stroke="#1f8a96" stroke-width="5" marker-end="url(#ar)"/>
+<rect x="2401.2" y="1376" width="417" height="150" rx="12" fill="#ffffff" stroke="#8c959f" stroke-width="2" stroke-dasharray="8 6"/>
+<text x="2415.2" y="1406" font-size="21" font-weight="bold" fill="#57606a" text-anchor="start" >Modular Avatar</text>
+<text x="2415.2" y="1428" font-size="15" font-weight="normal" fill="#8c959f" text-anchor="start" >(AVMP の外)</text>
+<text x="2415.2" y="1452" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >MA が FX・メニュー・パラメータを合成する</text>
+<line x1="2824" y1="1451" x2="2862" y2="1451" stroke="#1f8a96" stroke-width="5" marker-end="url(#ar)"/>
+<rect x="2868.4" y="1376" width="417" height="150" rx="12" fill="#ffffff" stroke="#8c959f" stroke-width="2" stroke-dasharray="8 6"/>
+<text x="2882.4" y="1406" font-size="21" font-weight="bold" fill="#57606a" text-anchor="start" >VRCFury</text>
+<text x="2882.4" y="1428" font-size="15" font-weight="normal" fill="#8c959f" text-anchor="start" >(AVMP の外)</text>
+<text x="2882.4" y="1452" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >callbackOrder -10000。SPS などを足す</text>
+<line x1="3292" y1="1451" x2="3330" y2="1451" stroke="#1f8a96" stroke-width="5" marker-end="url(#ar)"/>
+<rect x="3335.6" y="1376" width="417" height="150" rx="12" fill="#ffffff" stroke="#1f8a96" stroke-width="2"/>
+<rect x="3347.6" y="1512" width="393" height="6" rx="3" fill="#e9f7f8"/>
+<rect x="3347.6" y="1512" width="101" height="6" rx="3" fill="#1f8a96"/>
+<text x="3349.6" y="1406" font-size="21" font-weight="bold" fill="#1f8a96" text-anchor="start" >AVMP: メニューの並び</text>
+<text x="3738.6" y="1406" font-size="16" font-weight="normal" fill="#6e7781" text-anchor="end" >195 行</text>
+<text x="3349.6" y="1428" font-size="15" font-weight="normal" fill="#6e7781" text-anchor="start" font-family="Consolas,monospace">AvmpMenuOrderer.cs</text>
+<text x="3349.6" y="1452" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >NDMF Optimizing(-1025)。並べ替え・移す・ペー</text>
+<text x="3349.6" y="1472" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >ジ分け。並べる前を記録</text>
+<line x1="3759" y1="1451" x2="3797" y2="1451" stroke="#1f8a96" stroke-width="5" marker-end="url(#ar)"/>
+<rect x="3802.8" y="1376" width="417" height="150" rx="12" fill="#ffffff" stroke="#1f8a96" stroke-width="2"/>
+<rect x="3814.8" y="1512" width="393" height="6" rx="3" fill="#e9f7f8"/>
+<rect x="3814.8" y="1512" width="33" height="6" rx="3" fill="#1f8a96"/>
+<text x="3816.8" y="1406" font-size="21" font-weight="bold" fill="#1f8a96" text-anchor="start" >AVMP: bit 数を記録</text>
+<text x="4205.8" y="1406" font-size="16" font-weight="normal" fill="#6e7781" text-anchor="end" >64 行</text>
+<text x="3816.8" y="1428" font-size="15" font-weight="normal" fill="#6e7781" text-anchor="start" font-family="Consolas,monospace">AvmpBuildMeasure.cs</text>
+<text x="3816.8" y="1452" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >SDK の前処理(100000)。実際の bit 数を覚え、次</text>
+<text x="3816.8" y="1472" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start" >の「推定」に使う</text>
+<text x="1934" y="1566" font-size="18" font-weight="normal" fill="#1f2328" text-anchor="start" >AvmpMenuContent.cs(190 行): どの Module がどのメニューにどの名前の項目を入れるかを調べる。並びの画面とビルドの両方で使う。</text>
+<text x="1934" y="1596" font-size="18" font-weight="normal" fill="#1f2328" text-anchor="start" >ビルドの結果(実際の bit 数・メニューの項目名)は AvmpVariant に書き戻され、画面の「推定 xx bits」や並びの項目になる。</text>
+<text x="1934" y="1626" font-size="20" font-weight="bold" fill="#1f8a96" text-anchor="start" >→ VRChat SDK がアップロード</text>
+<path d="M902,530 Q922.0,530.0 942,530" fill="none" stroke="#57606a" stroke-width="4" stroke-opacity="0.75" marker-end="url(#ar)"/>
+<rect x="894" y="510" width="56" height="30" rx="15" fill="#ffffff" stroke="#57606a"/>
+<text x="922.0" y="532.0" font-size="17" font-weight="bold" fill="#57606a" text-anchor="middle" >頼む</text>
+<path d="M1157.0,1220 Q1078.75,1261.0 1000.5,1302" fill="none" stroke="#3f9a4b" stroke-width="4" stroke-opacity="0.75" marker-end="url(#ar)"/>
+<rect x="1024" y="1241" width="110" height="30" rx="15" fill="#ffffff" stroke="#3f9a4b"/>
+<text x="1078.75" y="1263.0" font-size="17" font-weight="bold" fill="#3f9a4b" text-anchor="middle" >読む・書く</text>
+<path d="M312.6,1220 Q311.70000000000005,1261.0 310.8,1302" fill="none" stroke="#3b7ddd" stroke-width="4" stroke-opacity="0.75" marker-end="url(#ar)"/>
+<rect x="284" y="1241" width="56" height="30" rx="15" fill="#ffffff" stroke="#3b7ddd"/>
+<text x="311.70000000000005" y="1263.0" font-size="17" font-weight="bold" fill="#3b7ddd" text-anchor="middle" >表示</text>
+<path d="M1664.6,892 Q1439.1399999999999,1157.0 1213.68,1302" fill="none" stroke="#e08a1e" stroke-width="4" stroke-opacity="0.75" marker-end="url(#ar)"/>
+<rect x="1339" y="1107" width="200" height="30" rx="15" fill="#ffffff" stroke="#e08a1e"/>
+<text x="1439.1399999999999" y="1129.0" font-size="17" font-weight="bold" fill="#e08a1e" text-anchor="middle" >Module を作る</text>
+<path d="M2546.6,892 Q2106.3,1137.0 1666.0,1302" fill="none" stroke="#8a4fd0" stroke-width="4" stroke-opacity="0.75" marker-end="url(#ar)"/>
+<rect x="1997" y="1097" width="218" height="30" rx="15" fill="#ffffff" stroke="#8a4fd0"/>
+<text x="2106.3" y="1119.0" font-size="17" font-weight="bold" fill="#8a4fd0" text-anchor="middle" >scene・履歴を保存</text>
+<path d="M3391.0,892 Q3641.05,1067.0 3891.1,1302" fill="none" stroke="#d0453f" stroke-width="4" stroke-opacity="0.75" marker-end="url(#ar)"/>
+<rect x="3541" y="1062" width="200" height="30" rx="15" fill="#ffffff" stroke="#d0453f"/>
+<text x="3641.05" y="1084.0" font-size="17" font-weight="bold" fill="#d0453f" text-anchor="middle" >bit の記録を使う</text>
+<text x="60" y="1790" font-size="34" font-weight="bold" fill="#1f2328" text-anchor="start" >よく通る道(何をすると、どのファイルがどの順に動くか)</text>
+<rect x="60" y="1830" width="4180" height="96" rx="18" fill="#fff4e5" stroke="#e08a1e" stroke-width="2"/>
+<rect x="60" y="1830" width="300" height="96" rx="18" fill="#e08a1e"/>
+<text x="210" y="1888" font-size="28" font-weight="bold" fill="#ffffff" text-anchor="middle" >統合</text>
+<rect x="380" y="1846" width="509" height="64" rx="12" fill="#ffffff" stroke="#e08a1e" stroke-width="1.5"/>
+<text x="634.5714285714286" y="1885" font-size="18" font-weight="normal" fill="#1f2328" text-anchor="middle" >統合ウィザード</text>
+<line x1="895" y1="1878" x2="929" y2="1878" stroke="#e08a1e" stroke-width="4" marker-end="url(#ar)"/>
+<rect x="935" y="1846" width="509" height="64" rx="12" fill="#ffffff" stroke="#e08a1e" stroke-width="1.5"/>
+<text x="1189.7142857142858" y="1885" font-size="18" font-weight="normal" fill="#1f2328" text-anchor="middle" >Scanner が各 scene を読む</text>
+<line x1="1450" y1="1878" x2="1484" y2="1878" stroke="#e08a1e" stroke-width="4" marker-end="url(#ar)"/>
+<rect x="1490" y="1846" width="509" height="64" rx="12" fill="#ffffff" stroke="#e08a1e" stroke-width="1.5"/>
+<text x="1744.857142857143" y="1885" font-size="18" font-weight="normal" fill="#1f2328" text-anchor="middle" >Fingerprint で中身を比べる</text>
+<line x1="2005" y1="1878" x2="2039" y2="1878" stroke="#e08a1e" stroke-width="4" marker-end="url(#ar)"/>
+<rect x="2045" y="1846" width="509" height="64" rx="12" fill="#ffffff" stroke="#e08a1e" stroke-width="1.5"/>
+<text x="2300.0" y="1885" font-size="18" font-weight="normal" fill="#1f2328" text-anchor="middle" >Base / 共通 / 個別 に分ける</text>
+<line x1="2561" y1="1878" x2="2595" y2="1878" stroke="#e08a1e" stroke-width="4" marker-end="url(#ar)"/>
+<rect x="2601" y="1846" width="509" height="64" rx="12" fill="#ffffff" stroke="#e08a1e" stroke-width="1.5"/>
+<text x="2855.142857142857" y="1885" font-size="18" font-weight="normal" fill="#1f2328" text-anchor="middle" >選んで「適用」</text>
+<line x1="3116" y1="1878" x2="3150" y2="1878" stroke="#e08a1e" stroke-width="4" marker-end="url(#ar)"/>
+<rect x="3156" y="1846" width="509" height="64" rx="12" fill="#ffffff" stroke="#e08a1e" stroke-width="1.5"/>
+<text x="3410.2857142857138" y="1885" font-size="18" font-weight="normal" fill="#1f2328" text-anchor="middle" >Applier が Module を作る</text>
+<line x1="3671" y1="1878" x2="3705" y2="1878" stroke="#e08a1e" stroke-width="4" marker-end="url(#ar)"/>
+<rect x="3711" y="1846" width="509" height="64" rx="12" fill="#ffffff" stroke="#e08a1e" stroke-width="1.5"/>
+<text x="3965.428571428571" y="1885" font-size="18" font-weight="normal" fill="#1f2328" text-anchor="middle" >Family に登録・scene から取り除く</text>
+<rect x="60" y="1942" width="4180" height="96" rx="18" fill="#eef7ee" stroke="#3f9a4b" stroke-width="2"/>
+<rect x="60" y="1942" width="300" height="96" rx="18" fill="#3f9a4b"/>
+<text x="210" y="2000" font-size="28" font-weight="bold" fill="#ffffff" text-anchor="middle" >入れる・外す</text>
+<rect x="380" y="1958" width="731" height="64" rx="12" fill="#ffffff" stroke="#3f9a4b" stroke-width="1.5"/>
+<text x="745.6" y="1997" font-size="18" font-weight="normal" fill="#1f2328" text-anchor="middle" >Module のカードをクリック</text>
+<line x1="1117" y1="1990" x2="1151" y2="1990" stroke="#3f9a4b" stroke-width="4" marker-end="url(#ar)"/>
+<rect x="1157" y="1958" width="731" height="64" rx="12" fill="#ffffff" stroke="#3f9a4b" stroke-width="1.5"/>
+<text x="1522.8000000000002" y="1997" font-size="18" font-weight="normal" fill="#1f2328" text-anchor="middle" >AvmpEdit(Undo 付き)</text>
+<line x1="1894" y1="1990" x2="1928" y2="1990" stroke="#3f9a4b" stroke-width="4" marker-end="url(#ar)"/>
+<rect x="1934" y="1958" width="731" height="64" rx="12" fill="#ffffff" stroke="#3f9a4b" stroke-width="1.5"/>
+<text x="2300.0" y="1997" font-size="18" font-weight="normal" fill="#1f2328" text-anchor="middle" >Family / Variant が変わる</text>
+<line x1="2672" y1="1990" x2="2706" y2="1990" stroke="#3f9a4b" stroke-width="4" marker-end="url(#ar)"/>
+<rect x="2712" y="1958" width="731" height="64" rx="12" fill="#ffffff" stroke="#3f9a4b" stroke-width="1.5"/>
+<text x="3077.2000000000003" y="1997" font-size="18" font-weight="normal" fill="#1f2328" text-anchor="middle" >ModuleInfo・Validator が数え直す</text>
+<line x1="3449" y1="1990" x2="3483" y2="1990" stroke="#3f9a4b" stroke-width="4" marker-end="url(#ar)"/>
+<rect x="3489" y="1958" width="731" height="64" rx="12" fill="#ffffff" stroke="#3f9a4b" stroke-width="1.5"/>
+<text x="3854.4" y="1997" font-size="18" font-weight="normal" fill="#1f2328" text-anchor="middle" >カードの bits・警告が変わる</text>
+<rect x="60" y="2054" width="4180" height="96" rx="18" fill="#f4ecfb" stroke="#8a4fd0" stroke-width="2"/>
+<rect x="60" y="2054" width="300" height="96" rx="18" fill="#8a4fd0"/>
+<text x="210" y="2112" font-size="28" font-weight="bold" fill="#ffffff" text-anchor="middle" >編集用 scene の生成</text>
+<rect x="380" y="2070" width="602" height="64" rx="12" fill="#ffffff" stroke="#8a4fd0" stroke-width="1.5"/>
+<text x="680.8333333333333" y="2109" font-size="18" font-weight="normal" fill="#1f2328" text-anchor="middle" >生成ウィザード</text>
+<line x1="988" y1="2102" x2="1022" y2="2102" stroke="#8a4fd0" stroke-width="4" marker-end="url(#ar)"/>
+<rect x="1028" y="2070" width="602" height="64" rx="12" fill="#ffffff" stroke="#8a4fd0" stroke-width="1.5"/>
+<text x="1328.4999999999998" y="2109" font-size="18" font-weight="normal" fill="#1f2328" text-anchor="middle" >Generator が前回との差を出す</text>
+<line x1="1635" y1="2102" x2="1669" y2="2102" stroke="#8a4fd0" stroke-width="4" marker-end="url(#ar)"/>
+<rect x="1675" y="2070" width="602" height="64" rx="12" fill="#ffffff" stroke="#8a4fd0" stroke-width="1.5"/>
+<text x="1976.1666666666665" y="2109" font-size="18" font-weight="normal" fill="#1f2328" text-anchor="middle" >scene を開く</text>
+<line x1="2283" y1="2102" x2="2317" y2="2102" stroke="#8a4fd0" stroke-width="4" marker-end="url(#ar)"/>
+<rect x="2323" y="2070" width="602" height="64" rx="12" fill="#ffffff" stroke="#8a4fd0" stroke-width="1.5"/>
+<text x="2623.8333333333335" y="2109" font-size="18" font-weight="normal" fill="#1f2328" text-anchor="middle" >SceneSync が Prefab を置く・外す</text>
+<line x1="2931" y1="2102" x2="2965" y2="2102" stroke="#8a4fd0" stroke-width="4" marker-end="url(#ar)"/>
+<rect x="2971" y="2070" width="602" height="64" rx="12" fill="#ffffff" stroke="#8a4fd0" stroke-width="1.5"/>
+<text x="3271.5" y="2109" font-size="18" font-weight="normal" fill="#1f2328" text-anchor="middle" >InstanceRecorder が変更を記録・再現</text>
+<line x1="3578" y1="2102" x2="3612" y2="2102" stroke="#8a4fd0" stroke-width="4" marker-end="url(#ar)"/>
+<rect x="3618" y="2070" width="602" height="64" rx="12" fill="#ffffff" stroke="#8a4fd0" stroke-width="1.5"/>
+<text x="3919.1666666666665" y="2109" font-size="18" font-weight="normal" fill="#1f2328" text-anchor="middle" >履歴に記録して保存</text>
+<rect x="60" y="2166" width="4180" height="96" rx="18" fill="#f4ecfb" stroke="#8a4fd0" stroke-width="2"/>
+<rect x="60" y="2166" width="300" height="96" rx="18" fill="#8a4fd0"/>
+<text x="210" y="2224" font-size="28" font-weight="bold" fill="#ffffff" text-anchor="middle" >ロールバック</text>
+<rect x="380" y="2182" width="731" height="64" rx="12" fill="#ffffff" stroke="#8a4fd0" stroke-width="1.5"/>
+<text x="745.6" y="2221" font-size="18" font-weight="normal" fill="#1f2328" text-anchor="middle" >履歴ウィンドウで時点を選ぶ</text>
+<line x1="1117" y1="2214" x2="1151" y2="2214" stroke="#8a4fd0" stroke-width="4" marker-end="url(#ar)"/>
+<rect x="1157" y="2182" width="731" height="64" rx="12" fill="#ffffff" stroke="#8a4fd0" stroke-width="1.5"/>
+<text x="1522.8000000000002" y="2221" font-size="18" font-weight="normal" fill="#1f2328" text-anchor="middle" >Rollback.Preview(何が変わるか)</text>
+<line x1="1894" y1="2214" x2="1928" y2="2214" stroke="#8a4fd0" stroke-width="4" marker-end="url(#ar)"/>
+<rect x="1934" y="2182" width="731" height="64" rx="12" fill="#ffffff" stroke="#8a4fd0" stroke-width="1.5"/>
+<text x="2300.0" y="2221" font-size="18" font-weight="normal" fill="#1f2328" text-anchor="middle" >zip にバックアップ</text>
+<line x1="2672" y1="2214" x2="2706" y2="2214" stroke="#8a4fd0" stroke-width="4" marker-end="url(#ar)"/>
+<rect x="2712" y="2182" width="731" height="64" rx="12" fill="#ffffff" stroke="#8a4fd0" stroke-width="1.5"/>
+<text x="3077.2000000000003" y="2221" font-size="18" font-weight="normal" fill="#1f2328" text-anchor="middle" >設定と scene を戻す</text>
+<line x1="3449" y1="2214" x2="3483" y2="2214" stroke="#8a4fd0" stroke-width="4" marker-end="url(#ar)"/>
+<rect x="3489" y="2182" width="731" height="64" rx="12" fill="#ffffff" stroke="#8a4fd0" stroke-width="1.5"/>
+<text x="3854.4" y="2221" font-size="18" font-weight="normal" fill="#1f2328" text-anchor="middle" >履歴に「戻した」を記録</text>
+<rect x="60" y="2278" width="4180" height="96" rx="18" fill="#eef7ee" stroke="#3f9a4b" stroke-width="2"/>
+<rect x="60" y="2278" width="300" height="96" rx="18" fill="#3f9a4b"/>
+<text x="210" y="2336" font-size="28" font-weight="bold" fill="#ffffff" text-anchor="middle" >メニューの並び</text>
+<rect x="380" y="2294" width="926" height="64" rx="12" fill="#ffffff" stroke="#3f9a4b" stroke-width="1.5"/>
+<text x="842.75" y="2333" font-size="18" font-weight="normal" fill="#1f2328" text-anchor="middle" >詳細で ≡ をドラッグ</text>
+<line x1="1312" y1="2326" x2="1346" y2="2326" stroke="#3f9a4b" stroke-width="4" marker-end="url(#ar)"/>
+<rect x="1352" y="2294" width="926" height="64" rx="12" fill="#ffffff" stroke="#3f9a4b" stroke-width="1.5"/>
+<text x="1814.25" y="2333" font-size="18" font-weight="normal" fill="#1f2328" text-anchor="middle" >MenuOrderModel が並びを変える</text>
+<line x1="2283" y1="2326" x2="2317" y2="2326" stroke="#3f9a4b" stroke-width="4" marker-end="url(#ar)"/>
+<rect x="2323" y="2294" width="926" height="64" rx="12" fill="#ffffff" stroke="#3f9a4b" stroke-width="1.5"/>
+<text x="2785.75" y="2333" font-size="18" font-weight="normal" fill="#1f2328" text-anchor="middle" >Family の menuOrders に保存</text>
+<line x1="3254" y1="2326" x2="3288" y2="2326" stroke="#3f9a4b" stroke-width="4" marker-end="url(#ar)"/>
+<rect x="3294" y="2294" width="926" height="64" rx="12" fill="#ffffff" stroke="#3f9a4b" stroke-width="1.5"/>
+<text x="3757.25" y="2333" font-size="18" font-weight="normal" fill="#1f2328" text-anchor="middle" >ビルドで MenuOrderer が当てる</text>
+<rect x="60" y="2390" width="4180" height="96" rx="18" fill="#e9f7f8" stroke="#1f8a96" stroke-width="2"/>
+<rect x="60" y="2390" width="300" height="96" rx="18" fill="#1f8a96"/>
+<text x="210" y="2448" font-size="28" font-weight="bold" fill="#ffffff" text-anchor="middle" >アップロード</text>
+<rect x="380" y="2406" width="602" height="64" rx="12" fill="#ffffff" stroke="#1f8a96" stroke-width="1.5"/>
+<text x="680.8333333333333" y="2445" font-size="18" font-weight="normal" fill="#1f2328" text-anchor="middle" >Build &amp; Test / アップロード</text>
+<line x1="988" y1="2438" x2="1022" y2="2438" stroke="#1f8a96" stroke-width="4" marker-end="url(#ar)"/>
+<rect x="1028" y="2406" width="602" height="64" rx="12" fill="#ffffff" stroke="#1f8a96" stroke-width="1.5"/>
+<text x="1328.4999999999998" y="2445" font-size="18" font-weight="normal" fill="#1f2328" text-anchor="middle" >Plugin が Module を MA の部品に</text>
+<line x1="1635" y1="2438" x2="1669" y2="2438" stroke="#1f8a96" stroke-width="4" marker-end="url(#ar)"/>
+<rect x="1675" y="2406" width="602" height="64" rx="12" fill="#ffffff" stroke="#1f8a96" stroke-width="1.5"/>
+<text x="1976.1666666666665" y="2445" font-size="18" font-weight="normal" fill="#1f2328" text-anchor="middle" >MA・VRCFury が合成</text>
+<line x1="2283" y1="2438" x2="2317" y2="2438" stroke="#1f8a96" stroke-width="4" marker-end="url(#ar)"/>
+<rect x="2323" y="2406" width="602" height="64" rx="12" fill="#ffffff" stroke="#1f8a96" stroke-width="1.5"/>
+<text x="2623.8333333333335" y="2445" font-size="18" font-weight="normal" fill="#1f2328" text-anchor="middle" >MenuOrderer が並べ替え</text>
+<line x1="2931" y1="2438" x2="2965" y2="2438" stroke="#1f8a96" stroke-width="4" marker-end="url(#ar)"/>
+<rect x="2971" y="2406" width="602" height="64" rx="12" fill="#ffffff" stroke="#1f8a96" stroke-width="1.5"/>
+<text x="3271.5" y="2445" font-size="18" font-weight="normal" fill="#1f2328" text-anchor="middle" >BuildMeasure が bit 数を記録</text>
+<line x1="3578" y1="2438" x2="3612" y2="2438" stroke="#1f8a96" stroke-width="4" marker-end="url(#ar)"/>
+<rect x="3618" y="2406" width="602" height="64" rx="12" fill="#ffffff" stroke="#1f8a96" stroke-width="1.5"/>
+<text x="3919.1666666666665" y="2445" font-size="18" font-weight="normal" fill="#1f2328" text-anchor="middle" >VRChat へ</text>
+<text x="60" y="2552" font-size="34" font-weight="bold" fill="#1f2328" text-anchor="start" >どこにどれだけ書いてあるか</text>
+<text x="60" y="2622" font-size="24" font-weight="bold" fill="#3b7ddd" text-anchor="start" >画面</text>
+<rect x="300" y="2598" width="2400" height="34" rx="8" fill="#3b7ddd"/>
+<text x="2716.0" y="2624" font-size="22" font-weight="bold" fill="#1f2328" text-anchor="start" >3,262 行(36%)</text>
+<text x="60" y="2670" font-size="24" font-weight="bold" fill="#e08a1e" text-anchor="start" >統合</text>
+<rect x="300" y="2646" width="1380" height="34" rx="8" fill="#e08a1e"/>
+<text x="1695.5217657878602" y="2672" font-size="22" font-weight="bold" fill="#1f2328" text-anchor="start" >1,875 行(21%)</text>
+<text x="60" y="2718" font-size="24" font-weight="bold" fill="#3f9a4b" text-anchor="start" >計算・編集</text>
+<rect x="300" y="2694" width="885" height="34" rx="8" fill="#3f9a4b"/>
+<text x="1201.101164929491" y="2720" font-size="22" font-weight="bold" fill="#1f2328" text-anchor="start" >1,203 行(13%)</text>
+<text x="60" y="2766" font-size="24" font-weight="bold" fill="#8a4fd0" text-anchor="start" >編集用 scene</text>
+<rect x="300" y="2742" width="869" height="34" rx="8" fill="#8a4fd0"/>
+<text x="1184.9147762109137" y="2768" font-size="22" font-weight="bold" fill="#1f2328" text-anchor="start" >1,181 行(13%)</text>
+<text x="60" y="2814" font-size="24" font-weight="bold" fill="#1f8a96" text-anchor="start" >ビルド</text>
+<rect x="300" y="2790" width="533" height="34" rx="8" fill="#1f8a96"/>
+<text x="849.415082771306" y="2816" font-size="22" font-weight="bold" fill="#1f2328" text-anchor="start" >725 行(8%)</text>
+<text x="60" y="2862" font-size="24" font-weight="bold" fill="#59636e" text-anchor="start" >データ</text>
+<rect x="300" y="2838" width="331" height="34" rx="8" fill="#59636e"/>
+<text x="647.0852237890865" y="2864" font-size="22" font-weight="bold" fill="#1f2328" text-anchor="start" >450 行(5%)</text>
+<text x="60" y="2910" font-size="24" font-weight="bold" fill="#d0453f" text-anchor="start" >検証</text>
+<rect x="300" y="2886" width="269" height="34" rx="8" fill="#d0453f"/>
+<text x="585.2826486817903" y="2912" font-size="22" font-weight="bold" fill="#1f2328" text-anchor="start" >366 行(4%)</text>
+<text x="3150" y="2622" font-size="20" font-weight="bold" fill="#57606a" text-anchor="start" >合計</text>
+<text x="3150" y="2648" font-size="20" font-weight="normal" fill="#1f2328" text-anchor="start" >9,062 行(C#、40 ファイル)</text>
+<text x="3150" y="2680" font-size="20" font-weight="bold" fill="#57606a" text-anchor="start" >テスト</text>
+<text x="3150" y="2706" font-size="20" font-weight="normal" fill="#1f2328" text-anchor="start" >約 1,850 行・256 項目(Unity の中で自動で流す)</text>
+<text x="3150" y="2738" font-size="20" font-weight="bold" fill="#57606a" text-anchor="start" >ドキュメント</text>
+<text x="3150" y="2764" font-size="20" font-weight="normal" fill="#1f2328" text-anchor="start" >約 3,500 行(README・設計書・計画)</text>
+<text x="3150" y="2796" font-size="20" font-weight="bold" fill="#57606a" text-anchor="start" >最初のコミット</text>
+<text x="3150" y="2822" font-size="20" font-weight="normal" fill="#1f2328" text-anchor="start" >2026-12-02</text>
+<text x="3150" y="2854" font-size="20" font-weight="bold" fill="#57606a" text-anchor="start" >土台</text>
+<text x="3150" y="2880" font-size="20" font-weight="normal" fill="#1f2328" text-anchor="start" >NDMF + Modular Avatar(合成は MA に任せる)</text>
+</svg>
