@@ -56,7 +56,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
         {
             if (family == null)
             {
-                EditorGUILayout.HelpBox("AVMP ウィンドウの「編集用 scene を生成」から開いてください。", MessageType.Info);
+                EditorGUILayout.HelpBox("AVMP ウィンドウの「編集用 scene を生成」から scene を開いてください。", MessageType.Info);
                 CompletedGuiCount++;
                 return;
             }
@@ -102,13 +102,13 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             var first = _previews.Any(p => p.firstTime);
             Heading(first ? "ステップ 1 / 2  編集用 scene を生成" : "ステップ 1 / 2  再生成",
                 first
-                    ? $"scene をコピーして {AvmpEditSceneGenerator.Folder}/ に編集用 scene を作り、入っている Module の Prefab を置きます。以後は編集用 scene を開いて作業します(元の scene はそのまま残りますが、使いません)。"
-                    : "Module の入れ外しを、編集用 scene に反映します。入った Module は置き、外れた Module は取り除きます(位置などの変更は記録して、また入れたときに戻します)。ほかの物には触りません。");
+                    ? $"scene をコピーして {AvmpEditSceneGenerator.Folder}/ に編集用 scene を作り、入っている Module の Prefab を配置します。これからは編集用 scene を開いて作業することになります(元の scene はそのまま残りますが、使用しません)。"
+                    : "Module の適・不適用を、編集用 scene に反映します。新しく適用された Module は配置し、不適用の Module は除去します(位置などの変更は記録して、再適用時に適用します)。");
 
             foreach (var p in _previews) DrawPreview(p);
 
             EditorGUILayout.Space(4);
-            EditorGUILayout.HelpBox("実行すると、対象の scene を開いて反映し、保存します。開いている scene に保存していない変更があるときは、先に保存するか聞きます。\n記録は履歴に残り、あとから見たり戻したりできます。", MessageType.None);
+            EditorGUILayout.HelpBox("実行すると、対象の scene を開いて反映し保存します。記録は履歴に残り、あとから確認・ロールバックできます。", MessageType.None);
         }
 
         void DrawPreview(AvmpGeneratePreview p)
@@ -136,12 +136,12 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                     EditorGUILayout.HelpBox(p.problem, MessageType.Error);
                     return;
                 }
-                var what = p.firstTime ? $"新しく作る: {p.sourcePath} → {p.destPath}" : $"再生成: {p.destPath}";
-                if (!p.firstTime && !p.HasChanges) what += "(変更なし)";
+                var what = p.firstTime ? $"新規生成: {p.sourcePath} → {p.destPath}" : $"再生成: {p.destPath}";
+                if (!p.firstTime && !p.HasChanges) what += "(変更無し)";
                 EditorGUILayout.LabelField(what, EditorStyles.wordWrappedMiniLabel);
                 if (!string.IsNullOrEmpty(v.generatedAt)) EditorGUILayout.LabelField($"前回: {v.generatedAt}", EditorStyles.miniLabel);
-                ModuleLine("+ 置く", p.add, AddColor);
-                ModuleLine("− 取り除く", p.remove, RemoveColor);
+                ModuleLine("+ 配置", p.add, AddColor);
+                ModuleLine("- 除去", p.remove, RemoveColor);
             }
         }
 
@@ -156,7 +156,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
 
         void DrawDone()
         {
-            Heading("ステップ 2 / 2  結果", "編集用 scene に反映して保存しました。AVMP ウィンドウの scene のカードから開けます。");
+            Heading("ステップ 2 / 2  生成結果", "編集用 scene に反映して保存しました。AVMP ウィンドウの scene のカードの右クリックメニューから開けます。");
             if (_report == null) return;
             foreach (var e in _report.errors) EditorGUILayout.HelpBox(e, MessageType.Error);
             foreach (var (scene, lines) in _report.scenes)

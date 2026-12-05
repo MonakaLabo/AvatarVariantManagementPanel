@@ -58,7 +58,7 @@ namespace MonakaLabo.AVMP.Editor.Build
             EditorUtility.SetDirty(family);
             AssetDatabase.SaveAssetIfDirty(family);
             var diff = bits - counted;
-            Debug.Log($"[AVMP] {(string.IsNullOrEmpty(v.displayName) ? v.id : v.displayName)}: 同期パラメータ {bits} bits(AVMP の数え {counted}、差 {(diff >= 0 ? "+" : "")}{diff})");
+            Debug.Log($"[AVMP] {(string.IsNullOrEmpty(v.displayName) ? v.id : v.displayName)}: Synced Parameter {bits} bits(AVMP の自動集計 {counted} bits, 差 {(diff >= 0 ? "+" : "")}{diff} bits)");
         }
     }
 }

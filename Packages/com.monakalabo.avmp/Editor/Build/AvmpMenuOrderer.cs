@@ -42,7 +42,7 @@ namespace MonakaLabo.AVMP.Editor.Build
                 var target = OwnPath(desc, order.path);
                 if (target == null)
                 {
-                    if (!string.IsNullOrEmpty(order.path)) _messages.Add($"メニュー '{order.path}' が見つからないので、並べ替えません");
+                    if (!string.IsNullOrEmpty(order.path)) _messages.Add($"メニュー '{order.path}' が見つからない為、メニューを並べ替えられません");
                     continue;
                 }
                 var list = AvmpMenuContent.Controls(target);

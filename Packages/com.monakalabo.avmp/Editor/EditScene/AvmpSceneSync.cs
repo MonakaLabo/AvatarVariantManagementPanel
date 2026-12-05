@@ -71,7 +71,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
 
             foreach (var dup in plan.duplicates)
             {
-                result.messages.Add($"{dup.module.name} のインスタンスが2つ以上あります({AvmpInstanceRecorder.PathFrom(avatar.transform, dup.transform)})。片方を消してください。");
+                result.messages.Add($"{dup.module.name} のインスタンスが2つ以上あります({AvmpInstanceRecorder.PathFrom(avatar.transform, dup.transform)})。片方を削除してください。");
             }
 
             // 取り除く(変更を記録してから)
@@ -118,10 +118,10 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             {
                 parent = avatarRoot;
                 var path = record != null ? record.parentPath : m.prefabParentPath;
-                messages.Add($"{m.name}: 置き場所 {path} が見つからないので、アバター直下に置きました。");
+                messages.Add($"{m.name}: 配置場所 {path} が見つからない為、アバター直下に配置しました。");
             }
             var go = (GameObject)PrefabUtility.InstantiatePrefab(m.prefab, parent);
-            Undo.RegisterCreatedObjectUndo(go, "AVMP: Module を置く");
+            Undo.RegisterCreatedObjectUndo(go, "AVMP: Module を配置する");
             go.name = string.IsNullOrEmpty(m.prefabObjectName) ? m.prefab.name : m.prefabObjectName;
             // Unity のオブジェクトは ?? が使えない(偽の null がある)ので、明示的に調べる
             var marker = go.GetComponent<AvmpModuleInstance>();
@@ -131,12 +131,12 @@ namespace MonakaLabo.AVMP.Editor.EditScene
 
             foreach (var f in AvmpInstanceRecorder.Apply(record, go, avatarRoot))
             {
-                messages.Add($"{m.name}: 戻せなかった変更 — {f}");
+                messages.Add($"{m.name}: 復元できなかった変更 — {f}");
             }
             if (record.siblingIndex >= 0) go.transform.SetSiblingIndex(Mathf.Min(record.siblingIndex, parent.childCount - 1));
             if (record.hints.Count > 0)
             {
-                messages.Add($"{m.name}: 前に外したときは、次の変更もありました(自動では戻していません)\n  " + string.Join("\n  ", record.hints));
+                messages.Add($"{m.name}: 前に除外したときは、次の変更もありました(まだ復元していません)\n  " + string.Join("\n  ", record.hints));
             }
             return go;
         }

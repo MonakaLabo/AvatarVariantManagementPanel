@@ -31,7 +31,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
         public static AvmpHistoryWindow Open(AvatarFamily family)
         {
             var w = GetWindow<AvmpHistoryWindow>();
-            w.titleContent = new GUIContent("AVMP 履歴");
+            w.titleContent = new GUIContent("AVMP 変更履歴");
             w.minSize = new Vector2(520, 360);
             w.family = family;
             w.selected = -1;
@@ -53,13 +53,13 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             if (_backups == null) _backups = AvmpRollback.Backups(family);
 
             EditorGUILayout.LabelField($"{family.name} の履歴", new GUIStyle(EditorStyles.boldLabel) { fontSize = 14 }, GUILayout.Height(20));
-            EditorGUILayout.LabelField("生成・再生成・ロールバックの記録です。件を開くと中身が見られ、その時点に戻せます(入れ外しの設定と Module のインスタンス。Module の中身と、Module ではない物への手作業は戻しません)。", EditorStyles.wordWrappedMiniLabel);
+            EditorGUILayout.LabelField("生成・再生成・ロールバックの記録です。項目を開くと中身が見られ、その時点まで戻すことができます(適・不適用の設定と Module のインスタンス。Module の中身や、Module ではない物は戻せません)。", EditorStyles.wordWrappedMiniLabel);
             EditorGUILayout.Space(4);
 
             _scroll = EditorGUILayout.BeginScrollView(_scroll);
             DrawReport();
             var entries = family.history != null ? family.history.entries : new List<AvmpHistoryEntry>();
-            if (entries.Count == 0) EditorGUILayout.HelpBox("まだ履歴がありません。AVMP ウィンドウの「編集用 scene を生成…」で始まります。", MessageType.Info);
+            if (entries.Count == 0) EditorGUILayout.HelpBox("まだ履歴がありません。AVMP ウィンドウの「編集用 scene を生成…」で履歴が開始します。", MessageType.Info);
             for (var i = entries.Count - 1; i >= 0; i--) DrawEntry(entries, i);
 
             EditorGUILayout.Space(8);
@@ -82,7 +82,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
                 var open = selected == i;
-                var head = $"{e.at}  {KindLabel(e.kind)}{(latest ? "(今の状態)" : "")}";
+                var head = $"{e.at}  {KindLabel(e.kind)}{(latest ? "(現在の状態)" : "")}";
                 var now = EditorGUILayout.Foldout(open, head, true, EditorStyles.foldoutHeader);
                 if (now != open) selected = now ? i : -1;
                 EditorGUILayout.LabelField(e.summary, EditorStyles.wordWrappedMiniLabel);
@@ -100,7 +100,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                     GUILayout.FlexibleSpace();
                     using (new EditorGUI.DisabledScope(previews.All(p => !string.IsNullOrEmpty(p.problem))))
                     {
-                        if (GUILayout.Button("この時点に戻す…", GUILayout.Width(140), GUILayout.Height(24)))
+                        if (GUILayout.Button("この時点にロールバックする…", GUILayout.Width(140), GUILayout.Height(24)))
                         {
                             Rollback(i, e);
                             GUIUtility.ExitGUI();
@@ -117,15 +117,15 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             EditorGUILayout.LabelField($"{name}  ({ops.scenePath})", EditorStyles.miniBoldLabel);
             using (new EditorGUI.IndentLevelScope())
             {
-                ModuleLine("+ 置いた", ops.placed.Select(AvmpEditSceneGenerator.ModuleName), AddColor);
-                ModuleLine("− 取り除いた", ops.removed.Select(AvmpEditSceneGenerator.ModuleName), RemoveColor);
-                ModuleLine("置いてあった Module", ops.instances.Select(AvmpEditSceneGenerator.ModuleName), GUI.skin.label.normal.textColor);
+                ModuleLine("+ 配置済み", ops.placed.Select(AvmpEditSceneGenerator.ModuleName), AddColor);
+                ModuleLine("- 除去済み", ops.removed.Select(AvmpEditSceneGenerator.ModuleName), RemoveColor);
+                ModuleLine("適用されていた Module", ops.instances.Select(AvmpEditSceneGenerator.ModuleName), GUI.skin.label.normal.textColor);
                 foreach (var r in ops.removed.Where(r => r.hints.Count > 0))
                 {
                     EditorGUILayout.LabelField($"{AvmpEditSceneGenerator.ModuleName(r)} のヒント: {string.Join(" / ", r.hints)}", EditorStyles.wordWrappedMiniLabel);
                 }
-                if (ops.nonModuleAdded.Count > 0) EditorGUILayout.LabelField("Module ではない物(増えた): " + string.Join(", ", ops.nonModuleAdded), EditorStyles.wordWrappedMiniLabel);
-                if (ops.nonModuleRemoved.Count > 0) EditorGUILayout.LabelField("Module ではない物(消えた): " + string.Join(", ", ops.nonModuleRemoved), EditorStyles.wordWrappedMiniLabel);
+                if (ops.nonModuleAdded.Count > 0) EditorGUILayout.LabelField("Module ではない物(手動追加): " + string.Join(", ", ops.nonModuleAdded), EditorStyles.wordWrappedMiniLabel);
+                if (ops.nonModuleRemoved.Count > 0) EditorGUILayout.LabelField("Module ではない物(手動削除): " + string.Join(", ", ops.nonModuleRemoved), EditorStyles.wordWrappedMiniLabel);
             }
         }
 
@@ -140,9 +140,9 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                     EditorGUILayout.LabelField(p.problem, EditorStyles.wordWrappedMiniLabel);
                     return;
                 }
-                ModuleLine("+ 置き直す", p.add.Select(m => m.name), AddColor);
-                ModuleLine("− 取り除く", p.remove.Select(m => m.name), RemoveColor);
-                ModuleLine("変更(位置など)を戻す", p.restore.Select(m => m.name), GUI.skin.label.normal.textColor);
+                ModuleLine("+ 再配置", p.add.Select(m => m.name), AddColor);
+                ModuleLine("- 除去", p.remove.Select(m => m.name), RemoveColor);
+                ModuleLine("位置などの変更を戻す", p.restore.Select(m => m.name), GUI.skin.label.normal.textColor);
             }
         }
 
@@ -156,20 +156,20 @@ namespace MonakaLabo.AVMP.Editor.EditScene
 
         void Rollback(int index, AvmpHistoryEntry e)
         {
-            var choice = EditorUtility.DisplayDialogComplex("AVMP: この時点に戻す",
-                $"{e.at} の状態に戻します。\n\n" +
-                "・入れ外しの設定と、編集用 scene の Module のインスタンス(置く・取り除く・位置などの変更)を戻します。\n" +
-                "・Module の中身(Prefab 本体・FX・メニュー)と、Module ではない物への手作業は戻しません。\n" +
-                "・戻すと履歴に 1 件増えます(この操作も後から戻せます)。\n\n" +
-                $"戻す前に、今の scene を zip でバックアップしますか？({AvmpRollback.BackupFolder}/)",
-                "バックアップして戻す", "キャンセル", "バックアップせずに戻す");
+            var choice = EditorUtility.DisplayDialogComplex("AVMP: この時点にロールバックする",
+                $"{e.at} の状態にロールバックします。\n\n" +
+                "・適・不適用の設定と、編集用 scene の Module のインスタンス(配置・除去・位置などの変更)を戻します。\n" +
+                "・Module の中身(Prefab 本体・FX・メニュー)と、Module ではない物は戻せません。\n" +
+                "・戻すと履歴に 1 件追加します(この操作自体も後から戻せます)。\n\n" +
+                $"戻す前に、今の scene をバックアップしますか？zip 圧縮で保存します。({AvmpRollback.BackupFolder}/)",
+                "バックアップして実行", "キャンセル", "バックアップせず実行");
             if (choice == 1) return;
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
             try
             {
                 EditorUtility.DisplayProgressBar("AVMP", "ロールバックしています…", 0.5f);
                 _report = AvmpRollback.Run(family, index, choice == 0);
-                _reportTitle = $"{e.at} の状態に戻しました";
+                _reportTitle = $"{e.at} の状態にロールバックしました";
                 selected = -1;
                 _backups = null;
                 _scroll = Vector2.zero;
@@ -206,7 +206,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             EditorGUILayout.LabelField("バックアップ", EditorStyles.boldLabel);
             if (_backups.Count == 0)
             {
-                EditorGUILayout.LabelField("まだありません(ロールバックのときに作れます)。", EditorStyles.miniLabel);
+                EditorGUILayout.LabelField("まだありません(ロールバック時に作成します)。", EditorStyles.miniLabel);
                 return;
             }
             foreach (var b in _backups)
@@ -230,13 +230,16 @@ namespace MonakaLabo.AVMP.Editor.EditScene
 
         void RestoreBackup(AvmpBackupInfo b, string name)
         {
-            if (!EditorUtility.DisplayDialog("AVMP: バックアップに戻す",
+            var choice = EditorUtility.DisplayDialogComplex("AVMP: バックアップに戻す",
                     $"「{name}」の編集用 scene を、{Path.GetFileName(b.zipPath)}({b.at})の内容で上書きします。\n\n" +
-                    "・この scene の入れ外しの設定も、バックアップしたときの設定に戻します(共通 Module は変えません)。\n" +
-                    "・今の scene の内容は消えます。必要なら先に別のロールバックでバックアップしてください。",
-                    "上書きして戻す", "キャンセル")) return;
+                    "・この scene の適・不適用の設定も、バックアップしたときの設定に戻します(共通 Module は変更しません)。\n" +
+                    "・今の scene の内容は消えてしまいます。\n\n" +
+                    $"上書きする前に、今の scene をバックアップしますか？zip 圧縮で保存します。({AvmpRollback.BackupFolder}/)",
+                    "バックアップして実行", "キャンセル", "バックアップせず実行");
+            if (choice == 1) return;
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
-            _report = AvmpRollback.RestoreBackup(family, b);
+            _report = AvmpRollback.RestoreBackup(family, b, choice == 0);
+            _backups = null;
             _reportTitle = $"バックアップ {Path.GetFileName(b.zipPath)} に戻しました";
             selected = -1;
             _scroll = Vector2.zero;

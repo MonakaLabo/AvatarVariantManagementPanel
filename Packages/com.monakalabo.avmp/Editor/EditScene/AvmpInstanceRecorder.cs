@@ -55,7 +55,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                     change.sceneReferencePath = t != null && avatarRoot != null && t.IsChildOf(avatarRoot) ? PathFrom(avatarRoot, t) : null;
                     if (change.sceneReferencePath == null)
                     {
-                        record.hints.Add($"アバターの外の物への参照: {mod.propertyPath} → {mod.objectReference.name}");
+                        record.hints.Add($"アバター外の物を参照: {mod.propertyPath} → {mod.objectReference.name}");
                     }
                 }
                 record.changes.Add(change);
@@ -64,25 +64,25 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             // 記録では戻せない変更は、名前をヒントとして残す
             foreach (var added in PrefabUtility.GetAddedGameObjects(instance))
             {
-                record.hints.Add($"足した子オブジェクト: {PathFrom(instance.transform, added.instanceGameObject.transform)}");
+                record.hints.Add($"追加した子オブジェクト: {PathFrom(instance.transform, added.instanceGameObject.transform)}");
             }
             foreach (var added in PrefabUtility.GetAddedComponents(instance))
             {
                 var c = added.instanceComponent;
                 if (c == null || c is AvmpModuleInstance) continue; // 印は AVMP が付けたもの
-                record.hints.Add($"足したコンポーネント: {c.GetType().Name}({Where(instance.transform, c.transform)})");
+                record.hints.Add($"追加したコンポーネント: {c.GetType().Name}({Where(instance.transform, c.transform)})");
             }
             foreach (var removed in PrefabUtility.GetRemovedComponents(instance))
             {
                 var c = removed.assetComponent;
                 if (c == null) continue;
-                record.hints.Add($"外したコンポーネント: {c.GetType().Name}({Where(sourceRoot, c.transform)})");
+                record.hints.Add($"除去したコンポーネント: {c.GetType().Name}({Where(sourceRoot, c.transform)})");
             }
             foreach (var removed in PrefabUtility.GetRemovedGameObjects(instance))
             {
                 var go = removed.assetGameObject;
                 if (go == null) continue;
-                record.hints.Add($"消した子オブジェクト: {Where(sourceRoot, go.transform)}");
+                record.hints.Add($"除去した子オブジェクト: {Where(sourceRoot, go.transform)}");
             }
             return record;
         }
@@ -110,7 +110,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                     reference = FindInScene(avatarRoot, c.sceneReferencePath, c.sceneReferenceType);
                     if (reference == null)
                     {
-                        failed.Add($"{c.propertyPath} の参照先 {c.sceneReferencePath ?? "(アバターの外)"}(scene に見つかりません)");
+                        failed.Add($"{c.propertyPath} の参照先 {c.sceneReferencePath ?? "(アバター外)"}(scene に見つかりません)");
                         continue;
                     }
                 }

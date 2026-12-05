@@ -60,9 +60,9 @@ namespace MonakaLabo.AVMP.Editor.EditScene
         }
 
         public static string Message(Scene scene, AvmpVariant v) =>
-            $"「{scene.name}」は AVMP で編集用 scene を作る前の scene です。ここでの変更は、編集用 scene にもアップロードにも入りません。編集用: {EditScenePath(v)}";
+            $"「{scene.name}」は AVMP で編集用 scene を作る前の scene です。ここでの変更は、編集用 scene にもアップロードにも入りません。編集用 scene: {EditScenePath(v)}";
 
-        static string EditScenePath(AvmpVariant v) => v.sceneHint != null ? AssetDatabase.GetAssetPath(v.sceneHint) : "(なし)";
+        static string EditScenePath(AvmpVariant v) => v.sceneHint != null ? AssetDatabase.GetAssetPath(v.sceneHint) : "(無し)";
 
         /// <summary>編集用 scene を開く(保存していない変更があれば確認する)。</summary>
         public static void OpenEditScene(AvmpVariant v)
@@ -85,7 +85,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                 {
                     GUILayout.Label(EditorGUIUtility.IconContent("console.warnicon"), GUILayout.Width(32), GUILayout.Height(32));
                     GUILayout.Label(Message(scene, v), EditorStyles.wordWrappedMiniLabel);
-                    if (GUILayout.Button("編集用を開く", GUILayout.Width(90), GUILayout.Height(32))) OpenEditScene(v);
+                    if (GUILayout.Button("編集用 scene を開く", GUILayout.Width(90), GUILayout.Height(32))) OpenEditScene(v);
                 }
             }
             GUILayout.EndArea();

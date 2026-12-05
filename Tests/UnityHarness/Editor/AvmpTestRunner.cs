@@ -605,13 +605,13 @@ static class AvmpTestRunner
                     stray.transform.SetParent(openAvatar.transform);
                     stray.AddComponent<AvmpModuleInstance>().module = gmB;
                     AvmpEditSceneCheck.ClearCache();
-                    Check(HasIssue(AvmpSeverity.Warning, "残っています: GenOutfit"), "v0.9 check: an instance of a not-included module is warned");
+                    Check(HasIssue(AvmpSeverity.Warning, "scene に入っています: GenOutfit"), "v0.9 check: an instance of a not-included module is warned");
                     Check(HasIssue(AvmpSeverity.Warning, "GenCommon のインスタンスが 2 個"), "v0.9 check: duplicate instances are warned");
                     UnityEngine.Object.DestroyImmediate(dupA);
                     // Prefab のインスタンスの GameObject を消すと後のテストの Undo が乱れるので、目印だけ外す
                     UnityEngine.Object.DestroyImmediate(keptA);
                     AvmpEditSceneCheck.ClearCache();
-                    Check(HasIssue(AvmpSeverity.Warning, "置かれていません: GenCommon"), "v0.9 check: a missing instance is warned");
+                    Check(HasIssue(AvmpSeverity.Warning, "scene にありません: GenCommon"), "v0.9 check: a missing instance is warned");
                 }
                 finally
                 {
@@ -653,9 +653,13 @@ static class AvmpTestRunner
                 var backups = AvmpRollback.Backups(gf);
                 Check(backups.Count == 1 && backups[0].variantId == "g" && backups[0].historyIndex == 1 && backups[0].zipPath.StartsWith($"{Dir}/AVMPscenes/backup/GenSrc_rollback_"),
                     $"v0.9 rollback: the scene is backed up as a zip ({backups.FirstOrDefault()?.zipPath})");
-                var rsRep = AvmpRollback.RestoreBackup(gf, backups[0]);
+                var rsRep = AvmpRollback.RestoreBackup(gf, backups[0], true);
                 Check(rsRep.errors.Count == 0 && CountInstances(editPath) == 1 && PosOfA(editPath) == new Vector3(1, 2, 3),
                     $"v0.9 backup: restoring brings back the scene ({string.Join(" / ", rsRep.errors)})");
+                // 復元の前に、今の scene もバックアップできる(ロールバックしなくても)
+                var afterRestore = AvmpRollback.Backups(gf);
+                Check(afterRestore.Count == 2 && afterRestore.Any(b => b.zipPath.StartsWith($"{Dir}/AVMPscenes/backup/GenSrc_restore_")),
+                    $"v0.9 backup: restore can back up the current scene first ({string.Join(", ", afterRestore.Select(b => b.zipPath))})");
                 Check(!gv.modules.Contains(gmB) && gf.history.entries.Count == 4 && !AvmpEditSceneGenerator.NeedsRegenerate(gf, gv),
                     "v0.9 backup: the scene's settings come back too and it is recorded");
 
@@ -667,7 +671,7 @@ static class AvmpTestRunner
                 // 同じ名前の scene が既にあると生成しない
                 var gv2 = new AvmpVariant { id = "g2", sceneHint = AssetDatabase.LoadAssetAtPath<SceneAsset>($"{Dir}/GenSrc.unity") };
                 gf.variants.Add(gv2);
-                Check(AvmpEditSceneGenerator.Preview(gf).First(x => x.variant == gv2).problem?.Contains("既にあります") == true, "v0.9 generate: an existing scene with the same name is not overwritten");
+                Check(AvmpEditSceneGenerator.Preview(gf).First(x => x.variant == gv2).problem?.Contains("既に存在します") == true, "v0.9 generate: an existing scene with the same name is not overwritten");
                 gf.variants.Remove(gv2);
             }
             finally

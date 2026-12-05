@@ -24,7 +24,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
         }
 
         /// <summary>写しの設定に戻す(Undo できる)。写しにない scene(後から足したもの)はそのまま。</summary>
-        public static void Restore(AvatarFamily family, AvmpSettingsSnapshot s, string undoName = "AVMP: 設定を戻す")
+        public static void Restore(AvatarFamily family, AvmpSettingsSnapshot s, string undoName = "AVMP: 設定を復元する")
         {
             Undo.RecordObject(family, undoName);
             family.commonModules = s.commonModules.ToList();

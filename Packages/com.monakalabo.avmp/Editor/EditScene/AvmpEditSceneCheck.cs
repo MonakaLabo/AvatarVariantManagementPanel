@@ -35,7 +35,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             if (string.IsNullOrEmpty(path))
             {
                 issues.Add(new AvmpIssue(AvmpSeverity.Error,
-                    $"{Label(v)}: 編集用 scene が見つかりません(消したか移動した可能性があります)。scene の詳細で scene を設定し直してください。", family));
+                    $"{Label(v)}: 編集用 scene が見つかりません(消去・移動された可能性があります)。scene の詳細で scene を設定し直してください。", family));
                 return;
             }
 
@@ -49,7 +49,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             if (AvmpEditSceneGenerator.NeedsRegenerate(family, v))
             {
                 issues.Add(new AvmpIssue(AvmpSeverity.Warning,
-                    $"{Label(v)}: Module の入れ外しが編集用 scene に反映されていません。「再生成…」で反映できます(アップロードは設定どおりになります)。", family));
+                    $"{Label(v)}: Module の適・不適用が編集用 scene に反映されていません。「再生成…」で反映できます(アップロード時に自動で Module の指定を反映します)。", family));
             }
         }
 
@@ -64,14 +64,14 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             {
                 var names = string.Join(", ", extra.Select(i => i.module != null ? i.module.name : $"(削除済み){i.name}"));
                 issues.Add(new AvmpIssue(AvmpSeverity.Warning,
-                    $"{Label(v)}: 入っていない Module のインスタンスが編集用 scene に残っています: {names}。アップロードでは取り除かれます。「再生成…」で取り除けます(変更は記録します)。",
+                    $"{Label(v)}: 未適用の Module のインスタンスが編集用 scene に入っています: {names}。アップロード時に除外されます。「再生成…」で除外できます(変更は記録します)。",
                     extra[0].gameObject));
             }
 
             foreach (var g in instances.Where(i => i.module != null && wanted.Contains(i.module)).GroupBy(i => i.module).Where(g => g.Count() > 1))
             {
                 issues.Add(new AvmpIssue(AvmpSeverity.Warning,
-                    $"{Label(v)}: {g.Key.name} のインスタンスが {g.Count()} 個あります。アップロードでは最初の 1 個だけを使い、残りは取り除きます。不要な方を消してください。",
+                    $"{Label(v)}: {g.Key.name} のインスタンスが {g.Count()} 個あります。アップロード時は最初の 1 個だけを適用し、他は除外します。不要な方を削除してください。",
                     g.Skip(1).First().gameObject));
             }
 
@@ -80,7 +80,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             if (missing.Count > 0)
             {
                 issues.Add(new AvmpIssue(AvmpSeverity.Warning,
-                    $"{Label(v)}: 入っている Module が編集用 scene に置かれていません: {string.Join(", ", missing.Select(m => m.name))}。アップロードでは Prefab から置かれます。「再生成…」で置けます。",
+                    $"{Label(v)}: 入っている Module が編集用 scene にありません: {string.Join(", ", missing.Select(m => m.name))}。アップロードでは Prefab を参照します。「再生成…」で配置できます。",
                     missing[0]));
             }
         }

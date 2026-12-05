@@ -63,6 +63,6 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             return sb.ToString();
         }
 
-        static string Asset(UnityEngine.Object o) => o == null ? "(なし)" : $"{o.name} <{AssetDatabase.GetAssetPath(o)}>";
+        static string Asset(UnityEngine.Object o) => o == null ? "(無し)" : $"{o.name} <{AssetDatabase.GetAssetPath(o)}>";
     }
 }

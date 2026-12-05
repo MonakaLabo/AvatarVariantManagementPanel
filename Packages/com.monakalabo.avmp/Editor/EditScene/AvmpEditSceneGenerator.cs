@@ -62,7 +62,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                 p.destPath = p.firstTime ? $"{Folder}/{Path.GetFileName(p.sourcePath)}" : p.sourcePath;
                 if (p.firstTime && File.Exists(p.destPath))
                 {
-                    p.problem = $"{p.destPath} が既にあります(別の scene と同じ名前です。どちらかの名前を変えてください)";
+                    p.problem = $"{p.destPath} が既に存在します(別の scene と同じ名前です。どちらかの名前を変更してください)";
                     continue;
                 }
                 var present = p.firstTime ? new List<AvatarModule>() : PlacedModules(family, v);
@@ -143,7 +143,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                     entry.scenes.Add(result.ops);
 
                     var lines = new List<string>();
-                    if (p.firstTime) lines.Add($"{p.sourcePath} をコピーして作りました");
+                    if (p.firstTime) lines.Add($"{p.sourcePath} をコピーして作成しました");
                     lines.Add(Describe(result.ops));
                     lines.AddRange(result.messages);
                     report.scenes.Add(($"{label}({p.destPath})", lines));
@@ -225,9 +225,9 @@ namespace MonakaLabo.AVMP.Editor.EditScene
         public static string Describe(AvmpSceneOps ops)
         {
             var parts = new List<string>();
-            if (ops.placed.Count > 0) parts.Add("置いた: " + string.Join(", ", ops.placed.Select(ModuleName)));
-            if (ops.removed.Count > 0) parts.Add("取り除いた: " + string.Join(", ", ops.removed.Select(ModuleName)));
-            if (parts.Count == 0) parts.Add("変更なし");
+            if (ops.placed.Count > 0) parts.Add("配置済み: " + string.Join(", ", ops.placed.Select(ModuleName)));
+            if (ops.removed.Count > 0) parts.Add("除去済み: " + string.Join(", ", ops.removed.Select(ModuleName)));
+            if (parts.Count == 0) parts.Add("変更無し");
             return string.Join(" / ", parts);
         }
 
@@ -238,7 +238,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                 var v = family.FindVariant(s.variantId);
                 var name = v == null ? s.variantId : string.IsNullOrEmpty(v.displayName) ? v.id : v.displayName;
                 var changes = s.placed.Select(r => "+" + ModuleName(r)).Concat(s.removed.Select(r => "−" + ModuleName(r))).ToList();
-                return $"{name}: {(changes.Count == 0 ? "変更なし" : string.Join(" ", changes))}";
+                return $"{name}: {(changes.Count == 0 ? "変更無し" : string.Join(" ", changes))}";
             }));
 
         /// <summary>記録の Module の名前。今の名前を出し、Module を消していたときだけ記録した時点の名前。</summary>

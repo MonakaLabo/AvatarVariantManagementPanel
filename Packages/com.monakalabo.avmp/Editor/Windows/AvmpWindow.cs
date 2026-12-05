@@ -133,7 +133,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 using (new EditorGUILayout.HorizontalScope())
                 {
                     EditorGUILayout.HelpBox(EditScene.AvmpOriginalSceneWarning.Message(scene, v), MessageType.Warning);
-                    if (GUILayout.Button("編集用を開く", GUILayout.Width(90), GUILayout.Height(38)))
+                    if (GUILayout.Button("編集用 scene を開く", GUILayout.Width(90), GUILayout.Height(38)))
                     {
                         EditScene.AvmpOriginalSceneWarning.OpenEditScene(v);
                         GUIUtility.ExitGUI();

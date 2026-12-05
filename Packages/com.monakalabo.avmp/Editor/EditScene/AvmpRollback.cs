@@ -69,7 +69,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                 }
                 if (p.target == null)
                 {
-                    p.problem = "この時点ではまだ生成していません(そのままにします)";
+                    p.problem = "この時点ではまだ生成していません(変更しません)";
                     continue;
                 }
                 var now = Modules(AvmpEditSceneGenerator.LastOps(family, v));
@@ -105,7 +105,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             var source = family.history != null && index >= 0 && index < family.history.entries.Count ? family.history.entries[index] : null;
             if (source == null)
             {
-                report.errors.Add("戻す先の履歴が見つかりません");
+                report.errors.Add("ロールバック先の履歴が見つかりません");
                 return report;
             }
             var previews = Preview(family, index);
@@ -122,7 +122,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                     }
                     catch (Exception e)
                     {
-                        report.errors.Add($"{Label(p.variant)}: バックアップできませんでした({e.Message})。戻すのをやめました。");
+                        report.errors.Add($"{Label(p.variant)}: バックアップできませんでした({e.Message})。ロールバックを中止しました。");
                         return report;
                     }
                 }
@@ -158,7 +158,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             }
 
             entry.settings = AvmpSettingsSnapshotUtil.Capture(family);
-            entry.summary = $"{source.at} の状態に戻した" + (entry.scenes.Count > 0 ? ": " + AvmpEditSceneGenerator.Summary(family, entry) : "");
+            entry.summary = $"{source.at} の状態にロールバックした" + (entry.scenes.Count > 0 ? ": " + AvmpEditSceneGenerator.Summary(family, entry) : "");
             AvmpEditSceneGenerator.EnsureHistory(family).entries.Add(entry);
             EditorUtility.SetDirty(family.history);
             report.entry = entry;
@@ -178,7 +178,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             {
                 if (r.module == null)
                 {
-                    messages.Add($"{AvmpEditSceneGenerator.ModuleName(r)}: Module が削除されているので置けません");
+                    messages.Add($"{AvmpEditSceneGenerator.ModuleName(r)}: Module が削除されているので配置できません");
                     continue;
                 }
                 if (!records.ContainsKey(r.module)) records[r.module] = r;
@@ -191,18 +191,18 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                 {
                     // 置いたまま、場所と変更を戻す
                     var parent = string.IsNullOrEmpty(record.parentPath) ? root : root.Find(record.parentPath);
-                    if (parent == null) messages.Add($"{inst.module.name}: 置き場所 {record.parentPath} が見つからないので、場所はそのままにしました。");
+                    if (parent == null) messages.Add($"{inst.module.name}: 配置場所 {record.parentPath} が見つからないので、場所は変更しませんでした。");
                     else if (inst.transform.parent != parent) inst.transform.SetParent(parent, false);
                     foreach (var f in AvmpInstanceRecorder.Apply(record, inst.gameObject, root, true))
                     {
-                        messages.Add($"{inst.module.name}: 戻せなかった変更 — {f}");
+                        messages.Add($"{inst.module.name}: ロールバックできなかった変更 — {f}");
                     }
                     if (record.siblingIndex >= 0) inst.transform.SetSiblingIndex(Mathf.Min(record.siblingIndex, inst.transform.parent.childCount - 1));
                     continue;
                 }
                 if (inst.module != null && done.Contains(inst.module))
                 {
-                    messages.Add($"{inst.module.name} のインスタンスが2つ以上あります({AvmpInstanceRecorder.PathFrom(root, inst.transform)})。片方を消してください。");
+                    messages.Add($"{inst.module.name} のインスタンスが2つ以上あります({AvmpInstanceRecorder.PathFrom(root, inst.transform)})。片方を削除してください。");
                     continue;
                 }
                 // その時点にはなかった → 記録して取り除く
@@ -216,7 +216,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             {
                 if (pair.Key.prefab == null)
                 {
-                    messages.Add($"{pair.Key.name}: Prefab がないので置けません");
+                    messages.Add($"{pair.Key.name}: Prefab が無い為配置できません");
                     continue;
                 }
                 AvmpInstanceRecorder.TakeRemoved(v, pair.Key);
@@ -240,15 +240,15 @@ namespace MonakaLabo.AVMP.Editor.EditScene
 
         // ======================= バックアップ =======================
 
-        /// <summary>編集用 scene を zip にして backup/{scene 名}_rollback_{日時}.zip に置く。置いたパスを返す。</summary>
-        public static string Backup(AvatarFamily family, AvmpVariant v, string stamp)
+        /// <summary>編集用 scene を zip にして backup/{scene 名}_{reason}_{日時}.zip に置く。置いたパスを返す。</summary>
+        public static string Backup(AvatarFamily family, AvmpVariant v, string stamp, string reason = "rollback")
         {
             var scenePath = AssetDatabase.GetAssetPath(v.sceneHint);
             if (string.IsNullOrEmpty(scenePath) || !File.Exists(scenePath)) throw new FileNotFoundException("編集用 scene が見つかりません", scenePath);
             Directory.CreateDirectory(BackupFolder);
             var name = Path.GetFileNameWithoutExtension(scenePath);
-            var zipPath = $"{BackupFolder}/{name}_rollback_{stamp}.zip";
-            for (var i = 2; File.Exists(zipPath); i++) zipPath = $"{BackupFolder}/{name}_rollback_{stamp}_{i}.zip";
+            var zipPath = $"{BackupFolder}/{name}_{reason}_{stamp}.zip";
+            for (var i = 2; File.Exists(zipPath); i++) zipPath = $"{BackupFolder}/{name}_{reason}_{stamp}_{i}.zip";
 
             var info = new AvmpBackupInfo
             {
@@ -322,8 +322,9 @@ namespace MonakaLabo.AVMP.Editor.EditScene
         /// <summary>
         /// バックアップの zip で編集用 scene を戻す。その scene の入れ外しの設定も、バックアップしたときの履歴の件に戻す。
         /// 開いている scene に保存していない変更があるときは、呼ぶ前に保存を確認しておくこと。
+        /// backup が true なら、上書きする前に今の scene をバックアップする(失敗したら何もしない)。
         /// </summary>
-        public static AvmpGenerateReport RestoreBackup(AvatarFamily family, AvmpBackupInfo info)
+        public static AvmpGenerateReport RestoreBackup(AvatarFamily family, AvmpBackupInfo info, bool backup = false)
         {
             var report = new AvmpGenerateReport();
             var v = family.FindVariant(info.variantId);
@@ -335,8 +336,21 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             var scenePath = v.sceneHint != null ? AssetDatabase.GetAssetPath(v.sceneHint) : info.scenePath;
             if (string.IsNullOrEmpty(scenePath))
             {
-                report.errors.Add($"{Label(v)}: 戻す先の scene が分かりません");
+                report.errors.Add($"{Label(v)}: ロールバック先の scene が不明です");
                 return report;
+            }
+
+            if (backup)
+            {
+                try
+                {
+                    report.scenes.Add(($"バックアップ: {Label(v)}", new List<string> { Backup(family, v, AvmpInstanceRecorder.FileStamp(DateTime.Now), "restore") }));
+                }
+                catch (Exception e)
+                {
+                    report.errors.Add($"{Label(v)}: バックアップできませんでした({e.Message})。復元を中止しました。");
+                    return report;
+                }
             }
 
             byte[] bytes;
@@ -385,7 +399,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                 var avatar = AvmpIntegrationScanner.FindAvatar(scene, family, v, new SceneScan());
                 if (avatar == null)
                 {
-                    report.errors.Add($"{Label(v)}: 戻した scene にアバターが見つかりません");
+                    report.errors.Add($"{Label(v)}: ロールバックした scene にアバターが見つかりません");
                     return;
                 }
                 var ops = new AvmpSceneOps { variantId = v.id, scenePath = scenePath };
@@ -399,13 +413,13 @@ namespace MonakaLabo.AVMP.Editor.EditScene
 
             v.generatedAt = entry.at;
             entry.settings = AvmpSettingsSnapshotUtil.Capture(family);
-            entry.summary = $"{Label(v)}: バックアップ {Path.GetFileName(info.zipPath)} から戻した";
+            entry.summary = $"{Label(v)}: バックアップ {Path.GetFileName(info.zipPath)} から復元した";
             AvmpEditSceneGenerator.EnsureHistory(family).entries.Add(entry);
             EditorUtility.SetDirty(family.history);
             EditorUtility.SetDirty(family);
             AssetDatabase.SaveAssets();
             report.entry = entry;
-            report.scenes.Add(($"{Label(v)}({scenePath})", new List<string> { $"{Path.GetFileName(info.zipPath)} の内容に戻しました" }));
+            report.scenes.Add(($"{Label(v)}({scenePath})", new List<string> { $"{Path.GetFileName(info.zipPath)} の内容を復元しました" }));
             return report;
         }
 
