@@ -23,6 +23,7 @@
       <option value="keep">変えない</option>
       <option value="hold">保留</option>
       <option value="warn">注意があるもの</option>
+      <option value="draft">下書きあり(まだ・保留)</option>
     </select>
     <select id="kindFilter"><option value="">すべての種類</option></select>
     <select id="orderSel" title="並べ方">
@@ -59,12 +60,14 @@
   <span><kbd>Alt</kbd>+<kbd>N</kbd> 変えない・次へ</span>
   <span><kbd>Alt</kbd>+<kbd>H</kbd> 保留・次へ</span>
   <span><kbd>Alt</kbd>+<kbd>C</kbd> 元の文を写す</span>
+  <span><kbd>Alt</kbd>+<kbd>D</kbd> 下書きを写す</span>
   <span id="saved"></span>
 </footer>
 
 <div id="dialog" class="hidden"><div class="box" id="dialogBox"></div></div>
 
 <script src="data.js"></script>
+<script src="drafts.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

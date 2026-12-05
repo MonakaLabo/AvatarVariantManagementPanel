@@ -72,6 +72,9 @@ kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4p
 .block { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-top: 14px; }
 .block h3 { margin: 0 0 8px; font-size: 13px; color: var(--sub); font-weight: bold; display: flex; gap: 10px; align-items: center; }
 .block h3 .right { margin-left: auto; font-weight: normal; }
+.draft { border-color: #8a6d1f; }
+.draft.none { opacity: .75; padding: 10px 16px; }
+.dchg { background: #5a4a10; color: #ffe08a; border-radius: 3px; }
 .orig { font-size: 18px; line-height: 1.7; white-space: pre-wrap; word-break: break-word; }
 .ph { background: var(--blue-bg); color: #a8d4ff; border-radius: 4px; padding: 0 3px; font-family: Consolas, monospace; font-size: 14px; }
 .nl { color: var(--gray); font-size: 13px; }

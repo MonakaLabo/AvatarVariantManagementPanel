@@ -4,6 +4,9 @@
 const DATA = window.UITEXT_DATA;
 const UNITS = DATA.units;
 const BY_ID = new Map(UNITS.map(u => [u.id, u]));
+// Claude の下書き(drafts.js)。無い ID は「変えなくてよさそう」
+const DRAFTS = window.UITEXT_DRAFTS || {};
+const HAS_DRAFTS = Object.keys(DRAFTS).length > 0;
 const PIECE_TO_UNIT = new Map();
 for (const u of UNITS) for (const p of u.pieces) if (!PIECE_TO_UNIT.has(p)) PIECE_TO_UNIT.set(p, u.id);
 
@@ -146,6 +149,7 @@ function filtered() {
     if (state.fileFilter && u.file !== state.fileFilter) return false;
     const e = entry(u.id);
     if (sf === "warn") { if (!worst(checks(u.text, e.text))) return false; }
+    else if (sf === "draft") { if (!DRAFTS[u.id] || !["todo", "hold"].includes(e.status)) return false; }
     else if (sf && e.status !== sf) return false;
     if (kf && !u.kind.includes(kf)) return false;
     if (q && !(u.text.includes(q) || (e.text || "").includes(q) || u.id.includes(q))) return false;
@@ -265,6 +269,7 @@ function renderCard() {
       <div class="orig">${renderText(u.text)}</div>
       ${pieces}${inner}${used}
     </div>
+    ${draftBlock(u, e)}
 
     <div class="block">
       <h3>書き換えた文 <span class="right len" id="lenInfo"></span></h3>
@@ -310,6 +315,7 @@ function renderCard() {
   renderChecks(u, fromEdit(ta.value));
   $("#memo").addEventListener("input", ev => setEntry(u.id, { memo: ev.target.value }));
   $("#copyOrig").onclick = copyOriginal;
+  if ($("#copyDraft")) $("#copyDraft").onclick = copyDraft;
   $("#keepBtn").onclick = () => mark("keep");
   $("#holdBtn").onclick = () => mark("hold");
   $("#prevBtn").onclick = () => go(-1);
@@ -388,6 +394,41 @@ function jump(id) {
   if (state.fileFilter && state.fileFilter !== u.file) state.fileFilter = "";
   save(); renderAll();
 }
+// 下書き: 元の文との違いに印を付けて出す。まだ・保留のときだけ
+function draftBlock(u, e) {
+  if (!HAS_DRAFTS || !["todo", "hold"].includes(e.status)) return "";
+  const d = DRAFTS[u.id];
+  if (!d) return `<div class="block draft none"><h3>下書き(Claude)</h3><div class="note" style="margin:0">変えなくてよさそう(Alt+N で「変えない」)</div></div>`;
+  return `<div class="block draft"><h3>下書き(Claude) <span class="right">${visibleLength(d)} 字 ・ 黄色 = 元から変えた所</span></h3>
+    <div class="orig">${diffHtml(u.text, d)}</div>
+    <div class="row"><button id="copyDraft" title="Alt+D">下書きを写す</button></div></div>`;
+}
+function diffHtml(a, b) {
+  // 文字単位の LCS。b のうち a に無い所に印を付ける
+  const n = a.length, m = b.length;
+  const dp = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+  let i = 0, j = 0, html = "", run = "", runChg = false;
+  const flush = () => { if (run) html += runChg ? `<span class="dchg">${draftText(run)}</span>` : draftText(run); run = ""; };
+  const push = (ch, chg) => { if (chg !== runChg) { flush(); runChg = chg; } run += ch; };
+  while (j < m) {
+    if (i < n && a[i] === b[j]) { push(b[j], false); i++; j++; }
+    else if (i < n && dp[i + 1][j] >= dp[i][j + 1]) i++;
+    else { push(b[j], true); j++; }
+  }
+  flush();
+  return html;
+}
+const draftText = t => esc(t).replace(/\\n/g, '<span class="nl">↵</span>\n').replace(/\\"/g, '"');
+function copyDraft() {
+  const d = DRAFTS[current().id];
+  const ta = $("#newText");
+  if (!d || !ta) return;
+  if (ta.value && !confirm("書いた文を、下書きで置き換えますか?")) return;
+  ta.value = toEdit(d);
+  ta.dispatchEvent(new Event("input"));
+  ta.focus();
+}
 function copyOriginal() {
   const ta = $("#newText");
   if (ta.value && !confirm("書いた文を、元の文で置き換えますか?")) return;
@@ -404,6 +445,7 @@ document.addEventListener("keydown", ev => {
     if (k === "n") { ev.preventDefault(); mark("keep"); }
     else if (k === "h") { ev.preventDefault(); mark("hold"); }
     else if (k === "c") { ev.preventDefault(); copyOriginal(); }
+    else if (k === "d") { ev.preventDefault(); copyDraft(); }
   }
 });
 
