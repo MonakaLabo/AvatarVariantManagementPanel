@@ -85,6 +85,8 @@ namespace MonakaLabo.AVMP.Editor.Integrate
         public readonly List<ScannedGimmick> gimmicks = new List<ScannedGimmick>();
         /// <summary>検出したが対象外のもの(VRCFury、衣装 Prefab など)</summary>
         public readonly List<string> notes = new List<string>();
+        /// <summary>適用の前に知っておくべき注意(Animator Layer Control など)。結果の確認で目立つように出す</summary>
+        public readonly List<string> warnings = new List<string>();
     }
 
     public enum AvmpVerdict
@@ -125,5 +127,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
         public readonly List<string> notes = new List<string>();
         /// <summary>元の Prefab の FX をそのまま使っている為に Base を判定しなかったとき、その FX(未改変と確認できれば Base FX にできる)</summary>
         public UnityEngine.RuntimeAnimatorController unverifiedBaseFx;
+        /// <summary>Base を判定できなかったか(notes に理由がある)</summary>
+        public bool baseUndetermined;
     }
 }

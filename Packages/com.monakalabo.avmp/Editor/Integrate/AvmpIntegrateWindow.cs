@@ -347,7 +347,15 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 "各 scene から見つけたギミックを、移行先毎にまとめました。" +
                 "「確認が必要なもの」があれば目を通してから、「次へ」を押してください。", "step2");
 
-            foreach (var n in result.notes) EditorGUILayout.HelpBox(n, MessageType.Info);
+            AvmpGui.SubHeading("Base の判定");
+            if (result.baseUndetermined)
+            {
+                AvmpGui.Callout(AvmpCalloutKind.Warning, string.Join("\n", result.notes));
+            }
+            else
+            {
+                foreach (var n in result.notes) AvmpGui.Paragraph(n);
+            }
             if (result.unverifiedBaseFx != null &&
                 GUILayout.Button($"「{result.unverifiedBaseFx.name}」は未改変なので、Base FX に設定して再スキャン"))
             {
@@ -357,38 +365,45 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             }
             foreach (var s in result.scenes.Where(s => s.error != null))
             {
-                EditorGUILayout.HelpBox($"{s.variantLabel}: {s.error}(この scene は対象外になります)", MessageType.Warning);
+                AvmpGui.Callout(AvmpCalloutKind.Warning, $"{s.variantLabel}: {s.error}(この scene は対象外になります)");
+            }
+            foreach (var s in result.scenes)
+            {
+                foreach (var w in s.warnings) AvmpGui.Callout(AvmpCalloutKind.Warning, $"{s.variantLabel}: {w}");
             }
 
             var common = result.candidates.Count(c => IsSelectable(c) && IsCommonLike(c));
             var perScene = result.candidates.Count(c => IsSelectable(c) && !IsCommonLike(c));
             var keep = result.candidates.Count(c => c.verdict == AvmpVerdict.Base && !IsPartialBase(c));
             var blocked = result.candidates.Count(c => !IsSelectable(c) && !(c.verdict == AvmpVerdict.Base && !IsPartialBase(c)));
-            EditorGUILayout.LabelField("まとめ", EditorStyles.boldLabel);
-            EditorGUILayout.HelpBox(
-                $"● 共通 Module にするもの: {common} 個 — 全 scene で使用します\n" +
-                $"● scene 毎の Module にするもの: {perScene} 個 — 特定の scene にのみ適用します\n" +
-                $"● そのまま残すもの(Base): {keep} 個 — アバターに最初から入っている為、残します\n" +
-                $"● 移行不可のもの: {blocked} 個 — 今のまま scene に残ります\n" +
-                "● AVMP 対象外(衣装 Prefab、VRCFury など): 今のまま scene に残します",
-                MessageType.None);
+            AvmpGui.SubHeading("まとめ");
+            AvmpGui.Paragraph(
+                $"共通 Module にするもの: {common} 個 — 全 scene で使用します\n" +
+                $"scene 毎の Module にするもの: {perScene} 個 — 特定の scene にのみ適用します\n" +
+                $"そのまま残すもの(Base): {keep} 個 — アバターに最初から入っている為、残します\n" +
+                $"移行不可のもの: {blocked} 個 — 今のまま scene に残ります\n" +
+                "AVMP 対象外(衣装 Prefab、VRCFury など): 今のまま scene に残します");
 
             var attention = result.candidates.Where(NeedsAttention).ToList();
             if (attention.Count > 0)
             {
-                EditorGUILayout.Space(6);
-                EditorGUILayout.LabelField($"確認が必要なもの({attention.Count})", EditorStyles.boldLabel);
-                EditorGUILayout.LabelField("▶ を押すと中身と詳しい理由が表示されます。", EditorStyles.miniLabel);
+                AvmpGui.SubHeading($"確認が必要なもの({attention.Count})");
+                AvmpGui.Paragraph("▶ を押すと中身と詳しい理由が表示されます。");
                 DrawColumnsHeader(false);
                 foreach (var c in attention)
                 {
                     DrawCandidate(c, false);
-                    EditorGUILayout.LabelField("    " + AttentionText(c), EditorStyles.wordWrappedMiniLabel);
+                    using (new EditorGUI.IndentLevelScope())
+                    {
+                        EditorGUILayout.LabelField(AttentionText(c), EditorStyles.wordWrappedLabel);
+                    }
                 }
             }
 
-            EditorGUILayout.Space(6);
-            EditorGUILayout.LabelField("全ての候補", EditorStyles.boldLabel);
+            AvmpGui.SubHeading("全ての候補");
+            AvmpGui.Paragraph(
+                "右の列: scene 毎の有無(✔ = その scene にある、— = 無い)\n" +
+                "[Prefab]: MA 対応の Prefab / [シーン内 MA]: Prefab になっていない MA のギミック / 印無し: アバターの FX・Menu・Parameter にあったもの");
             foreach (var verdict in (AvmpVerdict[])Enum.GetValues(typeof(AvmpVerdict)))
             {
                 var list = result.candidates.Where(c => c.verdict == verdict).ToList();
@@ -396,22 +411,12 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 if (!Section($"v:{verdict}", $"{VerdictText[verdict].title}({list.Count})")) continue;
                 using (new EditorGUI.IndentLevelScope())
                 {
-                    EditorGUILayout.LabelField(VerdictText[verdict].desc, EditorStyles.wordWrappedMiniLabel);
+                    EditorGUILayout.LabelField(VerdictText[verdict].desc, EditorStyles.wordWrappedLabel);
                 }
                 DrawColumnsHeader(false);
                 foreach (var c in list) DrawCandidate(c, false);
             }
             DrawSceneNotes();
-            if (Section("legend", "表の見方"))
-            {
-                EditorGUILayout.HelpBox(
-                    "右の列: scene 毎の有無(✔ = その scene にある、— = 無い)\n" +
-                    "[Prefab]: MA 対応の Prefab / [シーン内 MA]: Prefab になっていない MA のギミック / 印無し: アバターの FX・Menu・Parameter にあったもの\n" +
-                    "⚠ 同名で中身違いあり: 同じ名前で中身が違うものが別にあります。別々の Module になります\n" +
-                    "⚠ 一部の scene で削除済み: アバターに最初からあるが、一部の scene で削除されているもの。共通 Module にして、削除してある scene では不適用にします\n" +
-                    "✖ 移行不可: そのままでは Module にできないもの。scene に残ります",
-                    MessageType.None);
-            }
         }
 
         bool Section(string key, string title)
@@ -446,10 +451,10 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             if (!Section("notes", "AVMP 対象外として検出したもの(scene に残します)")) return;
             foreach (var s in withNotes)
             {
-                EditorGUILayout.LabelField($"{s.variantLabel}({s.avatarName})", EditorStyles.miniBoldLabel);
+                EditorGUILayout.LabelField($"{s.variantLabel}({s.avatarName})", EditorStyles.boldLabel);
                 using (new EditorGUI.IndentLevelScope())
                 {
-                    foreach (var n in s.notes) EditorGUILayout.LabelField(n, EditorStyles.wordWrappedMiniLabel);
+                    foreach (var n in s.notes) EditorGUILayout.LabelField(n, EditorStyles.wordWrappedLabel);
                 }
             }
         }
@@ -667,7 +672,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             using (new EditorGUI.IndentLevelScope(2))
             {
                 var rep = c.Representative;
-                if (!selectable && c.verdict != AvmpVerdict.Base) EditorGUILayout.HelpBox("移行不可: " + reason, MessageType.Warning);
+                if (!selectable && c.verdict != AvmpVerdict.Base) EditorGUILayout.LabelField("移行不可: " + reason, EditorStyles.wordWrappedLabel);
                 if (rep.kind == AvmpGimmickKind.SceneObject)
                 {
                     EditorGUILayout.LabelField($"アバター直下の GameObject: {rep.prefabInstancePath}", EditorStyles.miniLabel);
@@ -695,15 +700,15 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 }
                 if (IsPartialBase(c))
                 {
-                    EditorGUILayout.HelpBox($"{string.Join(", ", Missing(c).Select(s => s.variantLabel))} では FX から削除されています。" +
-                                            "Base は scene 毎に不適用にできない為、共通 Module にして、これらの scene では不適用にします。", MessageType.None);
+                    EditorGUILayout.LabelField($"{string.Join(", ", Missing(c).Select(s => s.variantLabel))} では FX から削除されています。" +
+                                            "Base は scene 毎に不適用にできない為、共通 Module にして、これらの scene では不適用にします。", EditorStyles.wordWrappedLabel);
                 }
                 if (c.conflict)
                 {
                     foreach (var other in result.candidates.Where(o => o != c && o.cluster == c.cluster))
                     {
                         var diffs = AvmpIntegrationScanner.DescribeDifferences(c, other, Label);
-                        EditorGUILayout.HelpBox($"{string.Join(", ", other.members.Keys.Select(Label))} の「{other.name}」との差分:\n・" + string.Join("\n・", diffs), MessageType.None);
+                        EditorGUILayout.LabelField($"{string.Join(", ", other.members.Keys.Select(Label))} の「{other.name}」との差分:\n・" + string.Join("\n・", diffs), EditorStyles.wordWrappedLabel);
                     }
                 }
             }

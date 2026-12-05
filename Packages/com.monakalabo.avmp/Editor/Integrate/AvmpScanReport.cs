@@ -25,6 +25,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                     continue;
                 }
                 sb.AppendLine($"  avatar: {s.avatarName} / FX: {Asset(s.sceneFx)} / 元 Prefab の FX: {Asset(s.originalFx)} / 元 Prefab の Parameter: {Asset(s.originalParams)}");
+                foreach (var n in s.warnings) sb.AppendLine("  warning: " + n);
                 foreach (var n in s.notes) sb.AppendLine("  note: " + n);
             }
             sb.AppendLine();

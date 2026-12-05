@@ -322,11 +322,13 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 if (originals.Count == 0)
                 {
                     result.notes.Add("元のアバターの Prefab の FX が見つからない為、Base は未判定です。Family の Base FX に、アバターのパッケージに付属する未改変の FX を設定すると判定できます。");
+                    result.baseUndetermined = true;
                     return;
                 }
                 if (originals.Count > 1)
                 {
                     result.notes.Add($"scene によって元のアバターの Prefab の FX が異なる({string.Join(", ", originals.Select(o => o.name))})為、Base は未判定です。Family の Base FX を設定してください。");
+                    result.baseUndetermined = true;
                     return;
                 }
                 var users = scans.Where(s => s.sceneFx == originals[0]).Select(s => s.variantLabel).ToList();
@@ -334,6 +336,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 {
                     result.notes.Add($"{string.Join(", ", users)} のアバターが、元のアバターの Prefab の FX「{originals[0].name}」をそのまま使っています。改変で書き換わっている可能性がある為、Base は未判定です。アバターのパッケージに付属する未改変の FX を Family の Base FX に設定すると判定できます。");
                     result.unverifiedBaseFx = originals[0];
+                    result.baseUndetermined = true;
                     return;
                 }
                 baseFx = originals[0];
@@ -578,7 +581,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             foreach (var l in fx.layers.Where(l => l.stateMachine != null)) Walk(l.stateMachine, l.name);
             if (found.Count > 0)
             {
-                scan.notes.Add($"FX の Layer 番号を指定して動作する Animator Layer Control があります({string.Join(", ", found.Distinct())})。適用すると Layer 番号がずれる為、適用後に動作を確認してください。");
+                scan.warnings.Add($"FX の Layer 番号を指定して動作する Animator Layer Control があります({string.Join(", ", found.Distinct())})。適用すると Layer 番号がずれる為、適用後に動作を確認してください。");
             }
         }
 
