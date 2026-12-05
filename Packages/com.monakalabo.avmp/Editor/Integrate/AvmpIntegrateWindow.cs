@@ -106,7 +106,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
 
             if (family == null)
             {
-                EditorGUILayout.HelpBox("AVMP ウィンドウの「統合…」を押すと、統合の手順がこのウィンドウに表示されます。", MessageType.Info);
+                AvmpGui.Paragraph("AVMP ウィンドウの「統合…」を押すと、統合の手順がこのウィンドウに表示されます。");
                 CompletedGuiCount++;
                 return;
             }
@@ -470,7 +470,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             var movable = result.candidates.Where(IsSelectable).ToList();
             using (new EditorGUILayout.HorizontalScope())
             {
-                GUILayout.Label($"{selected.Count} / {movable.Count} 個を選択中", EditorStyles.miniLabel);
+                GUILayout.Label($"{selected.Count} / {movable.Count} 個を選択中");
                 GUILayout.FlexibleSpace();
                 if (GUILayout.Button("全て選択", GUILayout.Width(90))) selected = new HashSet<IntegrationCandidate>(movable);
                 if (GUILayout.Button("全て解除", GUILayout.Width(90))) selected.Clear();
@@ -479,30 +479,30 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             var common = movable.Where(IsCommonLike).ToList();
             if (common.Count > 0)
             {
-                EditorGUILayout.Space(6);
-                EditorGUILayout.LabelField($"共通 Module にするもの({common.Count})— 全 scene で使用します", EditorStyles.boldLabel);
+                AvmpGui.SubHeading($"共通 Module にするもの({common.Count})— 全 scene で使用します");
                 DrawColumnsHeader(true);
                 foreach (var c in common) DrawCandidate(c, true);
             }
             var perScene = movable.Where(c => !IsCommonLike(c)).ToList();
             if (perScene.Count > 0)
             {
-                EditorGUILayout.Space(6);
-                EditorGUILayout.LabelField($"scene 毎の Module にするもの({perScene.Count})— ✔ の scene にだけ適用します", EditorStyles.boldLabel);
+                AvmpGui.SubHeading($"scene 毎の Module にするもの({perScene.Count})— ✔ の scene にだけ適用します");
                 DrawColumnsHeader(true);
                 foreach (var c in perScene) DrawCandidate(c, true);
             }
             var blocked = result.candidates.Where(c => !IsSelectable(c) && c.verdict != AvmpVerdict.Base).ToList();
             if (blocked.Count > 0)
             {
-                EditorGUILayout.Space(6);
-                EditorGUILayout.LabelField($"移行不可のもの({blocked.Count})— 今のまま scene に残ります", EditorStyles.boldLabel);
+                AvmpGui.SubHeading($"移行不可のもの({blocked.Count})— 今のまま scene に残ります");
                 DrawColumnsHeader(true);
                 foreach (var c in blocked)
                 {
                     DrawCandidate(c, true);
                     IsSelectable(c, out var reason);
-                    EditorGUILayout.LabelField("    " + reason, EditorStyles.wordWrappedMiniLabel);
+                    using (new EditorGUI.IndentLevelScope())
+                    {
+                        EditorGUILayout.LabelField(reason, EditorStyles.wordWrappedLabel);
+                    }
                 }
             }
         }
@@ -516,18 +516,17 @@ namespace MonakaLabo.AVMP.Editor.Integrate
 
             if (_lastApply != null && !_lastApply.applied)
             {
-                foreach (var e in _lastApply.errors) EditorGUILayout.HelpBox(e, MessageType.Error);
+                AvmpGui.Callout(AvmpCalloutKind.Caution, string.Join("\n", _lastApply.errors), "⛔ 適用に失敗しました");
                 if (GUILayout.Button("再スキャン", GUILayout.Width(140))) RunScan();
             }
 
             var chosen = result.candidates.Where(c => selected.Contains(c) && IsSelectable(c)).ToList();
             var familyDir = Path.GetDirectoryName(AssetDatabase.GetAssetPath(family))?.Replace('\\', '/');
-            EditorGUILayout.HelpBox(
+            AvmpGui.Paragraph(
                 $"Module を {chosen.Count} 個作成します(共通 {chosen.Count(IsCommonLike)} 個、scene 毎 {chosen.Count(c => !IsCommonLike(c))} 個)。\n" +
-                $"作成先: {familyDir}/Integrated_<日時>/",
-                MessageType.None);
+                $"作成先: {familyDir}/Integrated_<日時>/");
 
-            EditorGUILayout.LabelField("scene 毎の変更", EditorStyles.boldLabel);
+            AvmpGui.SubHeading("scene 毎の変更");
             foreach (var s in Scanned)
             {
                 var uses = chosen.Where(c => UsedIn(c, s)).ToList();
@@ -542,20 +541,18 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 if (prms > 0) removed.Add($"Parameter {prms} 個");
                 if (menus > 0) removed.Add($"Menu の項目 {menus} 個");
                 if (objects > 0) removed.Add($"GameObject {objects} 個");
-                EditorGUILayout.HelpBox(
-                    $"{s.variantLabel}\n" +
+                EditorGUILayout.LabelField(s.variantLabel, EditorStyles.boldLabel);
+                AvmpGui.Paragraph(
                     $"・適用する Module: {uses.Count} 個(共通 {uses.Count(IsCommonLike)} 個、この scene 用 {uses.Count(c => !IsCommonLike(c))} 個)\n" +
                     $"・アバターから除去するもの: {(removed.Count > 0 ? string.Join("、", removed) : "なし")}\n" +
-                    "・AVMP Variant(管理用 Component)を付けます",
-                    MessageType.None);
+                    "・AVMP Variant(管理用 Component)を付けます");
             }
 
             EditorGUILayout.Space(4);
-            EditorGUILayout.HelpBox(
+            AvmpGui.Callout(AvmpCalloutKind.Note,
                 "・元の FX・Menu・Parameter は書き換えません。除去したコピーを作成して差し替えます。\n" +
                 "・scene は保存しません。適用後に確認してから保存してください。\n" +
-                "・Ctrl+Z により元に戻せます。作成したアセットはフォルダに残るので、不要なら削除してください。",
-                MessageType.Info);
+                "・Ctrl+Z により元に戻せます。作成したアセットはフォルダに残るので、不要なら削除してください。");
         }
 
         void DoApply()
@@ -584,14 +581,14 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             Heading("完了", "適用が完了しました。次項を確認してください。", "done");
             if (_lastApply != null)
             {
-                EditorGUILayout.HelpBox(string.Join("\n", _lastApply.lines), MessageType.Info);
+                AvmpGui.SubHeading("結果");
+                AvmpGui.Paragraph(string.Join("\n", _lastApply.lines));
             }
-            EditorGUILayout.LabelField("ここからの推奨手順", EditorStyles.boldLabel);
-            EditorGUILayout.HelpBox(
+            AvmpGui.SubHeading("ここからの推奨手順");
+            AvmpGui.Paragraph(
                 "1. 各 scene を開いて確認し、保存する(まだ保存されていません)\n" +
                 "2. AVMP ウィンドウで、作成された Module と scene への割り当てを確認する\n" +
-                "3. Play モードや Build & Test で、各ギミックが元通り動くか確認する",
-                MessageType.None);
+                "3. Play モードや Build & Test で、各ギミックが元通り動くか確認する");
             using (new EditorGUILayout.HorizontalScope())
             {
                 if (_lastApply != null && GUILayout.Button("作成したフォルダを表示", GUILayout.Width(160)))
