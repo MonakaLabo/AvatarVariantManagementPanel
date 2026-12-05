@@ -73,6 +73,8 @@ namespace MonakaLabo.AVMP
         Regenerate,
         /// <summary>ロールバック</summary>
         Rollback,
+        /// <summary>バックアップからの復元</summary>
+        Restore,
     }
 
     /// <summary>1 回の生成・再生成で、scene 1 つに対して行った操作。</summary>
@@ -96,13 +98,15 @@ namespace MonakaLabo.AVMP
         public List<string> nonModuleRemoved = new List<string>();
     }
 
-    /// <summary>履歴の 1 件(生成・再生成・ロールバック 1 回分)。</summary>
+    /// <summary>履歴の 1 件(生成・再生成・ロールバック・復元 1 回分)。</summary>
     [Serializable]
     public class AvmpHistoryEntry
     {
         [Tooltip("日時(yyyy-MM-dd HH:mm:ss)")]
         public string at;
         public AvmpHistoryKind kind;
+        [Tooltip("ロールバック・復元で戻した先の件の日時(At)")]
+        public string targetAt;
         [Tooltip("要約(scene 名: +object - object)")]
         public string summary;
         [Tooltip("操作の後の、適・不適用の設定")]

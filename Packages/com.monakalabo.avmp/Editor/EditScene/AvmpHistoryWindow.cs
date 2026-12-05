@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using MonakaLabo.AVMP.Editor.Windows;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -8,13 +9,14 @@ using UnityEngine;
 namespace MonakaLabo.AVMP.Editor.EditScene
 {
     /// <summary>
-    /// 編集用 scene の履歴(生成・再生成・ロールバック)を時系列で見て、ある時点に戻すウィンドウ。
-    /// バックアップ(zip)の一覧と、バックアップからの復元もここ。
+    /// 編集用 scene の履歴(生成・再生成・ロールバック・復元)を、縦の時系列(新しい順)で見るウィンドウ。
+    /// 点 1 つが操作 1 回。ロールバック・復元は、左の括弧で戻した先の点と結ぶ。
+    /// 点を開くと、scene を選んでその時点に戻せる。バックアップは、取ったときの操作の点の下に出す。
     /// </summary>
     public class AvmpHistoryWindow : EditorWindow
     {
         public AvatarFamily family;
-        /// <summary>中身を開いている履歴の件の番号(-1 なら閉じている)。</summary>
+        /// <summary>「この時点に戻す」を開いている履歴の件の番号(-1 なら閉じている)。</summary>
         public int selected = -1;
 
         /// <summary>テスト用: OnGUI が例外なく最後まで描画された回数。</summary>
@@ -22,11 +24,21 @@ namespace MonakaLabo.AVMP.Editor.EditScene
 
         static readonly Color AddColor = new Color(0.45f, 0.75f, 1f);
         static readonly Color RemoveColor = new Color(1f, 0.55f, 0.35f);
+        static readonly Color LineColor = new Color(0.5f, 0.5f, 0.5f, 0.8f);
+
+        const float LaneWidth = 8f;
+        const float NodeSize = 12f;
 
         AvmpGenerateReport _report;
         string _reportTitle;
         List<AvmpBackupInfo> _backups;
         Vector2 _scroll;
+        readonly HashSet<int> _openChanges = new HashSet<int>();
+        /// <summary>「この時点に戻す」で選んだ scene(selected の件の分)。</summary>
+        readonly Dictionary<string, bool> _checks = new Dictionary<string, bool>();
+        int _checksFor = -1;
+        /// <summary>点の縦の位置(scroll の中の座標。Repaint のときに記録)。</summary>
+        float[] _nodeY = new float[0];
 
         public static AvmpHistoryWindow Open(AvatarFamily family)
         {
@@ -37,6 +49,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             w.selected = -1;
             w._report = null;
             w._backups = null;
+            w._openChanges.Clear();
             return w;
         }
 
@@ -46,7 +59,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
         {
             if (family == null)
             {
-                MonakaLabo.AVMP.Editor.Windows.AvmpGui.Paragraph("AVMP ウィンドウの「履歴…」を押すと、Family の変更履歴がこのウィンドウに表示されます。");
+                AvmpGui.Paragraph("AVMP ウィンドウの「履歴…」を押すと、Family の変更履歴がこのウィンドウに表示されます。");
                 CompletedGuiCount++;
                 return;
             }
@@ -55,98 +68,227 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             using (new EditorGUILayout.HorizontalScope())
             {
                 EditorGUILayout.LabelField($"{family.name} の履歴", new GUIStyle(EditorStyles.boldLabel) { fontSize = 14 }, GUILayout.Height(20));
-                MonakaLabo.AVMP.Editor.Windows.AvmpManual.Button(MonakaLabo.AVMP.Editor.Windows.AvmpManual.EditScene, "履歴");
+                AvmpManual.Button(AvmpManual.EditScene, "履歴");
             }
-            EditorGUILayout.LabelField("生成・再生成・ロールバックの記録です。項目を開くと中身が見られ、その時点まで戻すことができます(適・不適用の設定と Module のインスタンス。Module の中身や、Module ではない物は戻せません)。", EditorStyles.wordWrappedLabel);
+            EditorGUILayout.LabelField("生成・再生成・ロールバック・復元の記録です。項目を開くと中身が見られ、scene 毎にその時点まで戻すことができます(適・不適用の設定と Module のインスタンス。Module の中身や、Module ではない物は戻せません)。", EditorStyles.wordWrappedLabel);
+            DrawLegend();
             EditorGUILayout.Space(4);
 
             _scroll = EditorGUILayout.BeginScrollView(_scroll);
             DrawReport();
             var entries = family.history != null ? family.history.entries : new List<AvmpHistoryEntry>();
-            if (entries.Count == 0) MonakaLabo.AVMP.Editor.Windows.AvmpGui.Paragraph("まだ履歴がありません。AVMP ウィンドウの「編集用 scene を生成…」で履歴が開始します。");
-            for (var i = entries.Count - 1; i >= 0; i--) DrawEntry(entries, i);
-
-            EditorGUILayout.Space(8);
-            DrawBackups();
+            if (entries.Count == 0) AvmpGui.Paragraph("まだ履歴がありません。AVMP ウィンドウの「編集用 scene を生成…」で履歴が開始します。");
+            else DrawTimeline(entries);
             EditorGUILayout.EndScrollView();
             CompletedGuiCount++;
         }
+
+        // ======================= 種類 =======================
 
         static string KindLabel(AvmpHistoryKind k) => k switch
         {
             AvmpHistoryKind.Generate => "生成",
             AvmpHistoryKind.Regenerate => "再生成",
+            AvmpHistoryKind.Restore => "復元",
             _ => "ロールバック",
         };
+
+        static Color KindColor(AvmpHistoryKind k) => k switch
+        {
+            AvmpHistoryKind.Generate => new Color(0.4f, 0.8f, 0.45f),
+            AvmpHistoryKind.Regenerate => new Color(0.45f, 0.7f, 1f),
+            AvmpHistoryKind.Restore => new Color(0.78f, 0.55f, 1f),
+            _ => new Color(1f, 0.65f, 0.3f),
+        };
+
+        /// <summary>点の形: 生成・ロールバックは ●、再生成は ■、復元は ◆。</summary>
+        static string KindGlyph(AvmpHistoryKind k) => k switch
+        {
+            AvmpHistoryKind.Regenerate => "■",
+            AvmpHistoryKind.Restore => "◆",
+            _ => "●",
+        };
+
+        static void DrawLegend()
+        {
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                foreach (var k in new[] { AvmpHistoryKind.Generate, AvmpHistoryKind.Regenerate, AvmpHistoryKind.Rollback, AvmpHistoryKind.Restore })
+                {
+                    var style = new GUIStyle(EditorStyles.miniLabel) { normal = { textColor = KindColor(k) }, hover = { textColor = KindColor(k) } };
+                    GUILayout.Label($"{KindGlyph(k)} {KindLabel(k)}", style, GUILayout.ExpandWidth(false));
+                    GUILayout.Space(6);
+                }
+                GUILayout.FlexibleSpace();
+            }
+        }
+
+        static string Short(string at) => at != null && at.Length >= 16 ? at.Substring(5, 11).Replace('-', '/') : at;
+
+        string SceneName(string variantId)
+        {
+            var v = family.FindVariant(variantId);
+            return v == null ? variantId : AvmpRollback.Label(v);
+        }
+
+        // ======================= 時系列 =======================
+
+        /// <summary>ロールバック・復元の括弧(from は新しい件、to は戻した先)と、重ならないように割り当てた列。</summary>
+        struct Arc
+        {
+            public int from, to, lane;
+            public Color color;
+        }
+
+        List<Arc> Arcs(List<AvmpHistoryEntry> entries)
+        {
+            var arcs = new List<Arc>();
+            for (var i = 0; i < entries.Count; i++)
+            {
+                var k = AvmpRollback.KindOf(entries[i]);
+                if (k != AvmpHistoryKind.Rollback && k != AvmpHistoryKind.Restore) continue;
+                var t = AvmpRollback.TargetIndex(family.history, i);
+                if (t >= 0) arcs.Add(new Arc { from = i, to = t, color = KindColor(k) });
+            }
+            // 短い括弧から内側の列に入れる。範囲が重なる括弧は別の列
+            var placed = new List<Arc>();
+            foreach (var a in arcs.OrderBy(a => a.from - a.to))
+            {
+                var lane = 0;
+                while (placed.Any(p => p.lane == lane && p.to <= a.from && a.to <= p.from)) lane++;
+                placed.Add(new Arc { from = a.from, to = a.to, color = a.color, lane = lane });
+            }
+            return placed;
+        }
+
+        void DrawTimeline(List<AvmpHistoryEntry> entries)
+        {
+            var arcs = Arcs(entries);
+            var lanes = arcs.Count == 0 ? 0 : arcs.Max(a => a.lane) + 1;
+            var lineX = 10f + lanes * LaneWidth + (lanes > 0 ? 6f : 0f);
+            var contentX = lineX + NodeSize;
+            if (_nodeY.Length != entries.Count) _nodeY = new float[entries.Count];
+
+            for (var i = entries.Count - 1; i >= 0; i--)
+            {
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    GUILayout.Space(contentX);
+                    using (new EditorGUILayout.VerticalScope())
+                    {
+                        DrawEntry(entries, i);
+                    }
+                }
+                EditorGUILayout.Space(8);
+            }
+
+            if (Event.current.type != EventType.Repaint) return;
+            var top = _nodeY[entries.Count - 1];
+            var bottom = _nodeY[0];
+            EditorGUI.DrawRect(new Rect(lineX - 1, top, 2, bottom - top), LineColor);
+            foreach (var a in arcs) DrawArc(a, lineX);
+            for (var i = 0; i < entries.Count; i++)
+            {
+                var k = AvmpRollback.KindOf(entries[i]);
+                var style = new GUIStyle(EditorStyles.label) { alignment = TextAnchor.MiddleCenter, fontSize = 12, normal = { textColor = KindColor(k) }, hover = { textColor = KindColor(k) } };
+                GUI.Label(new Rect(lineX - NodeSize / 2 - 2, _nodeY[i] - NodeSize / 2 - 2, NodeSize + 4, NodeSize + 4), KindGlyph(k), style);
+            }
+        }
+
+        /// <summary>新しい件(上)から戻した先(下)への括弧。戻した先の端に矢印。</summary>
+        void DrawArc(Arc a, float lineX)
+        {
+            var x = lineX - 10f - a.lane * LaneWidth;
+            var end = lineX - NodeSize / 2 - 1;
+            var y1 = _nodeY[a.from];
+            var y2 = _nodeY[a.to];
+            var c = new Color(a.color.r, a.color.g, a.color.b, 0.85f);
+            EditorGUI.DrawRect(new Rect(x, y1 - 1, end - x, 2), c);
+            EditorGUI.DrawRect(new Rect(x, y1 - 1, 2, y2 - y1 + 2), c);
+            EditorGUI.DrawRect(new Rect(x, y2 - 1, end - x - 3, 2), c);
+            for (var k = 0; k < 4; k++) EditorGUI.DrawRect(new Rect(end - 4 + k, y2 - 4 + k, 1, 8 - 2 * k), c);
+        }
 
         void DrawEntry(List<AvmpHistoryEntry> entries, int i)
         {
             var e = entries[i];
+            var kind = AvmpRollback.KindOf(e);
             var latest = i == entries.Count - 1;
-            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+
+            using (new EditorGUILayout.HorizontalScope())
             {
-                var open = selected == i;
-                var head = $"{e.at}  {KindLabel(e.kind)}{(latest ? "(現在の状態)" : "")}";
-                var now = EditorGUILayout.Foldout(open, head, true, EditorStyles.foldoutHeader);
-                if (now != open) selected = now ? i : -1;
-                EditorGUILayout.LabelField(e.summary, EditorStyles.wordWrappedMiniLabel);
-                if (!now) return;
+                GUILayout.Label(e.at, EditorStyles.boldLabel, GUILayout.ExpandWidth(false));
+                var kindStyle = new GUIStyle(EditorStyles.boldLabel) { normal = { textColor = KindColor(kind) }, hover = { textColor = KindColor(kind) } };
+                GUILayout.Label(KindLabel(kind), kindStyle, GUILayout.ExpandWidth(false));
+                if (latest) GUILayout.Label("(現在の状態)", EditorStyles.label, GUILayout.ExpandWidth(false));
+                GUILayout.FlexibleSpace();
+            }
+            if (Event.current.type == EventType.Repaint) _nodeY[i] = GUILayoutUtility.GetLastRect().center.y;
 
-                foreach (var ops in e.scenes) DrawOps(ops);
-                if (latest) return;
+            DrawSceneLines(entries, i, kind);
+            DrawChanges(e, i);
+            DrawBackupsOf(i);
+            if (!latest) DrawRollbackPanel(e, i);
+        }
 
-                EditorGUILayout.Space(4);
-                EditorGUILayout.LabelField("この時点に戻すと", EditorStyles.boldLabel);
-                var previews = AvmpRollback.Preview(family, i);
-                foreach (var p in previews) DrawPreview(p);
-                using (new EditorGUILayout.HorizontalScope())
+        void DrawSceneLines(List<AvmpHistoryEntry> entries, int i, AvmpHistoryKind kind)
+        {
+            var e = entries[i];
+            if (kind == AvmpHistoryKind.Rollback)
+            {
+                var t = AvmpRollback.TargetIndex(family.history, i);
+                if (t < 0 || e.scenes.Count == 0)
                 {
-                    GUILayout.FlexibleSpace();
-                    using (new EditorGUI.DisabledScope(previews.All(p => !string.IsNullOrEmpty(p.problem))))
-                    {
-                        if (GUILayout.Button("この時点にロールバックする…", GUILayout.Width(140), GUILayout.Height(24)))
-                        {
-                            Rollback(i, e);
-                            GUIUtility.ExitGUI();
-                        }
-                    }
+                    EditorGUILayout.LabelField(e.summary, EditorStyles.wordWrappedLabel);
+                    return;
                 }
+                foreach (var ops in e.scenes)
+                {
+                    EditorGUILayout.LabelField($"・{SceneName(ops.variantId)} を {Short(entries[t].at)} の状態に戻した", EditorStyles.wordWrappedLabel);
+                }
+                return;
+            }
+            if (kind == AvmpHistoryKind.Restore)
+            {
+                EditorGUILayout.LabelField("・" + e.summary, EditorStyles.wordWrappedLabel);
+                return;
+            }
+            foreach (var ops in e.scenes) EditorGUILayout.LabelField("・" + SceneName(ops.variantId), EditorStyles.wordWrappedLabel);
+        }
+
+        static bool HasChanges(AvmpSceneOps ops) =>
+            ops.placed.Count > 0 || ops.removed.Count > 0 || ops.nonModuleAdded.Count > 0 || ops.nonModuleRemoved.Count > 0;
+
+        void DrawChanges(AvmpHistoryEntry e, int i)
+        {
+            if (!e.scenes.Any(HasChanges)) return;
+            var open = _openChanges.Contains(i);
+            var now = EditorGUILayout.Foldout(open, "変更点", true);
+            if (now != open)
+            {
+                if (now) _openChanges.Add(i);
+                else _openChanges.Remove(i);
+            }
+            if (!now) return;
+            using (new EditorGUI.IndentLevelScope())
+            {
+                foreach (var ops in e.scenes.Where(HasChanges)) DrawOps(ops);
             }
         }
 
         void DrawOps(AvmpSceneOps ops)
         {
-            var v = family.FindVariant(ops.variantId);
-            var name = v == null ? ops.variantId : string.IsNullOrEmpty(v.displayName) ? v.id : v.displayName;
-            EditorGUILayout.LabelField($"{name}  ({ops.scenePath})", EditorStyles.miniBoldLabel);
+            EditorGUILayout.LabelField(SceneName(ops.variantId), EditorStyles.miniBoldLabel);
             using (new EditorGUI.IndentLevelScope())
             {
                 ModuleLine("+ 配置済み", ops.placed.Select(AvmpEditSceneGenerator.ModuleName), AddColor);
                 ModuleLine("- 除去済み", ops.removed.Select(AvmpEditSceneGenerator.ModuleName), RemoveColor);
-                ModuleLine("適用されていた Module", ops.instances.Select(AvmpEditSceneGenerator.ModuleName), GUI.skin.label.normal.textColor);
                 foreach (var r in ops.removed.Where(r => r.hints.Count > 0))
                 {
-                    EditorGUILayout.LabelField($"{AvmpEditSceneGenerator.ModuleName(r)} のヒント: {string.Join(" / ", r.hints)}", EditorStyles.wordWrappedMiniLabel);
+                    EditorGUILayout.LabelField($"{AvmpEditSceneGenerator.ModuleName(r)} のヒント: {string.Join(" / ", r.hints)}", EditorStyles.wordWrappedLabel);
                 }
-                if (ops.nonModuleAdded.Count > 0) EditorGUILayout.LabelField("Module ではない物(手動追加): " + string.Join(", ", ops.nonModuleAdded), EditorStyles.wordWrappedMiniLabel);
-                if (ops.nonModuleRemoved.Count > 0) EditorGUILayout.LabelField("Module ではない物(手動削除): " + string.Join(", ", ops.nonModuleRemoved), EditorStyles.wordWrappedMiniLabel);
-            }
-        }
-
-        static void DrawPreview(AvmpRollbackPreview p)
-        {
-            var label = string.IsNullOrEmpty(p.variant.displayName) ? p.variant.id : p.variant.displayName;
-            EditorGUILayout.LabelField(label, EditorStyles.miniBoldLabel);
-            using (new EditorGUI.IndentLevelScope())
-            {
-                if (!string.IsNullOrEmpty(p.problem))
-                {
-                    EditorGUILayout.LabelField(p.problem, EditorStyles.wordWrappedMiniLabel);
-                    return;
-                }
-                ModuleLine("+ 再配置", p.add.Select(m => m.name), AddColor);
-                ModuleLine("- 除去", p.remove.Select(m => m.name), RemoveColor);
-                ModuleLine("位置などの変更を戻す", p.restore.Select(m => m.name), GUI.skin.label.normal.textColor);
+                if (ops.nonModuleAdded.Count > 0) EditorGUILayout.LabelField("Module ではない物(手動追加): " + string.Join(", ", ops.nonModuleAdded), EditorStyles.wordWrappedLabel);
+                if (ops.nonModuleRemoved.Count > 0) EditorGUILayout.LabelField("Module ではない物(手動削除): " + string.Join(", ", ops.nonModuleRemoved), EditorStyles.wordWrappedLabel);
             }
         }
 
@@ -158,71 +300,20 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             EditorGUILayout.LabelField($"{title}({list.Count}): {string.Join(", ", list)}", style);
         }
 
-        void Rollback(int index, AvmpHistoryEntry e)
-        {
-            var choice = EditorUtility.DisplayDialogComplex("AVMP: この時点にロールバックする",
-                $"{e.at} の状態にロールバックします。\n\n" +
-                "・適・不適用の設定と、編集用 scene の Module のインスタンス(配置・除去・位置などの変更)を戻します。\n" +
-                "・Module の中身(Prefab 本体・FX・Menu)と、Module ではない物は戻せません。\n" +
-                "・戻すと履歴に 1 件追加します(この操作自体も後から戻せます)。\n\n" +
-                $"戻す前に、今の scene をバックアップしますか？zip 圧縮で保存します。({AvmpRollback.BackupFolder}/)",
-                "バックアップして実行", "キャンセル", "バックアップせず実行");
-            if (choice == 1) return;
-            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
-            try
-            {
-                EditorUtility.DisplayProgressBar("AVMP", "ロールバックしています…", 0.5f);
-                _report = AvmpRollback.Run(family, index, choice == 0);
-                _reportTitle = $"{e.at} の状態にロールバックしました";
-                selected = -1;
-                _backups = null;
-                _scroll = Vector2.zero;
-            }
-            finally
-            {
-                EditorUtility.ClearProgressBar();
-            }
-        }
+        // ======================= バックアップ =======================
 
-        void DrawReport()
+        void DrawBackupsOf(int i)
         {
-            if (_report == null) return;
-            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            foreach (var b in _backups.Where(b => AvmpRollback.EntryOf(family, b) == i))
             {
+                var v = family.FindVariant(b.variantId);
+                var name = v == null ? b.variantId : AvmpRollback.Label(v);
                 using (new EditorGUILayout.HorizontalScope())
                 {
-                    EditorGUILayout.LabelField(_reportTitle, EditorStyles.boldLabel);
-                    if (GUILayout.Button("×", GUILayout.Width(22))) _report = null;
-                }
-                if (_report == null) return;
-                foreach (var err in _report.errors) MonakaLabo.AVMP.Editor.Windows.AvmpGui.Error(err);
-                foreach (var (scene, lines) in _report.scenes)
-                {
-                    EditorGUILayout.LabelField(scene, EditorStyles.boldLabel);
-                    foreach (var l in lines) EditorGUILayout.LabelField(l, EditorStyles.wordWrappedLabel);
-                }
-            }
-            EditorGUILayout.Space(4);
-        }
-
-        void DrawBackups()
-        {
-            EditorGUILayout.LabelField("バックアップ", EditorStyles.boldLabel);
-            if (_backups.Count == 0)
-            {
-                EditorGUILayout.LabelField("まだありません(ロールバック時に作成します)。", EditorStyles.miniLabel);
-                return;
-            }
-            foreach (var b in _backups)
-            {
-                using (new EditorGUILayout.HorizontalScope(EditorStyles.helpBox))
-                {
-                    var v = family.FindVariant(b.variantId);
-                    var name = v == null ? b.variantId : string.IsNullOrEmpty(v.displayName) ? v.id : v.displayName;
-                    EditorGUILayout.LabelField($"{b.at}  {name}  {Path.GetFileName(b.zipPath)}", EditorStyles.wordWrappedMiniLabel);
+                    EditorGUILayout.LabelField($"└ バックアップ: {name}  {Path.GetFileName(b.zipPath)}", EditorStyles.wordWrappedLabel);
                     using (new EditorGUI.DisabledScope(v == null))
                     {
-                        if (GUILayout.Button("このバックアップに戻す…", GUILayout.Width(150)))
+                        if (GUILayout.Button("戻す…", GUILayout.Width(60)))
                         {
                             RestoreBackup(b, name);
                             GUIUtility.ExitGUI();
@@ -247,6 +338,124 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             _reportTitle = $"バックアップ {Path.GetFileName(b.zipPath)} に戻しました";
             selected = -1;
             _scroll = Vector2.zero;
+        }
+
+        // ======================= この時点に戻す =======================
+
+        void DrawRollbackPanel(AvmpHistoryEntry e, int i)
+        {
+            var open = selected == i;
+            var now = EditorGUILayout.Foldout(open, "この時点に戻す…", true);
+            if (now != open) selected = now ? i : -1;
+            if (!now) return;
+
+            var previews = AvmpRollback.Preview(family, i);
+            if (_checksFor != i)
+            {
+                _checks.Clear();
+                foreach (var p in previews) _checks[p.variant.id] = string.IsNullOrEmpty(p.problem) && !p.current;
+                _checksFor = i;
+            }
+
+            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            {
+                AvmpGui.Paragraph("チェックした scene を、この時点の状態に戻します。共通 Module の一覧は戻しません。");
+                foreach (var p in previews) DrawPreview(p);
+
+                var ids = previews.Where(p => string.IsNullOrEmpty(p.problem) && _checks.TryGetValue(p.variant.id, out var c) && c).Select(p => p.variant.id).ToList();
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    GUILayout.FlexibleSpace();
+                    using (new EditorGUI.DisabledScope(ids.Count == 0))
+                    {
+                        if (GUILayout.Button("選んだ scene を戻す…", GUILayout.Width(150), GUILayout.Height(24)))
+                        {
+                            Rollback(i, e, ids);
+                            GUIUtility.ExitGUI();
+                        }
+                    }
+                }
+            }
+        }
+
+        void DrawPreview(AvmpRollbackPreview p)
+        {
+            var label = AvmpRollback.Label(p.variant);
+            var ok = string.IsNullOrEmpty(p.problem);
+            using (new EditorGUI.DisabledScope(!ok))
+            {
+                _checks.TryGetValue(p.variant.id, out var on);
+                var text = label + (p.current ? "(今と同じ時点。手動の変更だけ戻ります)" : "");
+                var now = EditorGUILayout.ToggleLeft(text, ok && on, EditorStyles.boldLabel);
+                if (ok) _checks[p.variant.id] = now;
+                on = ok && now;
+                using (new EditorGUI.IndentLevelScope())
+                {
+                    if (!ok)
+                    {
+                        EditorGUILayout.LabelField(p.problem, EditorStyles.wordWrappedLabel);
+                        return;
+                    }
+                    if (!on) return;
+                    ModuleLine("+ 再配置", p.add.Select(m => m.name), AddColor);
+                    ModuleLine("- 除去", p.remove.Select(m => m.name), RemoveColor);
+                    ModuleLine("位置などの変更を戻す", p.restore.Select(m => m.name), GUI.skin.label.normal.textColor);
+                    if (p.afterRegenerate.Count > 0)
+                    {
+                        EditorGUILayout.LabelField($"共通 Module が当時と違う為、次の再生成で変わります: {string.Join(" ", p.afterRegenerate)}", EditorStyles.wordWrappedLabel);
+                    }
+                }
+            }
+        }
+
+        void Rollback(int index, AvmpHistoryEntry e, List<string> ids)
+        {
+            var names = string.Join("、", ids.Select(SceneName));
+            var choice = EditorUtility.DisplayDialogComplex("AVMP: この時点に戻す",
+                $"{names} を {e.at} の状態にロールバックします。\n\n" +
+                "・scene 毎の適・不適用の設定と、編集用 scene の Module のインスタンス(配置・除去・位置などの変更)を戻します。\n" +
+                "・共通 Module の一覧は戻しません(他の scene にも効く為)。\n" +
+                "・Module の中身(Prefab 本体・FX・Menu)と、Module ではない物は戻せません。\n" +
+                "・戻すと履歴に 1 件追加します(この操作自体も後から戻せます)。\n\n" +
+                $"戻す前に、今の scene をバックアップしますか？zip 圧縮で保存します。({AvmpRollback.BackupFolder}/)",
+                "バックアップして実行", "キャンセル", "バックアップせず実行");
+            if (choice == 1) return;
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            try
+            {
+                EditorUtility.DisplayProgressBar("AVMP", "ロールバックしています…", 0.5f);
+                _report = AvmpRollback.Run(family, index, choice == 0, ids);
+                _reportTitle = $"{names} を {e.at} の状態にロールバックしました";
+                selected = -1;
+                _checksFor = -1;
+                _backups = null;
+                _scroll = Vector2.zero;
+            }
+            finally
+            {
+                EditorUtility.ClearProgressBar();
+            }
+        }
+
+        void DrawReport()
+        {
+            if (_report == null) return;
+            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            {
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    EditorGUILayout.LabelField(_reportTitle, EditorStyles.boldLabel);
+                    if (GUILayout.Button("×", GUILayout.Width(22))) _report = null;
+                }
+                if (_report == null) return;
+                foreach (var err in _report.errors) AvmpGui.Error(err);
+                foreach (var (scene, lines) in _report.scenes)
+                {
+                    EditorGUILayout.LabelField(scene, EditorStyles.boldLabel);
+                    foreach (var l in lines) EditorGUILayout.LabelField(l, EditorStyles.wordWrappedLabel);
+                }
+            }
+            EditorGUILayout.Space(4);
         }
     }
 }

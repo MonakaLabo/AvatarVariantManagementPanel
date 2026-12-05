@@ -23,25 +23,21 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             return s;
         }
 
-        /// <summary>写しの設定に戻す(Undo できる)。写しにない scene(後から足したもの)はそのまま。</summary>
-        public static void Restore(AvatarFamily family, AvmpSettingsSnapshot s, string undoName = "AVMP: 設定を復元する")
+        /// <summary>
+        /// 写しの設定のうち、scene 1 つ分(個別の Module・除外した共通 Module・Parameter の値)に戻す。
+        /// 共通 Module の一覧は戻さない(他の scene にも効くので)。写しにその scene が無ければ false。
+        /// </summary>
+        public static bool RestoreVariant(AvatarFamily family, AvmpVariant v, AvmpSettingsSnapshot s)
         {
-            Undo.RecordObject(family, undoName);
-            family.commonModules = s.commonModules.ToList();
-            foreach (var v in family.variants)
-            {
-                var vs = s.variants.FirstOrDefault(x => x.variantId == v.id);
-                if (vs == null) continue;
-                v.modules = vs.modules.ToList();
-                v.excludedCommon = vs.excludedCommon.ToList();
-                v.parameterOverrides = vs.parameterOverrides.Select(Copy).ToList();
-            }
+            var vs = s?.variants.FirstOrDefault(x => x.variantId == v.id);
+            if (vs == null) return false;
+            v.modules = vs.modules.ToList();
+            v.excludedCommon = vs.excludedCommon.ToList();
+            v.parameterOverrides = vs.parameterOverrides.Select(Copy).ToList();
             // 戻した設定で使う Module がライブラリになければ足す
-            foreach (var m in family.commonModules.Concat(family.variants.SelectMany(v => v.modules)))
-            {
-                if (m != null && !family.modules.Contains(m)) family.modules.Add(m);
-            }
+            foreach (var m in v.modules.Where(m => m != null && !family.modules.Contains(m))) family.modules.Add(m);
             EditorUtility.SetDirty(family);
+            return true;
         }
 
         static AvmpParameterOverride Copy(AvmpParameterOverride o) =>

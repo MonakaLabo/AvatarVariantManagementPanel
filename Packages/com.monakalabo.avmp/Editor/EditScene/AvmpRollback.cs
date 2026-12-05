@@ -24,6 +24,10 @@ namespace MonakaLabo.AVMP.Editor.EditScene
         public readonly List<AvatarModule> restore = new List<AvatarModule>();
         /// <summary>戻さない理由(その時点ではまだ生成していない、など)。空なら戻す。</summary>
         public string problem;
+        /// <summary>この時点が、この scene の今の状態と同じ操作か(戻しても、手動の変更が戻るだけ)。</summary>
+        public bool current;
+        /// <summary>共通 Module が当時と違う為、戻した後の再生成で変わる Module(+ 配置 / − 除去)。</summary>
+        public readonly List<string> afterRegenerate = new List<string>();
     }
 
     /// <summary>scene のバックアップ(zip)の情報。zip の中に avmp_backup.json として入れる。</summary>
@@ -72,11 +76,23 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                     p.problem = "この時点ではまだ生成していません(変更しません)";
                     continue;
                 }
-                var now = Modules(AvmpEditSceneGenerator.LastOps(family, v));
+                var last = AvmpEditSceneGenerator.LastOps(family, v);
+                p.current = last == p.target;
+                var now = Modules(last);
                 var then = Modules(p.target);
                 p.add.AddRange(then.Where(m => !now.Contains(m)));
                 p.remove.AddRange(now.Where(m => !then.Contains(m)));
                 p.restore.AddRange(then.Where(now.Contains));
+
+                // 共通 Module は今の設定のまま → 戻した設定と合わせて、置くはずの Module が当時と違えば知らせる
+                var vs = family.history.entries[index].settings?.variants.FirstOrDefault(x => x.variantId == v.id);
+                if (vs != null)
+                {
+                    var wanted = family.commonModules.Where(m => m != null && !vs.excludedCommon.Contains(m))
+                        .Concat(vs.modules.Where(m => m != null)).Where(m => m.prefab != null).Distinct().ToList();
+                    p.afterRegenerate.AddRange(wanted.Where(m => !then.Contains(m)).Select(m => "+" + m.name));
+                    p.afterRegenerate.AddRange(then.Where(m => !wanted.Contains(m)).Select(m => "−" + m.name));
+                }
             }
             return list;
         }
@@ -96,10 +112,11 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             ops == null ? new List<AvatarModule>() : ops.instances.Select(r => r.module).Where(m => m != null).Distinct().ToList();
 
         /// <summary>
-        /// index の件の時点に戻す。backup なら、変える scene を先に zip にする。
+        /// index の件の時点に戻す。variantIds を渡すと、その scene だけ(省くと全 scene)。backup なら、変える scene を先に zip にする。
+        /// 戻すのは scene 毎の設定(個別の Module・除外した共通 Module・Parameter の値)とインスタンス。共通 Module の一覧は戻さない。
         /// 開いている scene に保存していない変更があるときは、呼ぶ前に保存を確認しておくこと。
         /// </summary>
-        public static AvmpGenerateReport Run(AvatarFamily family, int index, bool backup)
+        public static AvmpGenerateReport Run(AvatarFamily family, int index, bool backup, ICollection<string> variantIds = null)
         {
             var report = new AvmpGenerateReport();
             var source = family.history != null && index >= 0 && index < family.history.entries.Count ? family.history.entries[index] : null;
@@ -108,8 +125,13 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                 report.errors.Add("ロールバック先の履歴が見つかりません");
                 return report;
             }
-            var previews = Preview(family, index);
-            var entry = new AvmpHistoryEntry { at = AvmpInstanceRecorder.Now(), kind = AvmpHistoryKind.Rollback };
+            var previews = Preview(family, index).Where(p => variantIds == null || variantIds.Contains(p.variant.id)).ToList();
+            if (previews.Count == 0)
+            {
+                report.errors.Add("戻す scene が選ばれていません");
+                return report;
+            }
+            var entry = new AvmpHistoryEntry { at = AvmpInstanceRecorder.Now(), kind = AvmpHistoryKind.Rollback, targetAt = source.at };
 
             if (backup)
             {
@@ -128,7 +150,11 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                 }
             }
 
-            AvmpSettingsSnapshotUtil.Restore(family, source.settings, "AVMP: ロールバック");
+            Undo.RecordObject(family, "AVMP: ロールバック");
+            foreach (var p in previews.Where(p => string.IsNullOrEmpty(p.problem)))
+            {
+                AvmpSettingsSnapshotUtil.RestoreVariant(family, p.variant, source.settings);
+            }
 
             foreach (var p in previews)
             {
@@ -153,12 +179,16 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                     entry.scenes.Add(ops);
                     var lines = new List<string> { AvmpEditSceneGenerator.Describe(ops) };
                     lines.AddRange(messages);
+                    if (p.afterRegenerate.Count > 0) lines.Add($"共通 Module が当時と違う為、次の再生成で変わります: {string.Join(" ", p.afterRegenerate)}");
                     report.scenes.Add(($"{Label(v)}({p.scenePath})", lines));
                 }, report.errors, Label(v));
             }
 
             entry.settings = AvmpSettingsSnapshotUtil.Capture(family);
-            entry.summary = $"{source.at} の状態にロールバックした" + (entry.scenes.Count > 0 ? ": " + AvmpEditSceneGenerator.Summary(family, entry) : "");
+            var names = string.Join("、", entry.scenes.Select(o => family.FindVariant(o.variantId)).Where(v => v != null).Select(Label));
+            entry.summary = entry.scenes.Count > 0
+                ? $"{names} を {source.at} の状態に戻した: {AvmpEditSceneGenerator.Summary(family, entry)}"
+                : $"{source.at} の状態に戻せる scene がありませんでした";
             AvmpEditSceneGenerator.EnsureHistory(family).entries.Add(entry);
             EditorUtility.SetDirty(family.history);
             report.entry = entry;
@@ -379,21 +409,15 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             if (setup != null) EditorSceneManager.RestoreSceneManagerSetup(setup);
 
             // その scene の入れ外しの設定を戻す
-            if (family.history != null && info.historyIndex >= 0 && info.historyIndex < family.history.entries.Count)
+            var basis = family.history != null && info.historyIndex >= 0 && info.historyIndex < family.history.entries.Count ? family.history.entries[info.historyIndex] : null;
+            if (basis != null)
             {
-                var vs = family.history.entries[info.historyIndex].settings.variants.FirstOrDefault(x => x.variantId == v.id);
-                if (vs != null)
-                {
-                    Undo.RecordObject(family, "AVMP: バックアップから戻す");
-                    v.modules = vs.modules.ToList();
-                    v.excludedCommon = vs.excludedCommon.ToList();
-                    v.parameterOverrides = vs.parameterOverrides.Select(o => JsonUtility.FromJson<AvmpParameterOverride>(JsonUtility.ToJson(o))).ToList();
-                    foreach (var m in v.modules.Where(m => m != null && !family.modules.Contains(m))) family.modules.Add(m);
-                }
+                Undo.RecordObject(family, "AVMP: バックアップから戻す");
+                AvmpSettingsSnapshotUtil.RestoreVariant(family, v, basis.settings);
             }
 
             // 今の scene の状態を履歴に残す(次の再生成の基準にする)
-            var entry = new AvmpHistoryEntry { at = AvmpInstanceRecorder.Now(), kind = AvmpHistoryKind.Rollback };
+            var entry = new AvmpHistoryEntry { at = AvmpInstanceRecorder.Now(), kind = AvmpHistoryKind.Restore, targetAt = basis?.at };
             WithScene(scenePath, scene =>
             {
                 var avatar = AvmpIntegrationScanner.FindAvatar(scene, family, v, new SceneScan());
@@ -449,6 +473,40 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             }
         }
 
-        static string Label(AvmpVariant v) => string.IsNullOrEmpty(v.displayName) ? v.id : v.displayName;
+        // ======================= 履歴の読み方 =======================
+
+        /// <summary>件の種類。古い記録では、復元もロールバックとして残っているので、要約から見分ける。</summary>
+        public static AvmpHistoryKind KindOf(AvmpHistoryEntry e) =>
+            e.kind == AvmpHistoryKind.Rollback && e.summary != null && e.summary.Contains("から復元した") ? AvmpHistoryKind.Restore : e.kind;
+
+        static readonly System.Text.RegularExpressions.Regex OldRollback =
+            new System.Text.RegularExpressions.Regex(@"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) の状態にロールバックした");
+
+        /// <summary>ロールバック・復元で戻した先の件の番号(無ければ -1)。古い記録は要約の日時から探す。</summary>
+        public static int TargetIndex(AvmpHistory history, int i)
+        {
+            var e = history.entries[i];
+            var at = e.targetAt;
+            if (string.IsNullOrEmpty(at) && e.kind == AvmpHistoryKind.Rollback && e.summary != null)
+            {
+                var m = OldRollback.Match(e.summary);
+                if (m.Success) at = m.Groups[1].Value;
+            }
+            if (string.IsNullOrEmpty(at)) return -1;
+            for (var j = i - 1; j >= 0; j--)
+            {
+                if (history.entries[j].at == at) return j;
+            }
+            return -1;
+        }
+
+        /// <summary>バックアップを取った操作の件の番号(バックアップは操作の直前に取るので、その次の件)。</summary>
+        public static int EntryOf(AvatarFamily family, AvmpBackupInfo b)
+        {
+            var count = family.history != null ? family.history.entries.Count : 0;
+            return count == 0 ? -1 : Math.Min(b.historyIndex + 1, count - 1);
+        }
+
+        public static string Label(AvmpVariant v) => string.IsNullOrEmpty(v.displayName) ? v.id : v.displayName;
     }
 }

@@ -655,13 +655,22 @@ static class AvmpTestRunner
                     UnityEditor.SceneManagement.EditorSceneManager.SaveScene(sc);
                     UnityEditor.SceneManagement.EditorSceneManager.CloseScene(sc, true);
                 }
+                // 共通 Module は戻さないので、当時と違えば再生成で変わることを知らせる
+                gf.commonModules.Remove(gmA);
+                Check(AvmpRollback.Preview(gf, 0).Single().afterRegenerate.SequenceEqual(new[] { "−GenCommon" }), "v0.9 rollback: a common module that changed since is noted");
+                gf.commonModules.Add(gmA);
+                Check(AvmpRollback.Run(gf, 0, false, new[] { "nothing" }).errors.Any(x => x.Contains("選ばれていません")) && gf.history.entries.Count == 2,
+                    "v0.9 rollback: nothing happens when no scene is chosen");
                 var rbPre = AvmpRollback.Preview(gf, 0).Single();
                 Check(rbPre.add.SequenceEqual(new[] { gmB }) && rbPre.remove.Count == 0 && rbPre.restore.SequenceEqual(new[] { gmA }) && string.IsNullOrEmpty(rbPre.problem),
                     "v0.9 rollback: preview to the first generation (+GenOutfit, restore GenCommon)");
-                var rbRep = AvmpRollback.Run(gf, 0, true);
+                var rbRep = AvmpRollback.Run(gf, 0, true, new[] { "g" });
                 Check(rbRep.errors.Count == 0, $"v0.9 rollback: no errors ({string.Join(" / ", rbRep.errors)})");
                 Check(gv.modules.Contains(gmB) && gf.history.entries.Count == 3 && gf.history.entries[2].kind == AvmpHistoryKind.Rollback,
                     "v0.9 rollback: settings are restored and a Rollback entry is added");
+                Check(gf.history.entries[2].targetAt == gf.history.entries[0].at && AvmpRollback.TargetIndex(gf.history, 2) == 0 && gf.history.entries[2].summary.StartsWith("GenScene を "),
+                    $"v0.9 rollback: the entry points to where it went back ({gf.history.entries[2].summary})");
+                Check(gf.commonModules.SequenceEqual(new[] { gmA }), "v0.9 rollback: the common module list is left as it is");
                 Check(CountInstances(editPath) == 2 && PosOfA(editPath) == Vector3.zero, $"v0.9 rollback: instances and the moved position are restored ({PosOfA(editPath)})");
                 Check(!AvmpEditSceneGenerator.NeedsRegenerate(gf, gv), "v0.9 rollback: no regeneration needed afterwards");
                 var backups = AvmpRollback.Backups(gf);
@@ -676,6 +685,38 @@ static class AvmpTestRunner
                     $"v0.9 backup: restore can back up the current scene first ({string.Join(", ", afterRestore.Select(b => b.zipPath))})");
                 Check(!gv.modules.Contains(gmB) && gf.history.entries.Count == 4 && !AvmpEditSceneGenerator.NeedsRegenerate(gf, gv),
                     "v0.9 backup: the scene's settings come back too and it is recorded");
+                Check(gf.history.entries[3].kind == AvmpHistoryKind.Restore && AvmpRollback.TargetIndex(gf.history, 3) == 1 && AvmpRollback.EntryOf(gf, backups[0]) == 2,
+                    "v0.9 history: a restore is its own kind, and the backup hangs under the rollback it was taken for");
+                // 古い記録: 復元もロールバックとして残っていて、戻した先は要約にだけある
+                gf.history.entries.Add(new AvmpHistoryEntry { at = "2099-01-01 00:00:00", kind = AvmpHistoryKind.Rollback, summary = $"{gf.history.entries[0].at} の状態にロールバックした: GenScene: 変更無し" });
+                gf.history.entries.Add(new AvmpHistoryEntry { at = "2099-01-01 00:00:01", kind = AvmpHistoryKind.Rollback, summary = "GenScene: バックアップ x.zip から復元した" });
+                Check(AvmpRollback.TargetIndex(gf.history, 4) == 0 && AvmpRollback.KindOf(gf.history.entries[4]) == AvmpHistoryKind.Rollback && AvmpRollback.KindOf(gf.history.entries[5]) == AvmpHistoryKind.Restore,
+                    "v0.9 history: old entries are read from the summary");
+                {
+                    var hErrors = new List<string>();
+                    Application.LogCallback hLog = (msg, stack, type) => { if (type == LogType.Exception || type == LogType.Error) hErrors.Add(msg); };
+                    Application.logMessageReceived += hLog;
+                    var hw = AvmpHistoryWindow.Open(gf);
+                    var hRepaint = typeof(EditorWindow).GetMethod("RepaintImmediately", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                    try
+                    {
+                        foreach (var sel in new[] { -1, 0, 2 })
+                        {
+                            hErrors.Clear();
+                            hw.selected = sel;
+                            var before = AvmpHistoryWindow.CompletedGuiCount;
+                            hRepaint?.Invoke(hw, null);
+                            hRepaint?.Invoke(hw, null);
+                            Check(AvmpHistoryWindow.CompletedGuiCount > before && hErrors.Count == 0, $"v0.9 history window: draws the timeline (open {sel}) {string.Join(" | ", hErrors)}");
+                        }
+                    }
+                    finally
+                    {
+                        Application.logMessageReceived -= hLog;
+                        hw.Close();
+                    }
+                }
+                gf.history.entries.RemoveRange(4, 2);
 
                 // 名前を変えても履歴は同じ Module を指す。消したら記録した名前
                 Check(AvmpEditSceneGenerator.ModuleName(gf.history.entries[1].scenes[0].removed[0]) == "GenOutfit", "v0.9 history: module name comes from the asset");
@@ -739,10 +780,11 @@ static class AvmpTestRunner
                 family.commonModules.Clear();
                 family.FindVariant("a").modules.Clear();
                 family.FindVariant("a").parameterOverrides.Clear();
-                AvmpSettingsSnapshotUtil.Restore(family, snap);
+                var restored = AvmpSettingsSnapshotUtil.RestoreVariant(family, family.FindVariant("a"), snap);
                 var snapA = family.FindVariant("a");
-                Check(family.commonModules.SequenceEqual(commonBefore) && snapA.modules.SequenceEqual(aModules) && snapA.parameterOverrides.Count == aOverrides,
-                    "v0.9: settings snapshot restores common, scene modules and overrides");
+                Check(restored && family.commonModules.Count == 0 && snapA.modules.SequenceEqual(aModules) && snapA.parameterOverrides.Count == aOverrides,
+                    "v0.9: settings snapshot restores one scene's modules and overrides, not the common list");
+                family.commonModules.AddRange(commonBefore);
                 Check(snap.variants.First(x => x.variantId == "a").parameterOverrides.All(o => !snapA.parameterOverrides.Contains(o)), "v0.9: restored overrides are copies, not shared with the snapshot");
                 va = family.FindVariant("a");
                 vb = family.FindVariant("b");
