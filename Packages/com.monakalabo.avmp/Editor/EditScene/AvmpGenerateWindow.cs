@@ -27,6 +27,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
         static readonly Color RemoveColor = new Color(1f, 0.55f, 0.35f);
 
         List<AvmpGeneratePreview> _previews = new List<AvmpGeneratePreview>();
+        readonly HashSet<string> _openWithoutPrefab = new HashSet<string>();
         AvmpGenerateReport _report;
         Vector2 _scroll;
 
@@ -142,6 +143,23 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                 if (!string.IsNullOrEmpty(v.generatedAt)) EditorGUILayout.LabelField($"前回: {v.generatedAt}", EditorStyles.miniLabel);
                 ModuleLine("+ 配置", p.add, AddColor);
                 ModuleLine("- 除去", p.remove, RemoveColor);
+                if (p.withoutPrefab.Count > 0)
+                {
+                    EditorGUILayout.HelpBox("Prefab のない Module の切替は、scene に配置するものが無い為、再生成は不要です。アップロード時に反映されます。", MessageType.Info);
+                    var open = _openWithoutPrefab.Contains(v.id);
+                    var now = EditorGUILayout.Foldout(open, $"対象の Module({p.withoutPrefab.Count})", true);
+                    if (now != open)
+                    {
+                        if (now) _openWithoutPrefab.Add(v.id);
+                        else _openWithoutPrefab.Remove(v.id);
+                    }
+                    if (now)
+                    {
+                        EditorGUI.indentLevel++;
+                        foreach (var m in p.withoutPrefab) EditorGUILayout.LabelField(m.name, EditorStyles.wordWrappedMiniLabel);
+                        EditorGUI.indentLevel--;
+                    }
+                }
             }
         }
 

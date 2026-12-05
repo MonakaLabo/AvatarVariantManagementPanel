@@ -587,6 +587,20 @@ static class AvmpTestRunner
                     $"v0.9 generate: regeneration is recorded ({rep2.entry?.summary})");
                 Check(CountInstances($"{Dir}/AVMPscenes/GenSrc.unity") == 1 && gv.removedRecords.Count == 1, "v0.9 generate: regeneration removed the instance and kept its record");
                 Check(AvmpEditSceneGenerator.Preview(gf).Single().HasChanges == false, "v0.9 generate: preview uses the last history entry");
+                {
+                    // Prefab の無い Module の切替は、scene の変更は無いが、対象として出す
+                    var gmFx = ScriptableObject.CreateInstance<AvatarModule>();
+                    gmFx.name = "GenFxOnly";
+                    gf.modules.Add(gmFx);
+                    gv.modules.Add(gmFx);
+                    var fxPre = AvmpEditSceneGenerator.Preview(gf).Single();
+                    Check(!fxPre.HasChanges && fxPre.withoutPrefab.SequenceEqual(new[] { gmFx }) && !AvmpEditSceneGenerator.NeedsRegenerate(gf, gv),
+                        "v0.9 generate: toggling a module without a prefab needs no regeneration but is listed");
+                    gv.modules.Remove(gmFx);
+                    gf.modules.Remove(gmFx);
+                    Check(AvmpEditSceneGenerator.Preview(gf).Single().withoutPrefab.Count == 0, "v0.9 generate: nothing listed when the setting is back");
+                    UnityEngine.Object.DestroyImmediate(gmFx);
+                }
 
                 // 検証: 閉じているときは記録と設定を比べる
                 bool HasIssue(AvmpSeverity sev, string text) => AvmpValidator.Validate(gf).Any(i => i.severity == sev && i.message.Contains(text));

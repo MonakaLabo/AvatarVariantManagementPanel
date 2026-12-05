@@ -20,6 +20,8 @@ namespace MonakaLabo.AVMP.Editor.EditScene
         public string destPath;
         public readonly List<AvatarModule> add = new List<AvatarModule>();
         public readonly List<AvatarModule> remove = new List<AvatarModule>();
+        /// <summary>前回の記録から入れ外しが変わった、Prefab の無い Module(scene には何もしない。アップロード時に反映される)。</summary>
+        public readonly List<AvatarModule> withoutPrefab = new List<AvatarModule>();
         /// <summary>生成できない理由(scene が未設定など)。空なら生成できる。</summary>
         public string problem;
 
@@ -69,8 +71,21 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                 var wanted = Wanted(family, v);
                 p.add.AddRange(wanted.Where(m => !present.Contains(m)));
                 p.remove.AddRange(present.Where(m => !wanted.Contains(m)));
+                if (!p.firstTime) p.withoutPrefab.AddRange(ToggledWithoutPrefab(family, v));
             }
             return list;
+        }
+
+        /// <summary>最後の履歴の設定と比べて、入れ外しが変わった Prefab の無い Module。</summary>
+        static IEnumerable<AvatarModule> ToggledWithoutPrefab(AvatarFamily family, AvmpVariant v)
+        {
+            var last = family.history != null && family.history.entries.Count > 0 ? family.history.entries[family.history.entries.Count - 1].settings : null;
+            var vs = last?.variants.FirstOrDefault(x => x.variantId == v.id);
+            if (vs == null) return Enumerable.Empty<AvatarModule>();
+            var excluded = new HashSet<AvatarModule>(vs.excludedCommon);
+            var before = new HashSet<AvatarModule>(last.commonModules.Where(m => m != null && !excluded.Contains(m)).Concat(vs.modules.Where(m => m != null)));
+            var now = new HashSet<AvatarModule>(family.ResolveModules(v));
+            return now.Where(m => !before.Contains(m)).Concat(before.Where(m => !now.Contains(m))).Where(m => m.prefab == null).Distinct().ToList();
         }
 
         /// <summary>生成済みで、設定と編集用 scene が食い違っているか(左の scene のカードに印を出す)。</summary>
