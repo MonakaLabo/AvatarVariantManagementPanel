@@ -144,7 +144,7 @@ Optimizing フェーズ(MAの後)
 
 ### 5.1 AVMP ウィンドウ(メイン画面、v0.8)
 
-`Tools > AVMP > Panel`。Familyアセットをダブルクリックでも開く。v0.7 までの「管理画面」「sceneの追加・共通Moduleの編集」タブと Parameter / Menu / Layer / Prefab タブは v0.8 でなくし、カード型の2ペインにした(計画と経緯は [ModuleCardUI_Plan.md](ModuleCardUI_Plan.md))。
+`Tools > MonakaLabo > AVMP > Panel`。Familyアセットをダブルクリックでも開く。v0.7 までの「管理画面」「sceneの追加・共通Moduleの編集」タブと Parameter / Menu / Layer / Prefab タブは v0.8 でなくし、カード型の2ペインにした(計画と経緯は [ModuleCardUI_Plan.md](ModuleCardUI_Plan.md))。
 
 ```
 ┌ Family: [Salt]

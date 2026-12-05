@@ -43,7 +43,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             new Dictionary<(RuntimeAnimatorController, int, string), Dictionary<AnimationClip, List<string>>>();
         readonly HashSet<string> _openKeys = new HashSet<string>();
 
-        [MenuItem("Tools/AVMP/Panel")]
+        [MenuItem("Tools/MonakaLabo/AVMP/Panel")]
         public static AvmpWindow Open()
         {
             // 詳細ウィンドウも同じ型なので、一覧のウィンドウだけを探す
