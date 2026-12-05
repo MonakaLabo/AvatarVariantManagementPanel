@@ -24,7 +24,7 @@ namespace MonakaLabo.AVMP
 
         [Tooltip("最後に確認した、この scene のアバターの Blueprint ID")]
         public string knownBlueprintId;
-        [Tooltip("Blueprint ID を最後に確認した日時(空なら未確認)")]
+        [Tooltip("Blueprint ID を最後に確認した日時(空欄なら未確認)")]
         public string blueprintCheckedAt;
 
         [Tooltip("scene のアバターの Expression Parameters")]

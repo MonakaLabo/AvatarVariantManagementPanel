@@ -54,7 +54,7 @@ Inspector に出る項目名は、Unity が英語の変数名から作った名�
 | Parameter Overrides | ウィンドウ | この scene だけ変えている Parameter の値(既定値・Saved・Synced)。Synced を変えると、自分以外から見た挙動が他の scene と変わります |
 | Scene Hint | 自動 | ウィンドウから scene を開くための参照。編集用 scene を生成した後は、編集用 scene を指します |
 | Known Blueprint Id | 自動 | 最後に確認した、この scene のアバターの Blueprint ID。scene 同士で同じ ID になっていないかの確認に使います。詳しくは [Blueprint ID](BlueprintId.md) |
-| Blueprint Checked At | 自動 | Blueprint ID を最後に確認した日時。空なら未確認 |
+| Blueprint Checked At | 自動 | Blueprint ID を最後に確認した日時。空欄なら未確認 |
 | Scene Descriptor Parameters | 自動 | scene のアバターの Expression Parameters。scene を開いたときに読み込み、Synced Parameter の bit 数の集計に使います |
 | Scene Parameters | 自動 | scene のアバターに直接配置した MA Component(Module ではない物)が追加する Parameter。これも bit 数の集計に使います |
 | Scene Parameters Read At | 自動 | 上の 2 つを最後に読み込んだ日時。空欄なら未確認 |
