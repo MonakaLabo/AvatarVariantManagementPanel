@@ -39,7 +39,7 @@ static class AvmpTestRunner
         };
     }
 
-    [MenuItem("Tools/AVMP/Run Self Test")]
+    [MenuItem("Tools/MonakaLabo/AVMP/Run Self Test")]
     static void Run()
     {
         var log = new StringBuilder();
@@ -1128,7 +1128,7 @@ static class AvmpTestRunner
                 DrawDetail(ds, "detail window / scene b");
                 Check(dc == dm && ds == dm && ds.detail == AvmpWindow.DetailKind.Scene && ds.selectedVariantId == "b", "detail: common and scene details use the same single window");
                 Check(Resources.FindObjectsOfTypeAll<AvmpWindow>().Count(x => x.detailOnly) == 1, "detail: only one detail window is ever open");
-                Check(AvmpWindow.Open() == w, "detail: Tools/AVMP/Panel still finds the list window, not a detail window");
+                Check(AvmpWindow.Open() == w, "detail: Tools/MonakaLabo/AVMP/Panel still finds the list window, not a detail window");
                 dm.detail = AvmpWindow.DetailKind.Module; dm.detailModule = null;
                 DrawDetail(dm, "detail window / deleted module shows a notice");
                 // 旧タブで描いていた場面(上書き・除外・Prefab・Slot)を詳細ウィンドウで

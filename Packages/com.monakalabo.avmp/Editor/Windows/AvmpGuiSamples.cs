@@ -12,7 +12,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
     {
         Vector2 _scroll;
 
-        [MenuItem("Tools/AVMP/Debug/表示の見本")]
+        [MenuItem("Tools/MonakaLabo/AVMP/Debug/表示の見本")]
         static void Open() => GetWindow<AvmpGuiSamples>("AVMP 表示の見本");
 
         void OnGUI()
