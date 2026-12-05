@@ -37,7 +37,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                     var parts = new List<string>();
                     if (prefabs.Count > 0) parts.Add($"アバターの Prefab({string.Join(", ", prefabs.Take(3))})に付いている controller FX");
                     parts.Add($"scene の FX と一致する Layer {matchedLayers} / {totalLayers}");
-                    if (usedByScenes.Count > 0) parts.Add($"⚠ {string.Join(", ", usedByScenes)} のアバターが直接使用中(改変済みの可能性があります)");
+                    if (usedByScenes.Count > 0) parts.Add($"{string.Join(", ", usedByScenes)} のアバターが直接使用中(改変済みの可能性があります)");
                     else parts.Add("どの scene のアバターにも直接は付いていません");
                     return parts;
                 }

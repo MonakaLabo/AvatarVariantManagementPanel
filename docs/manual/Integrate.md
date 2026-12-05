@@ -70,9 +70,9 @@ Parameter の名前・型、Layer の構造(State・遷移・条件)、animation
 
 ### 確認が必要なもの
 
-- **⚠ 同名で中身違いあり**: 同じ名前で中身が違うものがあります。別々の Module になります。どこが違うか(Parameter の有無・型、Layer の有無、animation が動かす対象、Menu の項目)が表示されます。
-- **⚠ 一部の scene で削除済み**: アバターに最初からある(Base の)ものを、一部の scene で削除しているものです。Base は scene 毎に不適用にできないので、共通 Module にして、削除してある scene では除外します。
-- **✖ 移行できません**: そのままでは Module にできないもの。理由が表示されます。
+- **同名で中身違いあり**: 同じ名前で中身が違うものがあります。別々の Module になります。どこが違うか(Parameter の有無・型、Layer の有無、animation が動かす対象、Menu の項目)が表示されます。
+- **一部の scene で削除済み**: アバターに最初からある(Base の)ものを、一部の scene で削除しているものです。Base は scene 毎に不適用にできないので、共通 Module にして、削除してある scene では除外します。
+- **移行不可**: そのままでは Module にできないもの。理由が表示されます。
   - scene の中の別の GameObject を直接参照しているもの(PhysBone のコライダー指定、Constraint、Skinned Mesh のボーンなど)。Prefab にすると参照が切れます。MA の参照(パス)は切れないので問題ありません。
   - アバターの Prefab の一部になっている GameObject(Prefab として保存できない)。
 

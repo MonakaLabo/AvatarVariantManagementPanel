@@ -635,8 +635,11 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             var labelW = row.width - SceneColW * scenes.Count;
             var kind = c.kind == AvmpGimmickKind.Prefab ? "[Prefab] " : c.kind == AvmpGimmickKind.SceneObject ? "[シーン内 MA] " : "";
             var selectable = IsSelectable(c, out var reason);
-            var badge = c.conflict ? "  ⚠ 同名で中身違いあり" : IsPartialBase(c) ? "  ⚠ 一部の scene で削除済み" : "";
-            if (!selectable && c.verdict != AvmpVerdict.Base) badge += "  ✖ 移行不可";
+            var marks = new List<string>();
+            if (c.conflict) marks.Add("同名で中身違いあり");
+            else if (IsPartialBase(c)) marks.Add("一部の scene で削除済み");
+            if (!selectable && c.verdict != AvmpVerdict.Base) marks.Add("移行不可");
+            var badge = marks.Count > 0 ? $"({string.Join("、", marks)})" : "";
 
             var left = row.x + 4;
             if (checkbox)
