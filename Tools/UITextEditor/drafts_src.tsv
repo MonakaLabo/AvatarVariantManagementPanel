@@ -292,3 +292,28 @@ T0303	Base(アバター標準)は、元のアバターの Prefab の FX「{baseF
 T0180	AVMP: Base FX を設定
 T0259	・Controller 内のみ
 T0264	{string.Join(", ", other.members.Keys.Select(Label))} の「{other.name}」との差分:\n・
+T0338	Parameter '{g.Key}' の型が Module 間で異なります({where})
+T0339	Parameter '{g.Key}' の既定値/Saved/Synced が Module 間で異なります({where})
+T0341	{variant.id}: 同期 Parameter が {bits}/{MaxSyncedBits} bit で上限を超えています
+T0357	AVMP: Menu を追加
+T0358	AVMP: Menu を編集
+T0363	AVMP: Layer を追加
+T0364	AVMP: Layer を編集
+T0388	Menu: ルート
+T0389	Menu: {e.targetPath}
+T0391	Menu: {path}
+T0479	Menu を入れる先(親 Menu)
+T0509	Module の Menu を入れる先。
+T0546	scene 側の Parameter
+T0551	Menu の並び
+T0583	Menu の階層を指定
+T0586	Menu
+T0590	アバターの Menu から選ぶ
+T0592	Menu 未設定
+T0594	+ Menu
+T0595	{Label(v)} の Menu 構成(共通 + 個別)
+T0597	   (Menu に入る項目はありません)
+T0600	Menu Slot(Menu の差し込み口)
+T0610	{layers.Count} Layer / {layers.SelectMany(x => x.clips).Distinct().Count()} animation
+T0620	+ Layer
+T0654	インスタンスの GameObject 名
