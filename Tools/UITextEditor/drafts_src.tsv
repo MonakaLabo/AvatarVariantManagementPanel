@@ -286,6 +286,7 @@ T0676	並べ替えるメニューの階層(サブメニューの名前を / で�
 T0677	この Slot が入っている親 Slot(空欄ならルート扱い)
 T0678	共通パラメータをこの Variant だけローカル専用にする等。他の人から見た挙動が変わる
 T0151	Base(アバター標準)
-T0173	アバター標準の FX(Base Fx)
+T0173	アバター標準の FX(Base FX)
 T0299	Base(アバター標準)は Family の Base FX「{baseFx.name}」を基準に判定しました。
 T0303	Base(アバター標準)は、元のアバターの Prefab の FX「{baseFx.name}」を基準に判定しました。
+T0180	AVMP: Base FX を設定

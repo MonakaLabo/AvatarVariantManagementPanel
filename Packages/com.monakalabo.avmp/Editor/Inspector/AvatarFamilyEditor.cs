@@ -15,7 +15,7 @@ namespace MonakaLabo.AVMP.Editor.Inspector
                 global::MonakaLabo.AVMP.Editor.Windows.AvmpWindow.Open((AvatarFamily)target);
             }
             EditorGUILayout.Space();
-            DrawDefaultInspector();
+            DrawFields();
 
             var family = (AvatarFamily)target;
             EditorGUILayout.Space();
@@ -50,6 +50,22 @@ namespace MonakaLabo.AVMP.Editor.Inspector
                     EditorGUIUtility.PingObject(issue.context);
                 }
             }
+        }
+
+        /// <summary>既定のインスペクターと同じ。名前から自動で付く表示名のうち、表記を揃えたいものだけ変える。</summary>
+        void DrawFields()
+        {
+            serializedObject.Update();
+            var p = serializedObject.GetIterator();
+            for (var enter = true; p.NextVisible(enter); enter = false)
+            {
+                using (new EditorGUI.DisabledScope(p.propertyPath == "m_Script"))
+                {
+                    if (p.propertyPath == nameof(AvatarFamily.baseFx)) EditorGUILayout.PropertyField(p, new GUIContent("Base FX"), true);
+                    else EditorGUILayout.PropertyField(p, true);
+                }
+            }
+            serializedObject.ApplyModifiedProperties();
         }
     }
 }
