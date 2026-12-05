@@ -105,7 +105,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
 
             if (family == null)
             {
-                EditorGUILayout.HelpBox("AVMP ウィンドウの「統合開始」から開いてください。", MessageType.Info);
+                EditorGUILayout.HelpBox("AVMP ウィンドウの「統合…」を押すと、統合の手順がこのウィンドウに表示されます。", MessageType.Info);
                 CompletedGuiCount++;
                 return;
             }

@@ -57,7 +57,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
         {
             if (family == null)
             {
-                EditorGUILayout.HelpBox("AVMP ウィンドウの「編集用 scene を生成」から scene を開いてください。", MessageType.Info);
+                EditorGUILayout.HelpBox("AVMP ウィンドウの「編集用 scene を生成…」を押すと、生成・再生成する内容の確認がこのウィンドウに表示されます。", MessageType.Info);
                 CompletedGuiCount++;
                 return;
             }

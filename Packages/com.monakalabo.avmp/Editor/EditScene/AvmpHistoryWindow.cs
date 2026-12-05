@@ -46,7 +46,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
         {
             if (family == null)
             {
-                EditorGUILayout.HelpBox("AVMP ウィンドウの「履歴…」から開いてください。", MessageType.Info);
+                EditorGUILayout.HelpBox("AVMP ウィンドウの「履歴…」を押すと、Family の変更履歴がこのウィンドウに表示されます。", MessageType.Info);
                 CompletedGuiCount++;
                 return;
             }
