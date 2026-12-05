@@ -18,6 +18,8 @@ namespace MonakaLabo.AVMP.Editor.EditScene
         public AvatarFamily family;
         /// <summary>「この時点に戻す」を開いている履歴の件の番号(-1 なら閉じている)。</summary>
         public int selected = -1;
+        /// <summary>表示する scene(variantId)。空なら全て。</summary>
+        public string sceneFilter;
 
         /// <summary>テスト用: OnGUI が例外なく最後まで描画された回数。</summary>
         public static int CompletedGuiCount;
@@ -50,6 +52,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             w._report = null;
             w._backups = null;
             w._openChanges.Clear();
+            if (w.sceneFilter != null && family.FindVariant(w.sceneFilter) == null) w.sceneFilter = null;
             return w;
         }
 
@@ -71,12 +74,16 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                 AvmpManual.Button(AvmpManual.EditScene, "履歴");
             }
             EditorGUILayout.LabelField("生成・再生成・ロールバック・復元の記録です。項目を開くと中身が見られ、scene 毎にその時点まで戻すことができます(適・不適用の設定と Module のインスタンス。Module の中身や、Module ではない物は戻せません)。", EditorStyles.wordWrappedLabel);
-            DrawLegend();
+            var entries = family.history != null ? family.history.entries : new List<AvmpHistoryEntry>();
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                DrawLegend();
+                DrawFilter(entries);
+            }
             EditorGUILayout.Space(4);
 
             _scroll = EditorGUILayout.BeginScrollView(_scroll);
             DrawReport();
-            var entries = family.history != null ? family.history.entries : new List<AvmpHistoryEntry>();
             if (entries.Count == 0) AvmpGui.Paragraph("まだ履歴がありません。AVMP ウィンドウの「編集用 scene を生成…」で履歴が開始します。");
             else DrawTimeline(entries);
             EditorGUILayout.EndScrollView();
@@ -111,17 +118,38 @@ namespace MonakaLabo.AVMP.Editor.EditScene
 
         static void DrawLegend()
         {
-            using (new EditorGUILayout.HorizontalScope())
+            foreach (var k in new[] { AvmpHistoryKind.Generate, AvmpHistoryKind.Regenerate, AvmpHistoryKind.Rollback, AvmpHistoryKind.Restore })
             {
-                foreach (var k in new[] { AvmpHistoryKind.Generate, AvmpHistoryKind.Regenerate, AvmpHistoryKind.Rollback, AvmpHistoryKind.Restore })
-                {
-                    var style = new GUIStyle(EditorStyles.miniLabel) { normal = { textColor = KindColor(k) }, hover = { textColor = KindColor(k) } };
-                    GUILayout.Label($"{KindGlyph(k)} {KindLabel(k)}", style, GUILayout.ExpandWidth(false));
-                    GUILayout.Space(6);
-                }
-                GUILayout.FlexibleSpace();
+                var style = new GUIStyle(EditorStyles.miniLabel) { normal = { textColor = KindColor(k) }, hover = { textColor = KindColor(k) } };
+                GUILayout.Label($"{KindGlyph(k)} {KindLabel(k)}", style, GUILayout.ExpandWidth(false));
+                GUILayout.Space(6);
+            }
+            GUILayout.FlexibleSpace();
+        }
+
+        /// <summary>表示する scene を選ぶ(全て、またはどれか 1 つ)。履歴に出てくる scene だけ並べる。</summary>
+        void DrawFilter(List<AvmpHistoryEntry> entries)
+        {
+            var ids = entries.SelectMany(e => e.scenes).Select(o => o.variantId).Distinct().ToList();
+            if (ids.Count < 2 && string.IsNullOrEmpty(sceneFilter)) return;
+            var options = new[] { "全て" }.Concat(ids.Select(SceneName)).ToArray();
+            var current = string.IsNullOrEmpty(sceneFilter) ? 0 : ids.IndexOf(sceneFilter) + 1;
+            GUILayout.Label("表示する scene", EditorStyles.miniLabel, GUILayout.ExpandWidth(false));
+            var next = EditorGUILayout.Popup(Mathf.Max(current, 0), options, GUILayout.Width(140));
+            var nextId = next == 0 ? null : ids[next - 1];
+            if (nextId != sceneFilter)
+            {
+                sceneFilter = nextId;
+                selected = -1;
+                _checksFor = -1;
             }
         }
+
+        /// <summary>絞り込みで見せる、この件の scene の操作。</summary>
+        IEnumerable<AvmpSceneOps> Ops(AvmpHistoryEntry e) =>
+            string.IsNullOrEmpty(sceneFilter) ? e.scenes : e.scenes.Where(o => o.variantId == sceneFilter);
+
+        bool Shown(AvmpHistoryEntry e) => string.IsNullOrEmpty(sceneFilter) || e.scenes.Any(o => o.variantId == sceneFilter);
 
         static string Short(string at) => at != null && at.Length >= 16 ? at.Substring(5, 11).Replace('-', '/') : at;
 
@@ -145,9 +173,12 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             var arcs = new List<Arc>();
             for (var i = 0; i < entries.Count; i++)
             {
+                if (!Shown(entries[i])) continue;
                 var k = AvmpRollback.KindOf(entries[i]);
                 if (k != AvmpHistoryKind.Rollback && k != AvmpHistoryKind.Restore) continue;
                 var t = AvmpRollback.TargetIndex(family.history, i);
+                // 絞り込み中は、その時点のこの scene の状態を作った件(見えている件)を指す
+                while (t >= 0 && !Shown(entries[t])) t--;
                 if (t >= 0) arcs.Add(new Arc { from = i, to = t, color = KindColor(k) });
             }
             // 短い括弧から内側の列に入れる。範囲が重なる括弧は別の列
@@ -168,26 +199,32 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             var lineX = 10f + lanes * LaneWidth + (lanes > 0 ? 6f : 0f);
             var contentX = lineX + NodeSize;
             if (_nodeY.Length != entries.Count) _nodeY = new float[entries.Count];
+            var shown = Enumerable.Range(0, entries.Count).Where(i => Shown(entries[i])).ToList();
+            if (shown.Count == 0)
+            {
+                AvmpGui.Paragraph("この scene の履歴はありません。");
+                return;
+            }
 
-            for (var i = entries.Count - 1; i >= 0; i--)
+            foreach (var i in Enumerable.Reverse(shown))
             {
                 using (new EditorGUILayout.HorizontalScope())
                 {
                     GUILayout.Space(contentX);
                     using (new EditorGUILayout.VerticalScope())
                     {
-                        DrawEntry(entries, i);
+                        DrawEntry(entries, i, i == shown[shown.Count - 1]);
                     }
                 }
                 EditorGUILayout.Space(8);
             }
 
             if (Event.current.type != EventType.Repaint) return;
-            var top = _nodeY[entries.Count - 1];
-            var bottom = _nodeY[0];
+            var top = _nodeY[shown[shown.Count - 1]];
+            var bottom = _nodeY[shown[0]];
             EditorGUI.DrawRect(new Rect(lineX - 1, top, 2, bottom - top), LineColor);
             foreach (var a in arcs) DrawArc(a, lineX);
-            for (var i = 0; i < entries.Count; i++)
+            foreach (var i in shown)
             {
                 var k = AvmpRollback.KindOf(entries[i]);
                 var style = new GUIStyle(EditorStyles.label) { alignment = TextAnchor.MiddleCenter, fontSize = 12, normal = { textColor = KindColor(k) }, hover = { textColor = KindColor(k) } };
@@ -209,11 +246,11 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             for (var k = 0; k < 4; k++) EditorGUI.DrawRect(new Rect(end - 4 + k, y2 - 4 + k, 1, 8 - 2 * k), c);
         }
 
-        void DrawEntry(List<AvmpHistoryEntry> entries, int i)
+        /// <summary>latest: 見えている中で一番新しい件(絞り込み中は、その scene の今の状態)。</summary>
+        void DrawEntry(List<AvmpHistoryEntry> entries, int i, bool latest)
         {
             var e = entries[i];
             var kind = AvmpRollback.KindOf(e);
-            var latest = i == entries.Count - 1;
 
             using (new EditorGUILayout.HorizontalScope())
             {
@@ -242,7 +279,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                     EditorGUILayout.LabelField(e.summary, EditorStyles.wordWrappedLabel);
                     return;
                 }
-                foreach (var ops in e.scenes)
+                foreach (var ops in Ops(e))
                 {
                     EditorGUILayout.LabelField($"・{SceneName(ops.variantId)} を {Short(entries[t].at)} の状態に戻した", EditorStyles.wordWrappedLabel);
                 }
@@ -253,7 +290,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                 EditorGUILayout.LabelField("・" + e.summary, EditorStyles.wordWrappedLabel);
                 return;
             }
-            foreach (var ops in e.scenes) EditorGUILayout.LabelField("・" + SceneName(ops.variantId), EditorStyles.wordWrappedLabel);
+            foreach (var ops in Ops(e)) EditorGUILayout.LabelField("・" + SceneName(ops.variantId), EditorStyles.wordWrappedLabel);
         }
 
         static bool HasChanges(AvmpSceneOps ops) =>
@@ -261,7 +298,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
 
         void DrawChanges(AvmpHistoryEntry e, int i)
         {
-            if (!e.scenes.Any(HasChanges)) return;
+            if (!Ops(e).Any(HasChanges)) return;
             var open = _openChanges.Contains(i);
             var now = EditorGUILayout.Foldout(open, "変更点", true);
             if (now != open)
@@ -272,7 +309,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             if (!now) return;
             using (new EditorGUI.IndentLevelScope())
             {
-                foreach (var ops in e.scenes.Where(HasChanges)) DrawOps(ops);
+                foreach (var ops in Ops(e).Where(HasChanges)) DrawOps(ops);
             }
         }
 
@@ -304,7 +341,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
 
         void DrawBackupsOf(int i)
         {
-            foreach (var b in _backups.Where(b => AvmpRollback.EntryOf(family, b) == i))
+            foreach (var b in _backups.Where(b => AvmpRollback.EntryOf(family, b) == i && (string.IsNullOrEmpty(sceneFilter) || b.variantId == sceneFilter)))
             {
                 var v = family.FindVariant(b.variantId);
                 var name = v == null ? b.variantId : AvmpRollback.Label(v);
@@ -349,7 +386,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             if (now != open) selected = now ? i : -1;
             if (!now) return;
 
-            var previews = AvmpRollback.Preview(family, i);
+            var previews = AvmpRollback.Preview(family, i).Where(p => string.IsNullOrEmpty(sceneFilter) || p.variant.id == sceneFilter).ToList();
             if (_checksFor != i)
             {
                 _checks.Clear();

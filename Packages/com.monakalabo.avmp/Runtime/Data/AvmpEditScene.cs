@@ -107,6 +107,8 @@ namespace MonakaLabo.AVMP
         public AvmpHistoryKind kind;
         [Tooltip("ロールバック・復元で戻した先の件の日時(At)")]
         public string targetAt;
+        [Tooltip("ロールバック・復元で戻した先の件の番号(同じ日時の件と見分ける為。日時が合わなければ使わない)")]
+        public int targetIndex = -1;
         [Tooltip("要約(scene 名: +object - object)")]
         public string summary;
         [Tooltip("操作の後の、適・不適用の設定")]

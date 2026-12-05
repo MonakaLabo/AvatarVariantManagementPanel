@@ -700,14 +700,15 @@ static class AvmpTestRunner
                     var hRepaint = typeof(EditorWindow).GetMethod("RepaintImmediately", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
                     try
                     {
-                        foreach (var sel in new[] { -1, 0, 2 })
+                        foreach (var (sel, filter) in new[] { (-1, (string)null), (0, null), (2, null), (0, "g"), (-1, "missing") })
                         {
                             hErrors.Clear();
                             hw.selected = sel;
+                            hw.sceneFilter = filter;
                             var before = AvmpHistoryWindow.CompletedGuiCount;
                             hRepaint?.Invoke(hw, null);
                             hRepaint?.Invoke(hw, null);
-                            Check(AvmpHistoryWindow.CompletedGuiCount > before && hErrors.Count == 0, $"v0.9 history window: draws the timeline (open {sel}) {string.Join(" | ", hErrors)}");
+                            Check(AvmpHistoryWindow.CompletedGuiCount > before && hErrors.Count == 0, $"v0.9 history window: draws the timeline (open {sel}, scene {filter ?? "all"}) {string.Join(" | ", hErrors)}");
                         }
                     }
                     finally

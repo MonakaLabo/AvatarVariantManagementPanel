@@ -131,7 +131,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                 report.errors.Add("戻す scene が選ばれていません");
                 return report;
             }
-            var entry = new AvmpHistoryEntry { at = AvmpInstanceRecorder.Now(), kind = AvmpHistoryKind.Rollback, targetAt = source.at };
+            var entry = new AvmpHistoryEntry { at = AvmpInstanceRecorder.Now(), kind = AvmpHistoryKind.Rollback, targetAt = source.at, targetIndex = index };
 
             if (backup)
             {
@@ -417,7 +417,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             }
 
             // 今の scene の状態を履歴に残す(次の再生成の基準にする)
-            var entry = new AvmpHistoryEntry { at = AvmpInstanceRecorder.Now(), kind = AvmpHistoryKind.Restore, targetAt = basis?.at };
+            var entry = new AvmpHistoryEntry { at = AvmpInstanceRecorder.Now(), kind = AvmpHistoryKind.Restore, targetAt = basis?.at, targetIndex = basis != null ? info.historyIndex : -1 };
             WithScene(scenePath, scene =>
             {
                 var avatar = AvmpIntegrationScanner.FindAvatar(scene, family, v, new SceneScan());
@@ -493,6 +493,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                 if (m.Success) at = m.Groups[1].Value;
             }
             if (string.IsNullOrEmpty(at)) return -1;
+            if (e.targetIndex >= 0 && e.targetIndex < i && history.entries[e.targetIndex].at == at) return e.targetIndex;
             for (var j = i - 1; j >= 0; j--)
             {
                 if (history.entries[j].at == at) return j;

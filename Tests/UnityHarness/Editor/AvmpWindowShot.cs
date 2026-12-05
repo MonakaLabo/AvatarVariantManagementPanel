@@ -151,6 +151,7 @@ static class AvmpWindowShot
         {
             h = MonakaLabo.AVMP.Editor.EditScene.AvmpHistoryWindow.Open(family);
             if (a.Length > 4 && a[4].Length > 0) h.selected = int.Parse(a[4]);
+            h.sceneFilter = a.Length > 5 && a[5].Length > 0 ? a[5] : null;
             h.position = new Rect(60, 60, float.Parse(a[1]), float.Parse(a[2]));
             h.Repaint();
         });
