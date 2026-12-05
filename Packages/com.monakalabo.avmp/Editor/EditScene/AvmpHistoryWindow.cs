@@ -30,6 +30,8 @@ namespace MonakaLabo.AVMP.Editor.EditScene
 
         const float LaneWidth = 8f;
         const float NodeSize = 12f;
+        /// <summary>縦の線から一番内側の括弧までの間(矢印の横線が見える長さを取る)。</summary>
+        const float ArcGap = 18f;
 
         AvmpGenerateReport _report;
         string _reportTitle;
@@ -196,7 +198,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
         {
             var arcs = Arcs(entries);
             var lanes = arcs.Count == 0 ? 0 : arcs.Max(a => a.lane) + 1;
-            var lineX = 10f + lanes * LaneWidth + (lanes > 0 ? 6f : 0f);
+            var lineX = lanes > 0 ? 8f + (lanes - 1) * LaneWidth + ArcGap : 10f;
             var contentX = lineX + NodeSize;
             if (_nodeY.Length != entries.Count) _nodeY = new float[entries.Count];
             var shown = Enumerable.Range(0, entries.Count).Where(i => Shown(entries[i])).ToList();
@@ -235,15 +237,15 @@ namespace MonakaLabo.AVMP.Editor.EditScene
         /// <summary>新しい件(上)から戻した先(下)への括弧。戻した先の端に矢印。</summary>
         void DrawArc(Arc a, float lineX)
         {
-            var x = lineX - 10f - a.lane * LaneWidth;
+            var x = lineX - ArcGap - a.lane * LaneWidth;
             var end = lineX - NodeSize / 2 - 1;
             var y1 = _nodeY[a.from];
             var y2 = _nodeY[a.to];
             var c = new Color(a.color.r, a.color.g, a.color.b, 0.85f);
             EditorGUI.DrawRect(new Rect(x, y1 - 1, end - x, 2), c);
             EditorGUI.DrawRect(new Rect(x, y1 - 1, 2, y2 - y1 + 2), c);
-            EditorGUI.DrawRect(new Rect(x, y2 - 1, end - x - 3, 2), c);
-            for (var k = 0; k < 4; k++) EditorGUI.DrawRect(new Rect(end - 4 + k, y2 - 4 + k, 1, 8 - 2 * k), c);
+            EditorGUI.DrawRect(new Rect(x, y2 - 1, end - x - 4, 2), c);
+            for (var k = 0; k < 5; k++) EditorGUI.DrawRect(new Rect(end - 5 + k, y2 - 5 + k, 1, 10 - 2 * k), c);
         }
 
         /// <summary>latest: 見えている中で一番新しい件(絞り込み中は、その scene の今の状態)。</summary>
