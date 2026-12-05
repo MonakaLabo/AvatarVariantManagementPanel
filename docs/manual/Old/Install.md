@@ -28,7 +28,7 @@ NDMF と Modular Avatar は別に導入してください。
 
 ### 1. Avatar Family を作る
 
-Project ウィンドウで Create → AVMP → **Avatar Family** を作ります。
+Project ウィンドウで Create → MonakaLabo → AVMP → **Avatar Family** を作ります。
 同じアバター(同じアバターのパッケージ)の改変 1 まとまりにつき、1 つ作ります。
 
 作った Family をダブルクリックすると(または Tools → MonakaLabo → AVMP → Panel)、AVMP ウィンドウが開きます。

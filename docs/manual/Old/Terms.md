@@ -7,7 +7,7 @@ AVMP で使う言葉と、AVMP ウィンドウ(メイン画面)の見方です�
 ### Family
 
 同じアバター(同じアバターのパッケージ)から作った改変をまとめる単位です。Avatar Family アセットとして作ります。
-Project で Create → AVMP → Avatar Family。
+Project で Create → MonakaLabo → AVMP → Avatar Family。
 1 つの Family に、複数の scene と Module が入ります。
 
 ### scene

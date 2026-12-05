@@ -78,7 +78,7 @@ namespace MonakaLabo.AVMP
     /// <summary>
     /// 1つの素体アバターについて、共通部分とバリアント(衣装違い)をまとめた定義。
     /// </summary>
-    [CreateAssetMenu(menuName = "AVMP/Avatar Family", fileName = "NewFamily")]
+    [CreateAssetMenu(menuName = "MonakaLabo/AVMP/Avatar Family", fileName = "NewFamily")]
     public class AvatarFamily : ScriptableObject
     {
         [Header("Base(アバター標準)")]

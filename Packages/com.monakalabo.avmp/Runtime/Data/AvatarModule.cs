@@ -7,7 +7,7 @@ namespace MonakaLabo.AVMP
     /// 1ギミック分の「パラメータ + レイヤー + メニュー + 付随Prefab」の束。
     /// 標準機能・共通ギミック・衣装トグルのどれも Module として表す。
     /// </summary>
-    [CreateAssetMenu(menuName = "AVMP/Module", fileName = "NewModule")]
+    [CreateAssetMenu(menuName = "MonakaLabo/AVMP/Module", fileName = "NewModule")]
     public class AvatarModule : ScriptableObject
     {
         [TextArea] public string description;
