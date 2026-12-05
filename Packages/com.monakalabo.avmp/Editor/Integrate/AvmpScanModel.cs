@@ -123,5 +123,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
         public readonly List<IntegrationCandidate> candidates = new List<IntegrationCandidate>();
         /// <summary>全体への注記(Base の判定基準など)</summary>
         public readonly List<string> notes = new List<string>();
+        /// <summary>元の Prefab の FX をそのまま使っている為に Base を判定しなかったとき、その FX(未改変と確認できれば Base FX にできる)</summary>
+        public UnityEngine.RuntimeAnimatorController unverifiedBaseFx;
     }
 }

@@ -19,7 +19,7 @@ namespace MonakaLabo.AVMP.Editor.Inspector
             if (family == null || family.variants.Count == 0)
             {
                 EditorGUILayout.PropertyField(idProp);
-                EditorGUILayout.HelpBox("Family を指定し、バリアントを1つ以上作成してください。", MessageType.Info);
+                EditorGUILayout.HelpBox("Family を指定し、Variant を 1 つ以上作成してください。", MessageType.Info);
             }
             else
             {
@@ -31,7 +31,7 @@ namespace MonakaLabo.AVMP.Editor.Inspector
 
                 if (index < 0)
                 {
-                    EditorGUILayout.HelpBox($"バリアント '{idProp.stringValue}' が Family にありません。", MessageType.Error);
+                    EditorGUILayout.HelpBox($"Variant '{idProp.stringValue}' が Family にありません。", MessageType.Error);
                 }
                 else
                 {

@@ -258,7 +258,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
         public static string AttachToScene(AvatarFamily family, AvmpVariant v, VRCAvatarDescriptor target = null)
         {
             var path = v.sceneHint != null ? AssetDatabase.GetAssetPath(v.sceneHint) : null;
-            if (string.IsNullOrEmpty(path) || !path.EndsWith(".unity")) return "シーンが設定されていません。";
+            if (string.IsNullOrEmpty(path) || !path.EndsWith(".unity")) return "scene が設定されていません。";
 
             var active = EditorSceneManager.GetActiveScene();
             if (active.path != path)
@@ -270,7 +270,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             if (target == null)
             {
                 var avatars = Object.FindObjectsByType<VRCAvatarDescriptor>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-                if (avatars.Length == 0) return "シーンにアバター(VRC Avatar Descriptor)が見つかりません。";
+                if (avatars.Length == 0) return "scene にアバター(VRC Avatar Descriptor)が見つかりません。";
                 if (avatars.Length > 1) return $"アバターが {avatars.Length} 体あります。付けたいアバターに AVMP Variant を手で追加してください。";
                 target = avatars[0];
             }

@@ -510,7 +510,7 @@ static class AvmpTestRunner
                 var plan4 = AvmpSceneSync.Plan(sf, sv, savatar);
                 Check(plan4.toRemove.Count == 1 && plan4.toRemove[0].gameObject == orphan && plan4.duplicates.Count == 1, "v0.9 sync: instance of a deleted module is removed, a duplicate is reported");
                 var r4 = AvmpSceneSync.Sync(sf, sv, savatar, r3.ops);
-                Check(orphan == null && dupInst != null && r4.messages.Any(msg => msg.Contains("2つ以上")), "v0.9 sync: duplicate is left in place with a message");
+                Check(orphan == null && dupInst != null && r4.messages.Any(msg => msg.Contains("2 つ以上")), "v0.9 sync: duplicate is left in place with a message");
                 Object.DestroyImmediate(dupInst);
 
                 // 置き場所が見つからないときはアバター直下

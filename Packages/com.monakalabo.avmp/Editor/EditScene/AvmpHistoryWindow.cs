@@ -159,7 +159,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             var choice = EditorUtility.DisplayDialogComplex("AVMP: この時点にロールバックする",
                 $"{e.at} の状態にロールバックします。\n\n" +
                 "・適・不適用の設定と、編集用 scene の Module のインスタンス(配置・除去・位置などの変更)を戻します。\n" +
-                "・Module の中身(Prefab 本体・FX・メニュー)と、Module ではない物は戻せません。\n" +
+                "・Module の中身(Prefab 本体・FX・Menu)と、Module ではない物は戻せません。\n" +
                 "・戻すと履歴に 1 件追加します(この操作自体も後から戻せます)。\n\n" +
                 $"戻す前に、今の scene をバックアップしますか？zip 圧縮で保存します。({AvmpRollback.BackupFolder}/)",
                 "バックアップして実行", "キャンセル", "バックアップせず実行");

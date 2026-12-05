@@ -71,7 +71,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
 
             foreach (var dup in plan.duplicates)
             {
-                result.messages.Add($"{dup.module.name} のインスタンスが2つ以上あります({AvmpInstanceRecorder.PathFrom(avatar.transform, dup.transform)})。片方を削除してください。");
+                result.messages.Add($"{dup.module.name} のインスタンスが 2 つ以上あります({AvmpInstanceRecorder.PathFrom(avatar.transform, dup.transform)})。片方を削除してください。");
             }
 
             // 取り除く(変更を記録してから)

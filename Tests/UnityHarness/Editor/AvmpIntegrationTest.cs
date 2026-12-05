@@ -95,7 +95,7 @@ static class AvmpIntegrationTest
         check(result.candidates.All(x => x.name != "Leftover") && result.scenes.First(s => s.variantId == "b").notes.Any(n => n.Contains("Leftover")),
             "integrate: unused parameter is reported as a note, not a candidate");
         var report = AvmpScanReport.Build(result);
-        check(report.Contains("CONFLICT") && report.Contains("animation が動かす対象が違う"), "integrate: report describes conflict differences");
+        check(report.Contains("CONFLICT") && report.Contains("animation の対象が異なる(") && !report.Contains("こちら"), "integrate: report describes conflict differences");
         check(result.scenes.First(s => s.variantId == "c").notes.Any(n => n.Contains("Costume_C")), "integrate: costume prefab reported as out of scope");
 
         // 提案画面の描画

@@ -40,14 +40,14 @@ namespace MonakaLabo.AVMP.Editor.Integrate
         /// <summary>テスト用: OnGUI が例外なく最後まで描画された回数。</summary>
         public static int CompletedGuiCount;
 
-        static readonly string[] StepTitles = { "準備", "結果の確認", "移すものを選ぶ", "適用" };
+        static readonly string[] StepTitles = { "準備", "結果の確認", "移行するものを選択", "適用" };
 
         static readonly Dictionary<AvmpVerdict, (string title, string desc)> VerdictText = new Dictionary<AvmpVerdict, (string, string)>
         {
-            { AvmpVerdict.Base, ("Base(素体標準)", "素体に最初から入っているもの。移さず、アバターの Descriptor に残します。") },
-            { AvmpVerdict.Common, ("共通", "全 scene に同じ中身があるもの。全 scene で使う共通 Module にします。") },
-            { AvmpVerdict.Shared, ("一部共通", "2つ以上の scene に同じ中身があるもの。それらの scene で共有する Module にします。") },
-            { AvmpVerdict.Individual, ("個別", "1つの scene にだけあるもの。その scene の Module にします。") },
+            { AvmpVerdict.Base, ("Base(アバター標準)", "アバターに最初から入っているもの。移行せず、アバターの Descriptor に残します。") },
+            { AvmpVerdict.Common, ("共通", "全 scene に同じ中身があるもの。全 scene 共通の Module にします。") },
+            { AvmpVerdict.Shared, ("一部共通", "複数の scene に同じ中身があるもの。scene 間で共有する Module にします。") },
+            { AvmpVerdict.Individual, ("個別", "1 つの scene にだけあるもの。その scene 専用の Module にします。") },
         };
 
         public static AvmpIntegrateWindow Open(AvatarFamily family)
@@ -70,7 +70,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             if (family == null) return;
             try
             {
-                EditorUtility.DisplayProgressBar("AVMP", "scene を調べています…", 0.5f);
+                EditorUtility.DisplayProgressBar("AVMP", "scene を確認しています…", 0.5f);
                 result = new AvmpIntegrationScanner().Scan(family);
                 _lastApply = null;
                 step = Step.Review;
@@ -95,7 +95,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 GUILayout.FlexibleSpace();
                 using (new EditorGUI.DisabledScope(result == null))
                 {
-                    if (GUILayout.Button(new GUIContent("レポートをコピー", "スキャン結果をテキストでコピーします(不具合の報告用)"), EditorStyles.toolbarButton, GUILayout.Width(100)))
+                    if (GUILayout.Button(new GUIContent("レポートをコピー", "スキャン結果をテキストでコピーします(不具合報告用)"), EditorStyles.toolbarButton, GUILayout.Width(100)))
                     {
                         EditorGUIUtility.systemCopyBuffer = AvmpScanReport.Build(result);
                         ShowNotification(new GUIContent("クリップボードにコピーしました"));
@@ -178,12 +178,12 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                         }
                         break;
                     case Step.Review:
-                        if (GUILayout.Button("次へ: 移すものを選ぶ", GUILayout.Width(180), GUILayout.Height(26))) step = Step.Select;
+                        if (GUILayout.Button("次へ: 移行するものを選択", GUILayout.Width(180), GUILayout.Height(26))) step = Step.Select;
                         break;
                     case Step.Select:
                         using (new EditorGUI.DisabledScope(selected.Count == 0))
                         {
-                            if (GUILayout.Button("次へ: 内容を確認", GUILayout.Width(180), GUILayout.Height(26))) step = Step.Apply;
+                            if (GUILayout.Button("次へ: 内容の確認", GUILayout.Width(180), GUILayout.Height(26))) step = Step.Apply;
                         }
                         break;
                     case Step.Apply:
@@ -204,8 +204,8 @@ namespace MonakaLabo.AVMP.Editor.Integrate
         void DrawPrepare()
         {
             Heading("ステップ 1 / 4  準備",
-                "scene ごとに改変してあるアバターを、AVMP の管理に移します。各 scene のアバターを調べて、全 scene で同じギミックは共通 Module に、" +
-                "一部の scene にだけあるギミックは scene ごとの Module にまとめます。\nまず、対象の scene と、比較の基準になる素体の FX を確認してください。");
+                "scene 毎に改変したアバターを、AVMP の管理に移行します。各 scene のアバターを確認し、全 scene で同じギミックは共通 Module に、" +
+                "一部の scene にだけあるギミックは scene 毎の Module に纏めます。\nまず、対象の scene と、比較の基準になるアバター標準の FX を選択してください。");
 
             EditorGUILayout.LabelField("対象の scene", EditorStyles.boldLabel);
             using (new EditorGUI.DisabledScope(true))
@@ -217,26 +217,26 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             }
             if (family.variants.Count < 2)
             {
-                EditorGUILayout.HelpBox("scene を2つ以上追加してください(AVMP ウィンドウの左下「+ scene」)。", MessageType.Warning);
+                EditorGUILayout.HelpBox("scene を 2 つ以上追加してください(AVMP ウィンドウ左下の「+ scene」)。", MessageType.Warning);
             }
 
             EditorGUILayout.Space(8);
-            EditorGUILayout.LabelField("素体の FX(Base Fx)", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField("アバター標準の FX(Base FX)", EditorStyles.boldLabel);
             EditorGUILayout.LabelField(
-                "どこまでを「素体」としてアバターに残すかを決める基準です。この FX に入っているレイヤー(表情・耳・AFK など)は、どの scene でもアバターにそのまま残します。" +
-                "入っていないもの(衣装の切替や追加したギミック)は、Module に切り出して scene ごとに管理します。",
+                "どこまでを「アバター標準」としてアバターに残すかの基準です。この FX に入っている Layer(表情・AFK(・けものみみ)など)は、全 scene でアバターにそのまま残します。" +
+                "入っていないもの(衣装の切替や追加したギミック)は、Module に切り出して scene 毎に管理します。",
                 EditorStyles.wordWrappedMiniLabel);
             EditorGUILayout.HelpBox(
-                "選び方: 素体のパッケージに、衣装の切替を含まない「改変ベース用」の FX(着せ替え用・Kisekae など)があれば、それを選んでください。" +
-                "衣装の切替まで入った「全部入り」の FX を選ぶと、衣装の切替も素体扱いになり、scene ごとの衣装の違いを Module で管理しにくくなります。" +
-                "アバターに付けて改変した FX は選ばないでください。\n下の候補から「これを使う」で選べます。",
+                "選び方: アバターのパッケージに、衣装の切替を含まない「改変ベース用」の FX(FX_Kisekae など)があれば、それを選択してください。" +
+                "衣装の切替を含む FX を選ぶと、切替もがアバター標準扱いになり、scene 毎の衣装の違いを Module システムで管理しにくくなります。" +
+                "改変済みの FX は選ばないでください。\n下の候補の「選択」で選択できます。",
                 MessageType.None);
-            var fx = (RuntimeAnimatorController)EditorGUILayout.ObjectField("Base Fx", family.baseFx, typeof(RuntimeAnimatorController), false);
+            var fx = (RuntimeAnimatorController)EditorGUILayout.ObjectField("Base FX", family.baseFx, typeof(RuntimeAnimatorController), false);
             if (fx != family.baseFx) SetBaseFx(fx);
             DrawBaseFxCandidates();
 
             EditorGUILayout.Space(8);
-            EditorGUILayout.HelpBox("スキャンでは何も変更しません。閉じている scene は一時的に開いて調べ、すぐ閉じます。", MessageType.None);
+            EditorGUILayout.HelpBox("スキャンでは何も変更しません。", MessageType.None);
         }
 
         AvmpBaseFxFinder.Result _fxSearch;
@@ -244,7 +244,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
 
         void SetBaseFx(RuntimeAnimatorController fx)
         {
-            Undo.RecordObject(family, "AVMP: Base Fx を設定");
+            Undo.RecordObject(family, "AVMP: Base FX を設定");
             family.baseFx = fx;
             EditorUtility.SetDirty(family);
         }
@@ -254,7 +254,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             if (family == null) return;
             try
             {
-                EditorUtility.DisplayProgressBar("AVMP", "素体の FX を探しています…", 0.5f);
+                EditorUtility.DisplayProgressBar("AVMP", "アバター標準の FX を探索しています…", 0.5f);
                 _fxSearch = AvmpBaseFxFinder.Find(family);
             }
             finally
@@ -276,8 +276,8 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             using (new EditorGUILayout.HorizontalScope())
             {
                 GUILayout.FlexibleSpace();
-                if (GUILayout.Button(new GUIContent(_fxSearch == null ? "候補を探す" : "探し直す",
-                        "各 scene のアバターの元になった素体 Prefab のフォルダから、FX を探します(何も変更しません)"), GUILayout.Width(100)))
+                if (GUILayout.Button(new GUIContent(_fxSearch == null ? "候補を探索" : "再探索",
+                        "各 scene のアバターの元になった Prefab があるフォルダ(アバターのパッケージ)から、FX を検索します"), GUILayout.Width(100)))
                 {
                     EditorApplication.delayCall += SearchBaseFx;
                 }
@@ -299,7 +299,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                         var current = family.baseFx == c.controller;
                         using (new EditorGUI.DisabledScope(current))
                         {
-                            if (GUILayout.Button(current ? "設定中" : "これを使う", GUILayout.Width(80))) SetBaseFx(c.controller);
+                            if (GUILayout.Button(current ? "設定中" : "選択", GUILayout.Width(80))) SetBaseFx(c.controller);
                         }
                     }
                     EditorGUILayout.LabelField(c.Description, EditorStyles.wordWrappedMiniLabel);
@@ -307,11 +307,11 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             }
             if (_fxSearch.candidates.Count > 5)
             {
-                EditorGUILayout.LabelField($"ほか {_fxSearch.candidates.Count - 5} 個(当てはまりが低いもの)", EditorStyles.miniLabel);
+                EditorGUILayout.LabelField($"ほか {_fxSearch.candidates.Count - 5} 個", EditorStyles.miniLabel);
             }
             if (family.baseFx == null)
             {
-                EditorGUILayout.HelpBox("空のままでも進めますが、その場合は素体の元 Prefab の FX を基準にしようとします。それが改変済みだったり、衣装の切替まで入った版だったりすると、うまく見分けられません。", MessageType.None);
+                EditorGUILayout.HelpBox("空欄のままでも進めますが、その場合は元のアバターの Prefab の FX を基準にします。それが改変済み・衣装の切替まで入った FX の場合、正しく判定できない可能性があります。", MessageType.None);
             }
         }
 
@@ -320,10 +320,17 @@ namespace MonakaLabo.AVMP.Editor.Integrate
         void DrawReview()
         {
             Heading("ステップ 2 / 4  結果の確認",
-                "各 scene のアバターから見つけたギミックを、行き先ごとにまとめました。ここではまだ何も変更しません。" +
+                "各 scene から見つけたギミックを、移行先毎にまとめました。" +
                 "「確認が必要なもの」があれば目を通してから、「次へ」を押してください。");
 
             foreach (var n in result.notes) EditorGUILayout.HelpBox(n, MessageType.Info);
+            if (result.unverifiedBaseFx != null &&
+                GUILayout.Button($"「{result.unverifiedBaseFx.name}」は未改変なので、Base FX に設定して再スキャン"))
+            {
+                SetBaseFx(result.unverifiedBaseFx);
+                RunScan();
+                GUIUtility.ExitGUI();
+            }
             foreach (var s in result.scenes.Where(s => s.error != null))
             {
                 EditorGUILayout.HelpBox($"{s.variantLabel}: {s.error}(この scene は対象外になります)", MessageType.Warning);
@@ -335,11 +342,11 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             var blocked = result.candidates.Count(c => !IsSelectable(c) && !(c.verdict == AvmpVerdict.Base && !IsPartialBase(c)));
             EditorGUILayout.LabelField("まとめ", EditorStyles.boldLabel);
             EditorGUILayout.HelpBox(
-                $"● 共通 Module にするもの: {common} 個 — 全 scene で使います\n" +
-                $"● scene ごとの Module にするもの: {perScene} 個 — 使う scene にだけ付けます\n" +
-                $"● そのまま残すもの(Base): {keep} 個 — 素体に最初から入っているので、アバターに残します\n" +
-                $"● 移せないもの: {blocked} 個 — 今のまま scene に残ります\n" +
-                "● 対象外(衣装 Prefab、VRCFury など): 触らずに scene に残します",
+                $"● 共通 Module にするもの: {common} 個 — 全 scene で使用します\n" +
+                $"● scene 毎の Module にするもの: {perScene} 個 — 特定の scene にのみ適用します\n" +
+                $"● そのまま残すもの(Base): {keep} 個 — アバターに最初から入っている為、残します\n" +
+                $"● 移行不可のもの: {blocked} 個 — 今のまま scene に残ります\n" +
+                "● AVMP 対象外(衣装 Prefab、VRCFury など): 今のまま scene に残します",
                 MessageType.None);
 
             var attention = result.candidates.Where(NeedsAttention).ToList();
@@ -347,7 +354,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             {
                 EditorGUILayout.Space(6);
                 EditorGUILayout.LabelField($"確認が必要なもの({attention.Count})", EditorStyles.boldLabel);
-                EditorGUILayout.LabelField("▶ を押すと中身と詳しい理由が出ます。", EditorStyles.miniLabel);
+                EditorGUILayout.LabelField("▶ を押すと中身と詳しい理由が表示されます。", EditorStyles.miniLabel);
                 DrawColumnsHeader(false);
                 foreach (var c in attention)
                 {
@@ -357,7 +364,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             }
 
             EditorGUILayout.Space(6);
-            EditorGUILayout.LabelField("すべての候補", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField("全ての候補", EditorStyles.boldLabel);
             foreach (var verdict in (AvmpVerdict[])Enum.GetValues(typeof(AvmpVerdict)))
             {
                 var list = result.candidates.Where(c => c.verdict == verdict).ToList();
@@ -374,11 +381,11 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             if (Section("legend", "表の見方"))
             {
                 EditorGUILayout.HelpBox(
-                    "右の列: scene ごとの有無(✔ = その scene にある、— = ない)\n" +
-                    "[Prefab]: MA 対応の Prefab / [シーン内MA]: Prefab になっていない MA のギミック / 印なし: アバターの FX・メニュー・パラメータにあったもの\n" +
+                    "右の列: scene 毎の有無(✔ = その scene にある、— = 無い)\n" +
+                    "[Prefab]: MA 対応の Prefab / [シーン内 MA]: Prefab になっていない MA のギミック / 印無し: アバターの FX・Menu・Parameter にあったもの\n" +
                     "⚠ 同名で中身違いあり: 同じ名前で中身が違うものが別にあります。別々の Module になります\n" +
-                    "⚠ 一部の scene で削除済み: 素体に最初からあるが、一部の scene で消してあるもの。共通 Module にして、消してある scene では外します\n" +
-                    "✖ 移せません: そのままでは Module にできないもの。scene に残ります",
+                    "⚠ 一部の scene で削除済み: アバターに最初からあるが、一部の scene で削除されているもの。共通 Module にして、削除してある scene では不適用にします\n" +
+                    "✖ 移行不可: そのままでは Module にできないもの。scene に残ります",
                     MessageType.None);
             }
         }
@@ -399,10 +406,10 @@ namespace MonakaLabo.AVMP.Editor.Integrate
 
         string AttentionText(IntegrationCandidate c)
         {
-            if (!IsSelectable(c, out var reason) && c.verdict != AvmpVerdict.Base) return "移せません: " + reason;
+            if (!IsSelectable(c, out var reason) && c.verdict != AvmpVerdict.Base) return "移行不可: " + reason;
             if (IsPartialBase(c))
             {
-                return $"素体に最初からありますが、{string.Join(", ", Missing(c).Select(s => s.variantLabel))} では消してあります。共通 Module にして、その scene では外します。";
+                return $"アバターに最初からありますが、{string.Join(", ", Missing(c).Select(s => s.variantLabel))} では削除されています。共通 Module にして、その scene では不適用にします。";
             }
             var others = result.candidates.Where(o => o != c && o.cluster == c.cluster).ToList();
             return $"同じ名前で中身が違うものがあります({string.Join(" / ", others.Select(o => string.Join(",", o.members.Keys.Select(Label))))})。別々の Module になります。";
@@ -412,7 +419,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
         {
             var withNotes = result.scenes.Where(s => s.notes.Count > 0).ToList();
             if (withNotes.Count == 0) return;
-            if (!Section("notes", "対象外として検出したもの(scene に残します)")) return;
+            if (!Section("notes", "AVMP 対象外として検出したもの(scene に残します)")) return;
             foreach (var s in withNotes)
             {
                 EditorGUILayout.LabelField($"{s.variantLabel}({s.avatarName})", EditorStyles.miniBoldLabel);
@@ -427,24 +434,24 @@ namespace MonakaLabo.AVMP.Editor.Integrate
 
         void DrawSelect()
         {
-            Heading("ステップ 3 / 4  移すものを選ぶ",
-                "チェックを付けたものを Module に移します。最初は移せるものすべてにチェックが付いているので、迷ったらそのままで構いません。" +
-                "チェックを外したものは、今のまま scene に残ります。(Base はアバターに残るので、ここには出ません)");
+            Heading("ステップ 3 / 4  移行するものを選択",
+                "チェックを付けたものを Module に移行します。最初は移行できるもの全てにチェックが付いているので、特別な事情がなければそのままで構いません。" +
+                "チェックを外したものは、今のまま scene に残ります。(Base はアバターに残る為、ここには表示されていません)");
 
             var movable = result.candidates.Where(IsSelectable).ToList();
             using (new EditorGUILayout.HorizontalScope())
             {
                 GUILayout.Label($"{selected.Count} / {movable.Count} 個を選択中", EditorStyles.miniLabel);
                 GUILayout.FlexibleSpace();
-                if (GUILayout.Button("すべて選ぶ", GUILayout.Width(90))) selected = new HashSet<IntegrationCandidate>(movable);
-                if (GUILayout.Button("すべて外す", GUILayout.Width(90))) selected.Clear();
+                if (GUILayout.Button("全て選択", GUILayout.Width(90))) selected = new HashSet<IntegrationCandidate>(movable);
+                if (GUILayout.Button("全て解除", GUILayout.Width(90))) selected.Clear();
             }
 
             var common = movable.Where(IsCommonLike).ToList();
             if (common.Count > 0)
             {
                 EditorGUILayout.Space(6);
-                EditorGUILayout.LabelField($"共通 Module にするもの({common.Count})— 全 scene で使います", EditorStyles.boldLabel);
+                EditorGUILayout.LabelField($"共通 Module にするもの({common.Count})— 全 scene で使用します", EditorStyles.boldLabel);
                 DrawColumnsHeader(true);
                 foreach (var c in common) DrawCandidate(c, true);
             }
@@ -452,7 +459,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             if (perScene.Count > 0)
             {
                 EditorGUILayout.Space(6);
-                EditorGUILayout.LabelField($"scene ごとの Module にするもの({perScene.Count})— ✔ の scene にだけ付けます", EditorStyles.boldLabel);
+                EditorGUILayout.LabelField($"scene 毎の Module にするもの({perScene.Count})— ✔ の scene にだけ適用します", EditorStyles.boldLabel);
                 DrawColumnsHeader(true);
                 foreach (var c in perScene) DrawCandidate(c, true);
             }
@@ -460,7 +467,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             if (blocked.Count > 0)
             {
                 EditorGUILayout.Space(6);
-                EditorGUILayout.LabelField($"移せないもの({blocked.Count})— 今のまま scene に残ります", EditorStyles.boldLabel);
+                EditorGUILayout.LabelField($"移行不可のもの({blocked.Count})— 今のまま scene に残ります", EditorStyles.boldLabel);
                 DrawColumnsHeader(true);
                 foreach (var c in blocked)
                 {
@@ -476,22 +483,22 @@ namespace MonakaLabo.AVMP.Editor.Integrate
         void DrawApply()
         {
             Heading("ステップ 4 / 4  適用",
-                "次の内容で適用します。よければ「適用する」を押してください。");
+                "次の内容で適用します。問題が無ければ「適用する」を押してください。");
 
             if (_lastApply != null && !_lastApply.applied)
             {
                 foreach (var e in _lastApply.errors) EditorGUILayout.HelpBox(e, MessageType.Error);
-                if (GUILayout.Button("スキャンし直す", GUILayout.Width(140))) RunScan();
+                if (GUILayout.Button("再スキャン", GUILayout.Width(140))) RunScan();
             }
 
             var chosen = result.candidates.Where(c => selected.Contains(c) && IsSelectable(c)).ToList();
             var familyDir = Path.GetDirectoryName(AssetDatabase.GetAssetPath(family))?.Replace('\\', '/');
             EditorGUILayout.HelpBox(
-                $"Module を {chosen.Count} 個作ります(共通 {chosen.Count(IsCommonLike)} 個、scene ごと {chosen.Count(c => !IsCommonLike(c))} 個)。\n" +
+                $"Module を {chosen.Count} 個作成します(共通 {chosen.Count(IsCommonLike)} 個、scene 毎 {chosen.Count(c => !IsCommonLike(c))} 個)。\n" +
                 $"作成先: {familyDir}/Integrated_<日時>/",
                 MessageType.None);
 
-            EditorGUILayout.LabelField("scene ごとの変更", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField("scene 毎の変更", EditorStyles.boldLabel);
             foreach (var s in Scanned)
             {
                 var uses = chosen.Where(c => UsedIn(c, s)).ToList();
@@ -502,24 +509,23 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 var prms = desc.Sum(g => g.parameters.Count(p => !p.animatorOnly));
                 var menus = desc.Sum(g => g.menuItems.Count);
                 var objects = own.Count(g => g.kind != AvmpGimmickKind.Descriptor);
-                if (layers > 0) removed.Add($"FX のレイヤー {layers} 個");
-                if (prms > 0) removed.Add($"パラメータ {prms} 個");
-                if (menus > 0) removed.Add($"メニュー項目 {menus} 個");
-                if (objects > 0) removed.Add($"オブジェクト {objects} 個");
-                var closed = !SceneManager.GetSceneByPath(s.scenePath).isLoaded;
+                if (layers > 0) removed.Add($"FX の Layer {layers} 個");
+                if (prms > 0) removed.Add($"Parameter {prms} 個");
+                if (menus > 0) removed.Add($"Menu の項目 {menus} 個");
+                if (objects > 0) removed.Add($"GameObject {objects} 個");
                 EditorGUILayout.HelpBox(
-                    $"{s.variantLabel}{(closed ? "(閉じているので開いて変更します)" : "")}\n" +
-                    $"・付ける Module: {uses.Count} 個(共通 {uses.Count(IsCommonLike)} 個、この scene 用 {uses.Count(c => !IsCommonLike(c))} 個)\n" +
-                    $"・アバターから取り除くもの: {(removed.Count > 0 ? string.Join("、", removed) : "なし")}(Module から元どおりに生成されます)\n" +
-                    "・AVMP Variant を付けます",
+                    $"{s.variantLabel}\n" +
+                    $"・適用する Module: {uses.Count} 個(共通 {uses.Count(IsCommonLike)} 個、この scene 用 {uses.Count(c => !IsCommonLike(c))} 個)\n" +
+                    $"・アバターから除去するもの: {(removed.Count > 0 ? string.Join("、", removed) : "なし")}\n" +
+                    "・AVMP Variant(管理用 Component)を付けます",
                     MessageType.None);
             }
 
             EditorGUILayout.Space(4);
             EditorGUILayout.HelpBox(
-                "・元の FX・メニュー・パラメータは書き換えません。取り除いたコピーを作って差し替えます。\n" +
+                "・元の FX・Menu・Parameter は書き換えません。除去したコピーを作成して差し替えます。\n" +
                 "・scene は保存しません。適用後に確認してから保存してください。\n" +
-                "・Undo(Ctrl+Z)1回で元に戻せます。作ったアセットはフォルダに残るので、不要なら削除してください。",
+                "・Ctrl+Z により元に戻せます。作成したアセットはフォルダに残るので、不要なら削除してください。",
                 MessageType.Info);
         }
 
@@ -546,21 +552,20 @@ namespace MonakaLabo.AVMP.Editor.Integrate
 
         void DrawDone()
         {
-            Heading("完了", "適用しました。次のことを確認してください。");
+            Heading("完了", "適用が完了しました。次項を確認してください。");
             if (_lastApply != null)
             {
                 EditorGUILayout.HelpBox(string.Join("\n", _lastApply.lines), MessageType.Info);
             }
-            EditorGUILayout.LabelField("次にやること", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField("ここからの推奨手順", EditorStyles.boldLabel);
             EditorGUILayout.HelpBox(
                 "1. 各 scene を開いて確認し、保存する(まだ保存されていません)\n" +
-                "2. AVMP ウィンドウで、作られた Module と scene への割り当てを確認する\n" +
-                "3. Play モードやアップロード前のテストで、各ギミックが元どおり動くか確認する\n" +
-                "元に戻すときは Undo(Ctrl+Z)を1回。そのあと作られたフォルダを削除してください。",
+                "2. AVMP ウィンドウで、作成された Module と scene への割り当てを確認する\n" +
+                "3. Play モードや Build & Test で、各ギミックが元通り動くか確認する",
                 MessageType.None);
             using (new EditorGUILayout.HorizontalScope())
             {
-                if (_lastApply != null && GUILayout.Button("作ったフォルダを表示", GUILayout.Width(160)))
+                if (_lastApply != null && GUILayout.Button("作成したフォルダを表示", GUILayout.Width(160)))
                 {
                     EditorGUIUtility.PingObject(AssetDatabase.LoadAssetAtPath<UnityEngine.Object>(_lastApply.folder));
                 }
@@ -594,7 +599,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 GUI.Label(new Rect(x, row.y, SceneColW, row.height), s.variantLabel, EditorStyles.centeredGreyMiniLabel);
                 x += SceneColW;
             }
-            if (checkbox) GUI.Label(new Rect(row.x, row.y, 60, row.height), "移す", EditorStyles.miniLabel);
+            if (checkbox) GUI.Label(new Rect(row.x, row.y, 60, row.height), "移行", EditorStyles.miniLabel);
         }
 
         void DrawCandidate(IntegrationCandidate c, bool checkbox)
@@ -602,10 +607,10 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             var row = GUILayoutUtility.GetRect(0, EditorGUIUtility.singleLineHeight + 2, GUILayout.ExpandWidth(true));
             var scenes = Scanned.ToList();
             var labelW = row.width - SceneColW * scenes.Count;
-            var kind = c.kind == AvmpGimmickKind.Prefab ? "[Prefab] " : c.kind == AvmpGimmickKind.SceneObject ? "[シーン内MA] " : "";
+            var kind = c.kind == AvmpGimmickKind.Prefab ? "[Prefab] " : c.kind == AvmpGimmickKind.SceneObject ? "[シーン内 MA] " : "";
             var selectable = IsSelectable(c, out var reason);
             var badge = c.conflict ? "  ⚠ 同名で中身違いあり" : IsPartialBase(c) ? "  ⚠ 一部の scene で削除済み" : "";
-            if (!selectable && c.verdict != AvmpVerdict.Base) badge += "  ✖ 移せません";
+            if (!selectable && c.verdict != AvmpVerdict.Base) badge += "  ✖ 移行不可";
 
             var left = row.x + 4;
             if (checkbox)
@@ -613,7 +618,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 using (new EditorGUI.DisabledScope(!selectable))
                 {
                     var on = EditorGUI.Toggle(new Rect(row.x + 2, row.y, 16, row.height),
-                        new GUIContent("", selectable ? "Module に移す" : reason), selectable && selected.Contains(c));
+                        new GUIContent("", selectable ? "Module に移行" : reason), selectable && selected.Contains(c));
                     if (selectable && on != selected.Contains(c))
                     {
                         if (on) selected.Add(c); else selected.Remove(c);
@@ -638,22 +643,22 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             using (new EditorGUI.IndentLevelScope(2))
             {
                 var rep = c.Representative;
-                if (!selectable && c.verdict != AvmpVerdict.Base) EditorGUILayout.HelpBox("移せません: " + reason, MessageType.Warning);
+                if (!selectable && c.verdict != AvmpVerdict.Base) EditorGUILayout.HelpBox("移行不可: " + reason, MessageType.Warning);
                 if (rep.kind == AvmpGimmickKind.SceneObject)
                 {
-                    EditorGUILayout.LabelField($"アバター直下のオブジェクト: {rep.prefabInstancePath}", EditorStyles.miniLabel);
+                    EditorGUILayout.LabelField($"アバター直下の GameObject: {rep.prefabInstancePath}", EditorStyles.miniLabel);
                 }
                 if (rep.kind == AvmpGimmickKind.Prefab)
                 {
                     EditorGUILayout.ObjectField("Prefab", rep.prefabAsset, typeof(GameObject), false);
                     foreach (var m in c.members.Values)
                     {
-                        EditorGUILayout.LabelField($"{Label(m.variantId)}: {m.prefabInstancePath}" + (m.prefabHasOverrides ? "(オーバーライドあり)" : ""), EditorStyles.miniLabel);
+                        EditorGUILayout.LabelField($"{Label(m.variantId)}: {m.prefabInstancePath}" + (m.prefabHasOverrides ? "(Overrides あり)" : ""), EditorStyles.miniLabel);
                     }
                 }
                 foreach (var p in rep.parameters)
                 {
-                    EditorGUILayout.LabelField($"Parameter: {p.name}({p.type.ToString().ToLower()}{(p.animatorOnly ? "・アニメーター内のみ" : p.synced ? "" : "・非同期")})"
+                    EditorGUILayout.LabelField($"Parameter: {p.name}({p.type.ToString().ToLower()}{(p.animatorOnly ? "・Controller 内のみ" : p.synced ? "" : "・非同期")})"
                         + DefaultDiff(c, p.name), EditorStyles.miniLabel);
                 }
                 foreach (var l in rep.layers)
@@ -667,14 +672,14 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 if (IsPartialBase(c))
                 {
                     EditorGUILayout.HelpBox($"{string.Join(", ", Missing(c).Select(s => s.variantLabel))} では FX から削除されています。" +
-                                            "Base は scene ごとに外せないため、共通 Module にして、これらの scene では外します。", MessageType.None);
+                                            "Base は scene 毎に不適用にできない為、共通 Module にして、これらの scene では不適用にします。", MessageType.None);
                 }
                 if (c.conflict)
                 {
                     foreach (var other in result.candidates.Where(o => o != c && o.cluster == c.cluster))
                     {
-                        var diffs = AvmpIntegrationScanner.DescribeDifferences(c, other);
-                        EditorGUILayout.HelpBox($"{string.Join(", ", other.members.Keys.Select(Label))} の「{other.name}」との違い:\n・" + string.Join("\n・", diffs), MessageType.None);
+                        var diffs = AvmpIntegrationScanner.DescribeDifferences(c, other, Label);
+                        EditorGUILayout.HelpBox($"{string.Join(", ", other.members.Keys.Select(Label))} の「{other.name}」との差分:\n・" + string.Join("\n・", diffs), MessageType.None);
                     }
                 }
             }
@@ -689,8 +694,8 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             var defaults = values.Select(x => x.p.defaultValue.ToString("0.##", CultureInfo.InvariantCulture)).Distinct().Count();
             var saved = values.Select(x => x.p.saved).Distinct().Count();
             if (defaults <= 1 && saved <= 1) return "";
-            return "  ← scene によって" + (defaults > 1 ? " 既定値" : "") + (saved > 1 ? " Saved" : "") + " が違う(scene ごとの上書きにします): "
-                + string.Join(", ", values.Select(x => $"{Label(x.Key)}={x.p.defaultValue.ToString("0.##", CultureInfo.InvariantCulture)}{(x.p.saved ? "" : "(非Saved)")}"));
+            return "  ← scene によって" + (defaults > 1 ? " Default" : "") + (saved > 1 ? " Saved" : "") + " が違う(scene 毎に値を上書きします): "
+                + string.Join(", ", values.Select(x => $"{Label(x.Key)}={x.p.defaultValue.ToString("0.##", CultureInfo.InvariantCulture)}{(x.p.saved ? "" : "(非 Saved)")}"));
         }
 
         string Label(string variantId) => result.scenes.FirstOrDefault(s => s.variantId == variantId)?.variantLabel ?? variantId;

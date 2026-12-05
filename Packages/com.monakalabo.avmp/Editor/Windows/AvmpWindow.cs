@@ -150,7 +150,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
         void DrawBaseGroup()
         {
             var key = (Object)family;
-            var open = Foldout(key, "Base(素体標準)", true);
+            var open = Foldout(key, "Base(アバター標準)", true);
             if (!open) return;
             var bp = family.baseParameters;
             if (bp == null || bp.parameters == null)

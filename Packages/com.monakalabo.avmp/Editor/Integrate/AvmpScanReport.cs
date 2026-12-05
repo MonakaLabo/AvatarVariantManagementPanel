@@ -24,7 +24,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                     sb.AppendLine("  error: " + s.error);
                     continue;
                 }
-                sb.AppendLine($"  avatar: {s.avatarName} / FX: {Asset(s.sceneFx)} / 元 Prefab の FX: {Asset(s.originalFx)} / 元 Prefab のパラメータ: {Asset(s.originalParams)}");
+                sb.AppendLine($"  avatar: {s.avatarName} / FX: {Asset(s.sceneFx)} / 元 Prefab の FX: {Asset(s.originalFx)} / 元 Prefab の Parameter: {Asset(s.originalParams)}");
                 foreach (var n in s.notes) sb.AppendLine("  note: " + n);
             }
             sb.AppendLine();
@@ -35,7 +35,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 sb.AppendLine($"- [{c.verdict}] {c.name} ({c.kind}) cluster={c.cluster}{(c.conflict ? " CONFLICT" : "")} scenes={string.Join(",", c.members.Keys)}");
                 var g = c.Representative;
                 sb.AppendLine($"  fingerprint: {g.fingerprint} base={g.isBase}");
-                if (!AvmpIntegrationApplier.IsSelectable(result, c, out var reason)) sb.AppendLine("  移せない: " + reason);
+                if (!AvmpIntegrationApplier.IsSelectable(result, c, out var reason)) sb.AppendLine("  移行不可: " + reason);
                 if (g.prefabAsset != null || !string.IsNullOrEmpty(g.prefabInstancePath))
                 {
                     sb.AppendLine($"  object: {Asset(g.prefabAsset)} {string.Join(", ", c.members.Values.Select(m => m.prefabInstancePath))}");
@@ -56,7 +56,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                     foreach (var other in result.candidates.Where(o => o != c && o.cluster == c.cluster))
                     {
                         sb.AppendLine($"  vs [{string.Join(",", other.members.Keys)}]:");
-                        foreach (var d in AvmpIntegrationScanner.DescribeDifferences(c, other)) sb.AppendLine("    " + d);
+                        foreach (var d in AvmpIntegrationScanner.DescribeDifferences(c, other, id => result.scenes.FirstOrDefault(s => s.variantId == id)?.variantLabel ?? id)) sb.AppendLine("    " + d);
                     }
                 }
             }

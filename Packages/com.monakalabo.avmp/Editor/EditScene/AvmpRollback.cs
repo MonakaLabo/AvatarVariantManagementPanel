@@ -202,7 +202,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                 }
                 if (inst.module != null && done.Contains(inst.module))
                 {
-                    messages.Add($"{inst.module.name} のインスタンスが2つ以上あります({AvmpInstanceRecorder.PathFrom(root, inst.transform)})。片方を削除してください。");
+                    messages.Add($"{inst.module.name} のインスタンスが 2 つ以上あります({AvmpInstanceRecorder.PathFrom(root, inst.transform)})。片方を削除してください。");
                     continue;
                 }
                 // その時点にはなかった → 記録して取り除く

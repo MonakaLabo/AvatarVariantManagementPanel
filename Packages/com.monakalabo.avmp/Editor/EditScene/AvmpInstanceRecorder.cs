@@ -64,25 +64,25 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             // 記録では戻せない変更は、名前をヒントとして残す
             foreach (var added in PrefabUtility.GetAddedGameObjects(instance))
             {
-                record.hints.Add($"追加した子オブジェクト: {PathFrom(instance.transform, added.instanceGameObject.transform)}");
+                record.hints.Add($"追加した子 GameObject: {PathFrom(instance.transform, added.instanceGameObject.transform)}");
             }
             foreach (var added in PrefabUtility.GetAddedComponents(instance))
             {
                 var c = added.instanceComponent;
                 if (c == null || c is AvmpModuleInstance) continue; // 印は AVMP が付けたもの
-                record.hints.Add($"追加したコンポーネント: {c.GetType().Name}({Where(instance.transform, c.transform)})");
+                record.hints.Add($"追加した Component: {c.GetType().Name}({Where(instance.transform, c.transform)})");
             }
             foreach (var removed in PrefabUtility.GetRemovedComponents(instance))
             {
                 var c = removed.assetComponent;
                 if (c == null) continue;
-                record.hints.Add($"除去したコンポーネント: {c.GetType().Name}({Where(sourceRoot, c.transform)})");
+                record.hints.Add($"除去した Component: {c.GetType().Name}({Where(sourceRoot, c.transform)})");
             }
             foreach (var removed in PrefabUtility.GetRemovedGameObjects(instance))
             {
                 var go = removed.assetGameObject;
                 if (go == null) continue;
-                record.hints.Add($"除去した子オブジェクト: {Where(sourceRoot, go.transform)}");
+                record.hints.Add($"除去した子 GameObject: {Where(sourceRoot, go.transform)}");
             }
             return record;
         }

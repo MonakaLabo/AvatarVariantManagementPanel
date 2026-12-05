@@ -34,10 +34,10 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 get
                 {
                     var parts = new List<string>();
-                    if (prefabs.Count > 0) parts.Add($"素体 Prefab({string.Join(", ", prefabs.Take(3))})に付いている FX");
-                    parts.Add($"scene の FX と一致するレイヤー {matchedLayers} / {totalLayers}");
-                    if (usedByScenes.Count > 0) parts.Add($"⚠ {string.Join(", ", usedByScenes)} のアバターが直接使っている(改変済みの可能性が高い)");
-                    else parts.Add("どの scene のアバターにも直接は付いていない");
+                    if (prefabs.Count > 0) parts.Add($"アバターの Prefab({string.Join(", ", prefabs.Take(3))})に付いている controller FX");
+                    parts.Add($"scene の FX と一致する Layer {matchedLayers} / {totalLayers}");
+                    if (usedByScenes.Count > 0) parts.Add($"⚠ {string.Join(", ", usedByScenes)} のアバターが直接使用中(改変済みの可能性があります)");
+                    else parts.Add("どの scene のアバターにも直接は付いていません");
                     return string.Join("。", parts);
                 }
             }
@@ -92,7 +92,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             result.searchedFolders.AddRange(folders.OrderBy(f => f));
             if (folders.Count == 0)
             {
-                result.message = "アバターの元になった素体の Prefab が見つかりませんでした(アバターが Prefab ではない可能性があります)。素体のパッケージに入っている FX を手で指定してください。";
+                result.message = "アバターの Prefab が見つかりませんでした(アバターが Prefab ではない可能性があります)。アバターのパッケージに入っている FX を手動で指定してください。";
                 return result;
             }
 
@@ -136,8 +136,8 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             });
             var best = result.candidates.FirstOrDefault();
             if (best != null && best.usedByScenes.Count == 0 && best.MatchRatio >= 0.5f) best.recommended = true;
-            if (result.candidates.Count == 0) result.message = "素体のフォルダに FX が見つかりませんでした。素体のパッケージに入っている FX を手で指定してください。";
-            else if (!result.candidates.Any(c => c.recommended)) result.message = "はっきりおすすめできる FX はありませんでした。下の候補の説明を見て選んでください。";
+            if (result.candidates.Count == 0) result.message = "アバターのパッケージに FX が見つかりませんでした。フォルダ(Animation/controller など)に入っている FX を手動で指定してください。";
+            else if (!result.candidates.Any(c => c.recommended)) result.message = "おすすめできる FX が見つかりませんでした。手動で選択してください。";
             return result;
         }
 

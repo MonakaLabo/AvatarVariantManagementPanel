@@ -146,7 +146,7 @@ namespace MonakaLabo.AVMP.Editor.Build
                 var target = ResolveMenuPath(descriptor, r.targetPath);
                 if (target == null && !string.IsNullOrEmpty(r.targetPath))
                 {
-                    Debug.LogWarning($"[AVMP] Module '{module.name}' のメニュー階層 '{r.targetPath}' が見つからない為、メニューのルートに入れます");
+                    Debug.LogWarning($"[AVMP] Module '{module.name}' の Menu 階層 '{r.targetPath}' が見つからない為、Menu のルートに入れます");
                 }
                 installers[r.installerIndex].installTargetMenu = target;
             }
@@ -238,7 +238,7 @@ namespace MonakaLabo.AVMP.Editor.Build
                     var target = ResolveMenuPath(descriptor, entry.targetPath);
                     if (target == null && !string.IsNullOrEmpty(entry.targetPath))
                     {
-                        Debug.LogWarning($"[AVMP] Module '{module.name}' のメニュー階層 '{entry.targetPath}' が見つからない為、メニューのルートに入れます");
+                        Debug.LogWarning($"[AVMP] Module '{module.name}' の Menu 階層 '{entry.targetPath}' が見つからない為、Menu のルートに入れます");
                     }
                     var rootInstaller = Child(go, $"Menu_{entry.menu.name}").AddComponent<ModularAvatarMenuInstaller>();
                     rootInstaller.menuToAppend = entry.menu;
@@ -249,7 +249,7 @@ namespace MonakaLabo.AVMP.Editor.Build
                 var slot = family.FindSlot(entry.slotId);
                 if (slot == null || slot.menu == null)
                 {
-                    Debug.LogError($"[AVMP] Module '{module.name}' のSlot '{entry.slotId}' が見つかりません");
+                    Debug.LogError($"[AVMP] Module '{module.name}' の Slot '{entry.slotId}' が見つかりません");
                     continue;
                 }
 

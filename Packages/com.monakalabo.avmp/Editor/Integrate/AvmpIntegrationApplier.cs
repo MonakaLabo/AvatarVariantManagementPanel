@@ -72,7 +72,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 .ThenBy(c => c.name, StringComparer.Ordinal).ToList();
             if (chosen.Count == 0)
             {
-                report.errors.Add("移す候補が選ばれていません。");
+                report.errors.Add("移行する候補が選択されていません。");
                 return report;
             }
 
@@ -97,7 +97,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             foreach (var ctx in scenes) Verify(ctx, chosen, report);
             if (report.errors.Count > 0)
             {
-                report.errors.Add("何も変更していません。スキャンし直してください。");
+                report.errors.Add("何も変更していません。再スキャンしてください。");
                 return report;
             }
 
@@ -116,7 +116,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             Undo.RecordObject(family, "AVMP: 統合の適用");
             for (var i = 0; i < chosen.Count; i++) Register(family, result, chosen[i], report.modules[i]);
             EditorUtility.SetDirty(family);
-            report.lines.Add($"Module を {report.modules.Count} 個作りました({report.folder}/Modules)。");
+            report.lines.Add($"Module を {report.modules.Count} 個作成しました({report.folder}/Modules)。");
 
             // ---- 各 scene のアバターから取り除く ----
             foreach (var ctx in scenes) TrimScene(family, ctx, chosen, scenesDir, report);
@@ -126,9 +126,9 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             report.applied = true;
             if (report.openedScenes.Count > 0)
             {
-                report.lines.Add($"閉じていた scene を開いて変更しました(未保存): {string.Join(", ", report.openedScenes.Select(Path.GetFileNameWithoutExtension))}");
+                report.lines.Add($"変更しました(未保存): {string.Join(", ", report.openedScenes.Select(Path.GetFileNameWithoutExtension))}");
             }
-            report.lines.Add("scene は保存していません。確認してから保存してください。Undo で元に戻せます(作ったアセットはフォルダに残ります)。");
+            report.lines.Add("scene は保存していません。確認してから保存してください。Undo で元に戻せます(作成したアセットはフォルダに残ります)。");
             return report;
         }
 
@@ -148,17 +148,17 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 {
                     if (g.layers.Count > 0 && fx != ctx.scan.sceneFx)
                     {
-                        report.errors.Add($"{label}: スキャン後に FX が変わっています。");
+                        report.errors.Add($"{label}: スキャン後に FX が変更されています。");
                         return;
                     }
                     var bad = g.layers.FirstOrDefault(l => fx == null || l.index >= fx.layers.Length || fx.layers[l.index].name != l.name);
-                    if (bad != null) report.errors.Add($"{label}: スキャン後に FX のレイヤー「{bad.name}」の位置が変わっています。");
+                    if (bad != null) report.errors.Add($"{label}: スキャン後に FX の Layer「{bad.name}」の位置が変更されています。");
                     var badMenu = g.menuItems.FirstOrDefault(m => m.menu == null || m.controlIndex >= m.menu.controls.Count);
-                    if (badMenu != null) report.errors.Add($"{label}: スキャン後にメニュー「{badMenu.path}」が変わっています。");
+                    if (badMenu != null) report.errors.Add($"{label}: スキャン後に Menu「{badMenu.path}」が変更されています。");
                 }
                 else if (ctx.desc.transform.Find(g.prefabInstancePath) == null)
                 {
-                    report.errors.Add($"{label}: スキャン後に「{g.prefabInstancePath}」が見つからなくなっています。");
+                    report.errors.Add($"{label}: スキャン後に「{g.prefabInstancePath}」が見つからなくなりました。");
                 }
             }
         }
@@ -445,17 +445,17 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                     if (animLayers[i].type == VRCAvatarDescriptor.AnimLayerType.FX) animLayers[i].animatorController = copy;
                 }
                 desc.baseAnimationLayers = animLayers;
-                done.Add($"FX のレイヤー {layers.Count} 個");
+                done.Add($"FX の Layer {layers.Count} 個");
             }
             if (newParams != null)
             {
                 desc.expressionParameters = newParams;
-                done.Add($"パラメータ {parameters.Count} 個");
+                done.Add($"Parameter {parameters.Count} 個");
             }
             if (newMenu != null)
             {
                 desc.expressionsMenu = newMenu;
-                done.Add($"メニュー項目 {menuItems.Count} 個");
+                done.Add($"Menu の項目 {menuItems.Count} 個");
             }
             EditorUtility.SetDirty(desc);
 
@@ -473,7 +473,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             }
 
             foreach (var go in objects) Undo.DestroyObjectImmediate(go);
-            if (objects.Count > 0) done.Add($"オブジェクト {objects.Count} 個");
+            if (objects.Count > 0) done.Add($"GameObject {objects.Count} 個");
 
             var binding = desc.GetComponent<AvmpVariantBinding>();
             if (binding == null) binding = Undo.AddComponent<AvmpVariantBinding>(desc.gameObject);
@@ -483,8 +483,8 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             EditorUtility.SetDirty(binding);
             EditorSceneManager.MarkSceneDirty(ctx.scene);
 
-            report.lines.Add($"{ctx.scan.variantLabel}: " + (done.Count > 0 ? string.Join("・", done) + " を Module に移しました。" : "移したものはありません。") + "AVMP Variant を付けました。"
-                + (retargeted > 0 ? $"scene に残る MA Menu Installer {retargeted} 個の入れ先を、コピーしたメニューに付け替えました。" : ""));
+            report.lines.Add($"{ctx.scan.variantLabel}: " + (done.Count > 0 ? string.Join("・", done) + " を Module に移行しました。" : "移行したものはありません。") + "AVMP Variant を付けました。"
+                + (retargeted > 0 ? $"scene に残る MA Menu Installer {retargeted} 個の入れ先を、コピーした Menu に変更しました。" : ""));
         }
 
         /// <summary>メニューから項目を取り除く。変更のある階層だけコピーし、変更のない階層は元のアセットをそのまま使う。</summary>

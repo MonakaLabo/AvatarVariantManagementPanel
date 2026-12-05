@@ -81,7 +81,7 @@ namespace MonakaLabo.AVMP
     [CreateAssetMenu(menuName = "AVMP/Avatar Family", fileName = "NewFamily")]
     public class AvatarFamily : ScriptableObject
     {
-        [Header("Base(素体標準)")]
+        [Header("Base(アバター標準)")]
         public AvmpBaseMode baseMode = AvmpBaseMode.UseDescriptor;
         public RuntimeAnimatorController baseFx;
         public RuntimeAnimatorController baseGesture;
