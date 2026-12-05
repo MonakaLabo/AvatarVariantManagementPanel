@@ -254,5 +254,6 @@ window.UITEXT_DRAFTS = {
 "T0299": "Base(アバター標準)は Family の Base FX「{baseFx.name}」を基準に判定しました。",
 "T0303": "Base(アバター標準)は、元のアバターの Prefab の FX「{baseFx.name}」を基準に判定しました。",
 "T0180": "AVMP: Base FX を設定",
-"T0259": "・Controller 内のみ"
+"T0259": "・Controller 内のみ",
+"T0264": "{string.Join(\", \", other.members.Keys.Select(Label))} の「{other.name}」との差分:\\n・"
 };
