@@ -126,7 +126,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
 
             if (family == null)
             {
-                AvmpGui.Paragraph("Avatar Family を指定してください(Project で Create → AVMP → Avatar Family)。");
+                AvmpGui.Paragraph("Avatar Family を指定してください(Project で Create → MonakaLabo → AVMP → Avatar Family)。");
                 CompletedGuiCount++;
                 return;
             }

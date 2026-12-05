@@ -8,7 +8,7 @@ namespace MonakaLabo.AVMP
     /// ビルド時に NDMF プラグインが MA コンポーネントへ展開し、自身は削除される。
     /// </summary>
     [DisallowMultipleComponent]
-    [AddComponentMenu("AVMP/AVMP Variant")]
+    [AddComponentMenu("MonakaLabo/AVMP/AVMP Variant")]
     public class AvmpVariantBinding : MonoBehaviour, IEditorOnly
     {
         public AvatarFamily family;
