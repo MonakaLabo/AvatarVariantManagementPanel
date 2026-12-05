@@ -15,7 +15,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
         Important,
         /// <summary>注意: 警告、元に戻しにくい操作</summary>
         Warning,
-        /// <summary>危険: エラー、データが消える操作</summary>
+        /// <summary>警告: エラー、データが消える操作</summary>
         Caution,
     }
 
@@ -56,16 +56,16 @@ namespace MonakaLabo.AVMP.Editor.Windows
         {
             switch (kind)
             {
-                case AvmpCalloutKind.Note: return "ℹ 補足";
-                case AvmpCalloutKind.Tip: return "💡 ヒント";
-                case AvmpCalloutKind.Important: return "❗ 重要";
-                case AvmpCalloutKind.Warning: return "⚠ 注意";
-                default: return "⛔ 危険";
+                case AvmpCalloutKind.Note: return "補足";
+                case AvmpCalloutKind.Tip: return "ヒント";
+                case AvmpCalloutKind.Important: return "重要";
+                case AvmpCalloutKind.Warning: return "注意";
+                default: return "警告";
             }
         }
 
         /// <summary>
-        /// 左に色の線が付いた囲み。title を省くと種類の名前(「❗ 重要」など)を出す。
+        /// 左に色の線が付いた囲み。title を省くと種類の名前(「重要」など)を出す。
         /// </summary>
         public static Rect Callout(AvmpCalloutKind kind, string text, string title = null)
         {
@@ -87,10 +87,10 @@ namespace MonakaLabo.AVMP.Editor.Windows
             return rect;
         }
 
-        /// <summary>エラーの囲み(⛔ エラー)</summary>
-        public static Rect Error(string text) => Callout(AvmpCalloutKind.Caution, text, "⛔ エラー");
+        /// <summary>エラーの囲み(題は「エラー」)</summary>
+        public static Rect Error(string text) => Callout(AvmpCalloutKind.Caution, text, "エラー");
 
-        /// <summary>検証結果の 1 件。エラーは ⛔、警告は ⚠、それ以外は ℹ の囲みにする。</summary>
+        /// <summary>検証結果の 1 件。エラーはエラー、警告は注意、それ以外は補足の囲みにする。</summary>
         public static Rect Issue(AvmpIssue issue)
         {
             switch (issue.severity)

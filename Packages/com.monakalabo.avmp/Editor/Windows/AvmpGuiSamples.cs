@@ -26,12 +26,12 @@ namespace MonakaLabo.AVMP.Editor.Windows
             AvmpGui.Callout(AvmpCalloutKind.Note, "知っておくと良いこと。例: 実行すると、対象の scene を開いて反映し保存します。");
             AvmpGui.Callout(AvmpCalloutKind.Tip, "操作のコツ(今はどこでも使っていません)。");
             AvmpGui.Callout(AvmpCalloutKind.Important, "判断を誤ると困ること。例: 改変済みの FX は選ばないでください。");
-            AvmpGui.Callout(AvmpCalloutKind.Warning, "警告。例: 同じ名前の Module が他にもあります。");
-            AvmpGui.Callout(AvmpCalloutKind.Caution, "危険(既定の題)。今は題を付け替えて使っています。");
+            AvmpGui.Callout(AvmpCalloutKind.Warning, "注意して欲しいこと。例: 同じ名前の Module が他にもあります。");
+            AvmpGui.Callout(AvmpCalloutKind.Caution, "警告(既定の題)。今は題を付け替えて使っています。");
 
             AvmpGui.SubHeading("エラー");
             AvmpGui.Error("生成ウィザード・履歴・Inspector のエラーはこの形です。例: scene を開けませんでした。");
-            AvmpGui.Callout(AvmpCalloutKind.Caution, "Base FX が見つかりません。", "⛔ 適用に失敗しました");
+            AvmpGui.Callout(AvmpCalloutKind.Caution, "Base FX が見つかりません。", "適用に失敗しました");
 
             AvmpGui.SubHeading("検証の結果(AVMP ウィンドウの下・Family の Inspector)");
             AvmpGui.Issue(new AvmpIssue(AvmpSeverity.Error, "見本: Parameters が 256 bits を超えています。", null));

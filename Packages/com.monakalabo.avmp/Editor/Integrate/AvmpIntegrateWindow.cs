@@ -516,7 +516,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
 
             if (_lastApply != null && !_lastApply.applied)
             {
-                AvmpGui.Callout(AvmpCalloutKind.Caution, string.Join("\n", _lastApply.errors), "⛔ 適用に失敗しました");
+                AvmpGui.Callout(AvmpCalloutKind.Caution, string.Join("\n", _lastApply.errors), "適用に失敗しました");
                 if (GUILayout.Button("再スキャン", GUILayout.Width(140))) RunScan();
             }
 
