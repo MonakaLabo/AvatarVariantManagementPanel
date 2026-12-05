@@ -10,6 +10,9 @@ docs_dir: docs/manual
 site_dir: _site
 # Unity の「?」ボタンは {ページ名}.html を開くので、URL をその形にする
 use_directory_urls: false
+# 書き直し中: 前の版は Old/ に置いてある。mkdocs serve では見られるが、公開には出さない
+draft_docs: |
+  Old/
 
 nav:
   - トップ: README.md
@@ -17,12 +20,12 @@ nav:
   - 導入: Install.md
   - 用語とメイン画面: Terms.md
   - 統合ウィザード: Integrate.md
-  - 編集用 scene と履歴: EditScene.md
-  - Base(アバターの土台): Base.md
-  - Synced Parameter の bit 数: SyncedBits.md
-  - Menu の配置と並び順: Menu.md
+  - 編集用sceneと履歴: EditScene.md
+  - Base FX: Base.md
+  - Synced Parameterのbit数: SyncedBits.md
+  - Menuの配置と並び順: Menu.md
   - Blueprint ID: BlueprintId.md
-  - データの中身: DataReference.md
+  - 内部のデータ構造など: DataReference.md
 
 theme:
   name: material
