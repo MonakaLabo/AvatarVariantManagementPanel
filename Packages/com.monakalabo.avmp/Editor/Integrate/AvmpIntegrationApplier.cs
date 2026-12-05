@@ -128,7 +128,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             {
                 report.lines.Add($"次の scene を変更しました(未保存): {string.Join(", ", report.openedScenes.Select(Path.GetFileNameWithoutExtension))}");
             }
-            report.lines.Add("scene は保存していません。確認してから保存してください。Undo で元に戻せます(作成したアセットはフォルダに残ります)。");
+            report.lines.Add("scene は保存していません。確認してから保存してください。Ctrl+Z で元に戻せます(作成したアセットはフォルダに残ります)。");
             return report;
         }
 
