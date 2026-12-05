@@ -552,7 +552,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             AvmpGui.Callout(AvmpCalloutKind.Note,
                 "・元の FX・Menu・Parameter は書き換えません。除去したコピーを作成して差し替えます。\n" +
                 "・scene は保存しません。適用後に確認してから保存してください。\n" +
-                "・Ctrl+Z により元に戻せます。作成したアセットはフォルダに残るので、不要なら削除してください。");
+                "・作成したアセットはフォルダに残るので、不要なら削除してください。");
         }
 
         void DoApply()
