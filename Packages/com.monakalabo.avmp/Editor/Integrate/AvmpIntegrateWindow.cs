@@ -147,13 +147,14 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             }
         }
 
-        void Heading(string title, string instruction)
+        /// <param name="anchor">「?」で開くマニュアルの節(docs/manual/Integrate.md の &lt;a id&gt;)</param>
+        void Heading(string title, string instruction, string anchor = null)
         {
             EditorGUILayout.Space(4);
             using (new EditorGUILayout.HorizontalScope())
             {
                 EditorGUILayout.LabelField(title, new GUIStyle(EditorStyles.boldLabel) { fontSize = 14 }, GUILayout.Height(20));
-                MonakaLabo.AVMP.Editor.Windows.AvmpManual.Button(MonakaLabo.AVMP.Editor.Windows.AvmpManual.Integrate);
+                MonakaLabo.AVMP.Editor.Windows.AvmpManual.Button(MonakaLabo.AVMP.Editor.Windows.AvmpManual.Integrate, anchor);
             }
             EditorGUILayout.LabelField(instruction, EditorStyles.wordWrappedLabel);
             EditorGUILayout.Space(6);
@@ -209,7 +210,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
         {
             Heading("ステップ 1 / 4  準備",
                 "scene 毎に改変したアバターを、AVMP の管理に移行します。各 scene のアバターを確認し、全 scene で同じギミックは共通 Module に、" +
-                "一部の scene にだけあるギミックは scene 毎の Module に纏めます。\nまず、対象の scene と、比較の基準になるアバター標準の FX を選択してください。");
+                "一部の scene にだけあるギミックは scene 毎の Module に纏めます。\nまず、対象の scene と、比較の基準になるアバター標準の FX を選択してください。", "step1");
 
             EditorGUILayout.LabelField("対象の scene", EditorStyles.boldLabel);
             using (new EditorGUI.DisabledScope(true))
@@ -325,7 +326,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
         {
             Heading("ステップ 2 / 4  結果の確認",
                 "各 scene から見つけたギミックを、移行先毎にまとめました。" +
-                "「確認が必要なもの」があれば目を通してから、「次へ」を押してください。");
+                "「確認が必要なもの」があれば目を通してから、「次へ」を押してください。", "step2");
 
             foreach (var n in result.notes) EditorGUILayout.HelpBox(n, MessageType.Info);
             if (result.unverifiedBaseFx != null &&
@@ -440,7 +441,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
         {
             Heading("ステップ 3 / 4  移行するものを選択",
                 "チェックを付けたものを Module に移行します。最初は移行できるもの全てにチェックが付いているので、特別な事情がなければそのままで構いません。" +
-                "チェックを外したものは、今のまま scene に残ります。(Base はアバターに残る為、ここには表示されていません)");
+                "チェックを外したものは、今のまま scene に残ります。(Base はアバターに残る為、ここには表示されていません)", "step3");
 
             var movable = result.candidates.Where(IsSelectable).ToList();
             using (new EditorGUILayout.HorizontalScope())
@@ -487,7 +488,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
         void DrawApply()
         {
             Heading("ステップ 4 / 4  適用",
-                "次の内容で適用します。問題が無ければ「適用する」を押してください。");
+                "次の内容で適用します。問題が無ければ「適用する」を押してください。", "step4");
 
             if (_lastApply != null && !_lastApply.applied)
             {
@@ -556,7 +557,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
 
         void DrawDone()
         {
-            Heading("完了", "適用が完了しました。次項を確認してください。");
+            Heading("完了", "適用が完了しました。次項を確認してください。", "done");
             if (_lastApply != null)
             {
                 EditorGUILayout.HelpBox(string.Join("\n", _lastApply.lines), MessageType.Info);
