@@ -23,8 +23,9 @@ function load() {
       previewWidth: s.previewWidth || 360,
       previewDark: s.previewDark !== false,
       timeLog: s.timeLog || [],
+      work: s.work || { total: 0, days: {} },
     };
-  } catch (e) { return { entries: {}, rules: [], current: UNITS[0].id, fileFilter: "", previewWidth: 360, previewDark: true, timeLog: [] }; }
+  } catch (e) { return { entries: {}, rules: [], current: UNITS[0].id, fileFilter: "", previewWidth: 360, previewDark: true, timeLog: [], work: { total: 0, days: {} } }; }
 }
 let saveTimer = null;
 function save() {
@@ -495,6 +496,12 @@ function sideStats() {
     <div class="stat"><span>まだ</span><b>${c.todo}</b></div>
     <div class="stat"><span>注意があるもの</span><b>${warnN}</b></div>
     <div class="stat"><span>書いた字数</span><b>${chars.toLocaleString()} 字</b></div>
+    <div class="side-h">作業した時間</div>
+    <div class="stat"><span>合計</span><b>${hms(state.work.total)}</b></div>
+    <div class="stat"><span>今回(開いてから)</span><b>${hms(sessionMs)}</b></div>
+    ${state.work.total > 60000 && (c.done + c.keep) ? `<div class="stat"><span>1 項目あたり</span><b>${hms(state.work.total / (c.done + c.keep))}</b></div>` : ""}
+    ${Object.entries(state.work.days).sort((a, b) => b[0].localeCompare(a[0])).slice(0, 14).map(([d, ms]) => `<div class="stat"><span>${d}</span><b>${hms(ms)}</b></div>`).join("")}
+    <div class="note">このタブが前に出ていて、最後に操作してから ${IDLE_MIN} 分以内の時間だけ数えます。</div>
     <div class="side-h">種類ごと(済 / 全部)</div>` +
     Object.entries(byKind).sort((a, b) => b[1].n - a[1].n).map(([k, v]) => `<div class="stat"><span>${esc(k)}</span><b>${v.f} / ${v.n}</b></div>`).join("");
 }
@@ -609,6 +616,34 @@ function renderAll() {
   renderCard();
   renderSide();
 }
+// ======================================================================= 作業時間(自動で数える)
+// タブが前に出ていて、最後のキー・マウス操作から IDLE_MIN 分以内の間だけ 1 秒ずつ足す。
+const IDLE_MIN = 3;
+let lastInput = Date.now(), sessionMs = 0;
+for (const ev of ["keydown", "mousedown", "mousemove", "wheel", "input"]) addEventListener(ev, () => { lastInput = Date.now(); }, { passive: true, capture: true });
+function today() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
+function hms(ms) { const s = Math.floor(ms / 1000); return `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; }
+function renderWork() {
+  const active = document.visibilityState === "visible" && document.hasFocus() && Date.now() - lastInput < IDLE_MIN * 60000;
+  const el = $("#workTime");
+  el.textContent = `作業 ${hms(state.work.total)}  ・  今日 ${hms(state.work.days[today()] || 0)}`;
+  el.classList.toggle("idle", !active);
+  el.title = active ? "作業した時間を数えています" : `止まっています(タブが後ろにある/${IDLE_MIN} 分操作がない)`;
+  return active;
+}
+let lastTick = Date.now(), workDirty = 0;
+setInterval(() => {
+  const now = Date.now(), dt = Math.min(now - lastTick, 5000); // スリープ明けなどの飛びは数えない
+  lastTick = now;
+  if (!renderWork()) return;
+  state.work.total += dt; sessionMs += dt;
+  state.work.days[today()] = (state.work.days[today()] || 0) + dt;
+  if (++workDirty >= 10) { workDirty = 0; localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
+}, 1000);
+addEventListener("pagehide", () => localStorage.setItem(STORE_KEY, JSON.stringify(state)));
+addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") localStorage.setItem(STORE_KEY, JSON.stringify(state)); });
+
 if (!BY_ID.has(state.current)) state.current = UNITS[0].id;
 renderAll();
+renderWork();
 $("#saved").textContent = `データ: ${DATA.generated} 作成・${UNITS.length} 項目`;
