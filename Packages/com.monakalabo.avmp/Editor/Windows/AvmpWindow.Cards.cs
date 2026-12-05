@@ -255,23 +255,8 @@ namespace MonakaLabo.AVMP.Editor.Windows
             {
                 text = $"{(v == null ? "" : prefix)}{shown} / {AvmpValidator.MaxSyncedBits}" + (individual.HasValue ? $"(個別 {individual.Value})" : "");
             }
-            GUI.Label(r, new GUIContent(text, BitsTooltip(bits, individual, v)), style);
-        }
-
-        static string BitsTooltip(int bits, int? individual, AvmpVariant v)
-        {
-            var tip = "同期する Parameter の bit 数。256 を超えるとアップロードできません。";
-            if (v != null)
-            {
-                var uncounted = v.UncountedBits;
-                tip += uncounted.HasValue
-                    ? $"\n推定 = AVMP の自動集計 {bits} + 前回のビルドで集計できなかった {uncounted.Value:+0;-0;0}(VRCFury などが追加した分)。" +
-                      $"\n前回のビルド({v.lastBuildAt}): 実際 {v.lastBuildBits} bits、その時の AVMP の自動集計 {v.lastBuildCountedBits}。"
-                    : "\n最低 = AVMP の自動集計。VRCFury などがビルド時に追加する Parameter は含みません。" +
-                      "\n一度ビルド(アップロード / Build & Test)すると、集計できなかった分を加算して「推定」になります。";
-            }
-            if (individual.HasValue) tip += $"\nうち、この scene のみの分(個別 Module と scene に直接配置したもの): {individual.Value} bits";
-            return tip;
+            // 「推定」「最低」の意味や内訳は、詳細ウィンドウのツールチップとマニュアル(SyncedBits)に書く
+            GUI.Label(r, new GUIContent(text, "同期する Parameter の bit 数。256 を超えるとアップロードできません。"), style);
         }
 
         static string SceneName(AvmpVariant v) => v.sceneHint != null ? v.sceneHint.name : Label(v);
@@ -300,7 +285,11 @@ namespace MonakaLabo.AVMP.Editor.Windows
         void DrawModuleCards(float width)
         {
             var target = CardTarget;
-            Text(target == null ? "共通部分に適用する Module(全 scene に適用されます)" : $"「{SceneName(target)}」に適用する Module", EditorStyles.boldLabel);
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                Text(target == null ? "共通部分に適用する Module(全 scene に適用されます)" : $"「{SceneName(target)}」に適用する Module", EditorStyles.boldLabel);
+                AvmpManual.Button(AvmpManual.Terms);
+            }
             Text(target == null
                 ? "クリックで 適用 / 不適用 を切替。ダブルクリックで詳細を表示します。"
                 : "橙 / 青 = 共通部分 / scene 個別で適用中の Module、灰色 = 不適用の Module。クリックで切替、ダブルクリックで詳細を表示します。", EditorStyles.miniLabel);

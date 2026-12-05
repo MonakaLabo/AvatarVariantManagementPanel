@@ -109,6 +109,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 EditorGUILayout.LabelField("Family", GUILayout.Width(44));
                 family = (AvatarFamily)EditorGUILayout.ObjectField(family, typeof(AvatarFamily), false, GUILayout.Width(260));
                 GUILayout.FlexibleSpace();
+                if (GUILayout.Button(new GUIContent("マニュアル", "使い方と用語の説明(ブラウザで開きます)"), EditorStyles.toolbarButton)) AvmpManual.Open(AvmpManual.Index);
             }
 
             if (family == null)

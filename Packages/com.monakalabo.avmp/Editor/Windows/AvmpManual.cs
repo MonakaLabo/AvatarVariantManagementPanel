@@ -9,12 +9,15 @@ namespace MonakaLabo.AVMP.Editor.Windows
         /// <summary>マニュアルの URL の頭。ページは docs/manual の md の名前(拡張子なし)を足して開く。</summary>
         public const string BaseUrl = "https://monakalabo.github.io/AvatarVariantManagementPanel/";
 
+        /// <summary>目次(docs/manual/README.md)</summary>
+        public const string Index = "";
+        public const string Terms = "Terms";
         public const string Base = "Base";
         public const string SyncedBits = "SyncedBits";
         public const string Menu = "Menu";
 
         public static string Url(string page, string anchor = null) =>
-            BaseUrl + page + ".html" + (string.IsNullOrEmpty(anchor) ? "" : "#" + anchor);
+            BaseUrl + (string.IsNullOrEmpty(page) ? "" : page + ".html") + (string.IsNullOrEmpty(anchor) ? "" : "#" + anchor);
 
         public static void Open(string page, string anchor = null) => Application.OpenURL(Url(page, anchor));
 
