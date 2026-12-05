@@ -126,7 +126,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
 
             if (family == null)
             {
-                EditorGUILayout.HelpBox("Avatar Family を指定してください(Project で Create → AVMP → Avatar Family)。", MessageType.Info);
+                AvmpGui.Paragraph("Avatar Family を指定してください(Project で Create → AVMP → Avatar Family)。");
                 CompletedGuiCount++;
                 return;
             }
@@ -145,7 +145,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             {
                 using (new EditorGUILayout.HorizontalScope())
                 {
-                    EditorGUILayout.HelpBox(EditScene.AvmpOriginalSceneWarning.Message(scene, v), MessageType.Warning);
+                    AvmpGui.Callout(AvmpCalloutKind.Warning, EditScene.AvmpOriginalSceneWarning.Message(scene, v));
                     if (GUILayout.Button("編集用 scene を開く", GUILayout.Width(90), GUILayout.Height(38)))
                     {
                         EditScene.AvmpOriginalSceneWarning.OpenEditScene(v);
@@ -252,7 +252,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
                     {
                         var shown = string.IsNullOrEmpty(m.prefabObjectName) ? m.prefab.name : m.prefabObjectName;
                         var at = string.IsNullOrEmpty(m.prefabParentPath) ? "アバター直下" : m.prefabParentPath;
-                        Text($"→ ビルド時に {at} へ「{shown}」として生成", EditorStyles.wordWrappedMiniLabel);
+                        Text($"→ ビルド時に {at} へ「{shown}」として生成", EditorStyles.wordWrappedLabel);
                     }
                 }
             }
@@ -363,7 +363,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
                     var items = e.menu != null ? e.menu.controls.Select(c => c.name).ToArray() : new string[0];
                     using (IndentedRow())
                     {
-                        Text(e.menu == null ? "Menu 未設定" : $"項目 {items.Length}: {string.Join(", ", items)}", EditorStyles.wordWrappedMiniLabel);
+                        Text(e.menu == null ? "Menu 未設定" : $"項目 {items.Length}: {string.Join(", ", items)}", EditorStyles.wordWrappedLabel);
                     }
                     EditorGUILayout.Space(2);
                 }
@@ -378,7 +378,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             var root = AvmpMenuLayer.RootMenu(family, _avatar);
             if (root == null)
             {
-                Text("アバターの Menu が不明な為、階層指定の項目数は集計できません(scene を開くか、Family の Base Menu を設定してください)。", EditorStyles.wordWrappedMiniLabel);
+                Text("アバターの Menu が不明な為、階層指定の項目数は集計できません(scene を開くか、Family の Base Menu を設定してください)。", EditorStyles.wordWrappedLabel);
             }
             var plan = AvmpMenuLayer.Plan(family, v, root);
             if (plan.Count == 0) Text("   (Menu に入る項目はありません)", EditorStyles.miniLabel);
@@ -405,7 +405,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 Text("Menu Slot", EditorStyles.boldLabel);
                 AvmpManual.Button(AvmpManual.Menu);
             }
-            Text(new GUIContent("Module の Menu の配置先にする Menu に名前を付けておくものです。", "Menu の階層を指定する方法も利用できます。"), EditorStyles.wordWrappedMiniLabel);
+            Text(new GUIContent("Module の Menu の配置先にする Menu に名前を付けておくものです。", "Menu の階層を指定する方法も利用できます。"), EditorStyles.wordWrappedLabel);
             var slots = family.menuSlots;
             foreach (var s in slots.ToList())
             {
@@ -722,8 +722,8 @@ namespace MonakaLabo.AVMP.Editor.Windows
             {
                 using (new EditorGUILayout.HorizontalScope())
                 {
-                    EditorGUILayout.HelpBox(_message, MessageType.Info);
-                    if (GUILayout.Button("×", GUILayout.Width(22), GUILayout.Height(38))) _message = null;
+                    AvmpGui.Paragraph(_message);
+                    if (GUILayout.Button("×", GUILayout.Width(22))) _message = null;
                 }
             }
 
@@ -738,10 +738,8 @@ namespace MonakaLabo.AVMP.Editor.Windows
             if (issues.Count == 0) Text("問題は見つかりませんでした。");
             foreach (var issue in issues)
             {
-                var type = issue.severity == AvmpSeverity.Error ? MessageType.Error
-                    : issue.severity == AvmpSeverity.Warning ? MessageType.Warning : MessageType.Info;
-                EditorGUILayout.HelpBox(issue.message, type);
-                if (issue.context != null) HandlePing(GUILayoutUtility.GetLastRect(), issue.context);
+                var rect = AvmpGui.Issue(issue);
+                if (issue.context != null) HandlePing(rect, issue.context);
             }
             EditorGUILayout.EndScrollView();
         }

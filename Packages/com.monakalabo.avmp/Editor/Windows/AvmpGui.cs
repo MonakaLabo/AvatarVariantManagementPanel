@@ -1,3 +1,4 @@
+using MonakaLabo.AVMP.Editor.Validation;
 using UnityEditor;
 using UnityEngine;
 
@@ -66,7 +67,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
         /// <summary>
         /// 左に色の線が付いた囲み。title を省くと種類の名前(「❗ 重要」など)を出す。
         /// </summary>
-        public static void Callout(AvmpCalloutKind kind, string text, string title = null)
+        public static Rect Callout(AvmpCalloutKind kind, string text, string title = null)
         {
             _calloutBox ??= new GUIStyle { padding = new RectOffset(12, 6, 4, 6), margin = new RectOffset(4, 4, 2, 8) };
             _calloutTitle ??= new GUIStyle(EditorStyles.boldLabel);
@@ -83,6 +84,21 @@ namespace MonakaLabo.AVMP.Editor.Windows
             EditorGUILayout.LabelField(title ?? TitleOf(kind), _calloutTitle);
             EditorGUILayout.LabelField(text, _calloutText);
             EditorGUILayout.EndVertical();
+            return rect;
+        }
+
+        /// <summary>エラーの囲み(⛔ エラー)</summary>
+        public static Rect Error(string text) => Callout(AvmpCalloutKind.Caution, text, "⛔ エラー");
+
+        /// <summary>検証結果の 1 件。エラーは ⛔、警告は ⚠、それ以外は ℹ の囲みにする。</summary>
+        public static Rect Issue(AvmpIssue issue)
+        {
+            switch (issue.severity)
+            {
+                case AvmpSeverity.Error: return Error(issue.message);
+                case AvmpSeverity.Warning: return Callout(AvmpCalloutKind.Warning, issue.message);
+                default: return Callout(AvmpCalloutKind.Note, issue.message);
+            }
         }
     }
 }

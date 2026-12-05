@@ -46,7 +46,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
         {
             if (family == null)
             {
-                EditorGUILayout.HelpBox("AVMP ウィンドウの「履歴…」を押すと、Family の変更履歴がこのウィンドウに表示されます。", MessageType.Info);
+                MonakaLabo.AVMP.Editor.Windows.AvmpGui.Paragraph("AVMP ウィンドウの「履歴…」を押すと、Family の変更履歴がこのウィンドウに表示されます。");
                 CompletedGuiCount++;
                 return;
             }
@@ -57,13 +57,13 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                 EditorGUILayout.LabelField($"{family.name} の履歴", new GUIStyle(EditorStyles.boldLabel) { fontSize = 14 }, GUILayout.Height(20));
                 MonakaLabo.AVMP.Editor.Windows.AvmpManual.Button(MonakaLabo.AVMP.Editor.Windows.AvmpManual.EditScene, "履歴");
             }
-            EditorGUILayout.LabelField("生成・再生成・ロールバックの記録です。項目を開くと中身が見られ、その時点まで戻すことができます(適・不適用の設定と Module のインスタンス。Module の中身や、Module ではない物は戻せません)。", EditorStyles.wordWrappedMiniLabel);
+            EditorGUILayout.LabelField("生成・再生成・ロールバックの記録です。項目を開くと中身が見られ、その時点まで戻すことができます(適・不適用の設定と Module のインスタンス。Module の中身や、Module ではない物は戻せません)。", EditorStyles.wordWrappedLabel);
             EditorGUILayout.Space(4);
 
             _scroll = EditorGUILayout.BeginScrollView(_scroll);
             DrawReport();
             var entries = family.history != null ? family.history.entries : new List<AvmpHistoryEntry>();
-            if (entries.Count == 0) EditorGUILayout.HelpBox("まだ履歴がありません。AVMP ウィンドウの「編集用 scene を生成…」で履歴が開始します。", MessageType.Info);
+            if (entries.Count == 0) MonakaLabo.AVMP.Editor.Windows.AvmpGui.Paragraph("まだ履歴がありません。AVMP ウィンドウの「編集用 scene を生成…」で履歴が開始します。");
             for (var i = entries.Count - 1; i >= 0; i--) DrawEntry(entries, i);
 
             EditorGUILayout.Space(8);
@@ -195,11 +195,11 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                     if (GUILayout.Button("×", GUILayout.Width(22))) _report = null;
                 }
                 if (_report == null) return;
-                foreach (var err in _report.errors) EditorGUILayout.HelpBox(err, MessageType.Error);
+                foreach (var err in _report.errors) MonakaLabo.AVMP.Editor.Windows.AvmpGui.Error(err);
                 foreach (var (scene, lines) in _report.scenes)
                 {
-                    EditorGUILayout.LabelField(scene, EditorStyles.miniBoldLabel);
-                    foreach (var l in lines) EditorGUILayout.LabelField(l, EditorStyles.wordWrappedMiniLabel);
+                    EditorGUILayout.LabelField(scene, EditorStyles.boldLabel);
+                    foreach (var l in lines) EditorGUILayout.LabelField(l, EditorStyles.wordWrappedLabel);
                 }
             }
             EditorGUILayout.Space(4);

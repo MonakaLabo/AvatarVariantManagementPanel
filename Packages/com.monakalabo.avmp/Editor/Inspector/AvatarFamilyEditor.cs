@@ -33,18 +33,12 @@ namespace MonakaLabo.AVMP.Editor.Inspector
             var issues = AvmpValidator.Validate(family);
             if (issues.Count == 0)
             {
-                EditorGUILayout.HelpBox("問題は見つかりませんでした。", MessageType.Info);
+                Windows.AvmpGui.Paragraph("問題は見つかりませんでした。");
             }
             foreach (var issue in issues)
             {
-                var type = issue.severity switch
-                {
-                    AvmpSeverity.Error => MessageType.Error,
-                    AvmpSeverity.Warning => MessageType.Warning,
-                    _ => MessageType.Info,
-                };
-                EditorGUILayout.HelpBox(issue.message, type);
-                if (issue.context != null && GUILayoutUtility.GetLastRect().Contains(Event.current.mousePosition)
+                var rect = Windows.AvmpGui.Issue(issue);
+                if (issue.context != null && rect.Contains(Event.current.mousePosition)
                     && Event.current.type == EventType.MouseDown)
                 {
                     EditorGUIUtility.PingObject(issue.context);

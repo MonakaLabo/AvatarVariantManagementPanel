@@ -157,7 +157,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             }
             if (family.variants.Count == 0)
             {
-                EditorGUILayout.HelpBox("scene がありません。下の欄で scene ファイルを指定して追加してください。", MessageType.None);
+                AvmpGui.Paragraph("scene がありません。下の欄で scene ファイルを指定して追加してください。");
             }
             DrawAddScene();
             DrawGenerateButton();
@@ -305,11 +305,11 @@ namespace MonakaLabo.AVMP.Editor.Windows
             _scrollCardsRight = EditorGUILayout.BeginScrollView(_scrollCardsRight);
             if (_cardInfos.Count == 0)
             {
-                EditorGUILayout.HelpBox("Module がありません。「+ Module」で作成するか、既存のプロジェクトなら「統合…」で作成できます。", MessageType.None);
+                AvmpGui.Paragraph("Module がありません。「+ Module」で作成するか、既存のプロジェクトなら「統合…」で作成できます。");
             }
             else if (_shownInfos.Count == 0)
             {
-                EditorGUILayout.HelpBox("条件に合う Module がありません。", MessageType.None);
+                AvmpGui.Paragraph("条件に合う Module がありません。");
             }
 
             // 共通 Module と scene 別 Module に分けて、それぞれ折りたためるようにする

@@ -100,7 +100,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 : detail == DetailKind.None ? "表示するものがありません。" : null;
             if (missing != null)
             {
-                EditorGUILayout.HelpBox(missing, MessageType.Info);
+                AvmpGui.Paragraph(missing);
                 if (GUILayout.Button("閉じる")) Close();
                 return;
             }
@@ -117,8 +117,8 @@ namespace MonakaLabo.AVMP.Editor.Windows
             {
                 using (new EditorGUILayout.HorizontalScope())
                 {
-                    EditorGUILayout.HelpBox(_message, MessageType.Info);
-                    if (GUILayout.Button("×", GUILayout.Width(22), GUILayout.Height(38))) _message = null;
+                    AvmpGui.Paragraph(_message);
+                    if (GUILayout.Button("×", GUILayout.Width(22))) _message = null;
                 }
             }
 
@@ -145,7 +145,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             }
             var line = GUILayoutUtility.GetRect(0, 1, GUILayout.ExpandWidth(true));
             if (Event.current.type == EventType.Repaint) EditorGUI.DrawRect(line, Divider);
-            if (!string.IsNullOrEmpty(note)) Text(new GUIContent(note, tip), EditorStyles.wordWrappedMiniLabel);
+            if (!string.IsNullOrEmpty(note)) Text(new GUIContent(note, tip), EditorStyles.wordWrappedLabel);
             EditorGUILayout.Space(2);
         }
 
@@ -175,7 +175,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
                     }
                 }
             }
-            if (info.duplicateName) EditorGUILayout.HelpBox("同じ名前の Module が他にもあります。見分けられる名前にすることを推奨します(scene 名 + Module 名など)。", MessageType.Warning);
+            if (info.duplicateName) AvmpGui.Callout(AvmpCalloutKind.Warning, "同じ名前の Module が他にもあります。見分けられる名前にすることを推奨します(scene 名 + Module 名など)。");
             Text(new GUIContent(AssetDatabase.GetAssetPath(m)), EditorStyles.miniLabel);
 
             EditorGUI.BeginChangeCheck();
@@ -198,8 +198,8 @@ namespace MonakaLabo.AVMP.Editor.Windows
             var where = info.isCommon ? "共通部分(全 scene)" : "個別";
             var excluded = family.variants.Where(v => AvmpEdit.IsExcluded(v, m)).Select(SceneName).ToArray();
             Text($"適用されている scene: {(info.references.Count == 0 ? "なし" : string.Join(", ", info.references.Select(SceneName)))}({where}{(excluded.Length > 0 ? $"、除外: {string.Join(", ", excluded)}" : "")})",
-                EditorStyles.wordWrappedMiniLabel);
-            Text(new GUIContent("ここでの変更は、この Module を使う全ての scene に適用されます。", "scene 毎の値は、scene のカードの詳細で変更します。"), EditorStyles.wordWrappedMiniLabel);
+                EditorStyles.wordWrappedLabel);
+            Text(new GUIContent("ここでの変更は、この Module を使う全ての scene に適用されます。", "scene 毎の値は、scene のカードの詳細で変更します。"), EditorStyles.wordWrappedLabel);
 
             Section("Prefab", "ビルド時にアバターへ生成する GameObject(MA 対応の外部ギミックなど)。");
             DrawPrefabFields(m);
@@ -255,7 +255,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
         {
             Text("共通部分", EditorStyles.boldLabel);
             Text($"全 scene に適用される部分です。Parameters: {_commonBits} / {AvmpValidator.MaxSyncedBits} bits、共通の Module {family.commonModules.Count(m => m != null)} 個。",
-                EditorStyles.wordWrappedMiniLabel);
+                EditorStyles.wordWrappedLabel);
 
             Section("Base", "アバターの土台になる FX / Menu / Parameters。",
                 "「Descriptor のまま」では各 scene のアバターの設定をそのまま使用します。「Base で差し替える」ではビルド時にここで指定したものに差し替えます。", AvmpManual.Base);
@@ -277,7 +277,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             if (EditorGUI.EndChangeCheck()) AvmpEdit.SetBase(family, mode, fx, gesture, action, menu, parameters);
             if (family.baseMode == AvmpBaseMode.UseDescriptor)
             {
-                Text("「Descriptor のまま」では、上の FX / Gesture / Action / Menu / Parameters はビルドに使用しません。", EditorStyles.wordWrappedMiniLabel);
+                Text("「Descriptor のまま」では、上の FX / Gesture / Action / Menu / Parameters はビルドに使用しません。", EditorStyles.wordWrappedLabel);
             }
 
             Section("Base の Parameters", manual: AvmpManual.Base);
@@ -285,7 +285,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             {
                 Text(new GUIContent("未設定です。", family.baseMode == AvmpBaseMode.UseDescriptor
                     ? "各 scene のアバターの Descriptor の Parameters を使用します。scene のカードの詳細で確認できます。"
-                    : "「Base で差し替える」でも、Parameters は各 scene の Descriptor のものを使用します。"), EditorStyles.wordWrappedMiniLabel);
+                    : "「Base で差し替える」でも、Parameters は各 scene の Descriptor のものを使用します。"), EditorStyles.wordWrappedLabel);
             }
             else
             {
@@ -312,7 +312,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
                             $"AVMP の自動集計 {bits.total} + 前回のビルドで集計できなかった {uncounted.Value:+0;-0;0}。うち個別 {bits.individual} bits")
                         : new GUIContent($"Parameters: 最低 {bits.total} / {AvmpValidator.MaxSyncedBits} bits",
                             $"VRCFury などがビルド時に追加する分は、一度ビルドするまで不明です。うち個別 {bits.individual} bits"),
-                    EditorStyles.wordWrappedMiniLabel);
+                    EditorStyles.wordWrappedLabel);
                 AvmpManual.Button(AvmpManual.SyncedBits);
             }
             if (uncounted.HasValue) Text($"前回のビルド結果({v.lastBuildAt}): {v.lastBuildBits} bits", EditorStyles.miniLabel);
@@ -374,7 +374,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             var syncChanged = v.parameterOverrides.Where(o => o.overrideSynced).Select(o => o.name).ToArray();
             if (syncChanged.Length > 0)
             {
-                EditorGUILayout.HelpBox($"Sync を上書き中: {string.Join(", ", syncChanged)}\n自分以外から見た挙動が他の scene と変わります。", MessageType.Warning);
+                AvmpGui.Callout(AvmpCalloutKind.Warning, $"Sync を上書き中: {string.Join(", ", syncChanged)}\n自分以外から見た挙動が他の scene と変わります。");
             }
             DrawTableHeader(false);
             foreach (var m in family.ResolveModules(v).Where(m => m.parameters.Any(p => !string.IsNullOrEmpty(p.name))).ToList())

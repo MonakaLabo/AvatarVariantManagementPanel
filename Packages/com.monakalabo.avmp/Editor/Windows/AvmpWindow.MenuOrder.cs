@@ -41,7 +41,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             }
             if (_menuOrderCache.Count == 0)
             {
-                Text("並べ替える Menu はありません(複数の Module が入る Menu が無い)。", EditorStyles.wordWrappedMiniLabel);
+                Text("並べ替える Menu はありません(複数の Module が入る Menu が無い)。", EditorStyles.wordWrappedLabel);
                 return;
             }
 

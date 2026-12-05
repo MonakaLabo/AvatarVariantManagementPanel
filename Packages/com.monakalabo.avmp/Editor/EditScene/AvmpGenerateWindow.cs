@@ -3,6 +3,7 @@ using System.Linq;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using MonakaLabo.AVMP.Editor.Windows;
 
 namespace MonakaLabo.AVMP.Editor.EditScene
 {
@@ -57,7 +58,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
         {
             if (family == null)
             {
-                EditorGUILayout.HelpBox("AVMP ウィンドウの「編集用 scene を生成…」を押すと、生成・再生成する内容の確認がこのウィンドウに表示されます。", MessageType.Info);
+                AvmpGui.Paragraph("AVMP ウィンドウの「編集用 scene を生成…」を押すと、生成・再生成する内容の確認がこのウィンドウに表示されます。");
                 CompletedGuiCount++;
                 return;
             }
@@ -113,7 +114,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             foreach (var p in _previews) DrawPreview(p);
 
             EditorGUILayout.Space(4);
-            EditorGUILayout.HelpBox("実行すると、対象の scene を開いて反映し保存します。記録は履歴に残り、あとから確認・ロールバックできます。", MessageType.None);
+            AvmpGui.Callout(AvmpCalloutKind.Note, "実行すると、対象の scene を開いて反映し保存します。記録は履歴に残り、あとから確認・ロールバックできます。");
         }
 
         void DrawPreview(AvmpGeneratePreview p)
@@ -138,18 +139,18 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                 }
                 if (!string.IsNullOrEmpty(p.problem))
                 {
-                    EditorGUILayout.HelpBox(p.problem, MessageType.Error);
+                    AvmpGui.Error(p.problem);
                     return;
                 }
                 var what = p.firstTime ? $"新規生成: {p.sourcePath} → {p.destPath}" : $"再生成: {p.destPath}";
                 if (!p.firstTime && !p.HasChanges) what += "(変更無し)";
-                EditorGUILayout.LabelField(what, EditorStyles.wordWrappedMiniLabel);
+                EditorGUILayout.LabelField(what, EditorStyles.wordWrappedLabel);
                 if (!string.IsNullOrEmpty(v.generatedAt)) EditorGUILayout.LabelField($"前回: {v.generatedAt}", EditorStyles.miniLabel);
                 ModuleLine("+ 配置", p.add, AddColor);
                 ModuleLine("- 除去", p.remove, RemoveColor);
                 if (p.withoutPrefab.Count > 0)
                 {
-                    EditorGUILayout.HelpBox("Prefab のない Module の切替は、scene に配置するものが無い為、再生成は不要です。アップロード時に反映されます。", MessageType.Info);
+                    AvmpGui.Paragraph("Prefab のない Module の切替は、scene に配置するものが無い為、再生成は不要です。アップロード時に反映されます。");
                     var open = _openWithoutPrefab.Contains(v.id);
                     var now = EditorGUILayout.Foldout(open, $"対象の Module({p.withoutPrefab.Count})", true);
                     if (now != open)
@@ -180,7 +181,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
         {
             Heading("ステップ 2 / 2  生成結果", "編集用 scene に反映して保存しました。AVMP ウィンドウの scene のカードの右クリックメニューから開けます。");
             if (_report == null) return;
-            foreach (var e in _report.errors) EditorGUILayout.HelpBox(e, MessageType.Error);
+            foreach (var e in _report.errors) AvmpGui.Error(e);
             foreach (var (scene, lines) in _report.scenes)
             {
                 using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
@@ -189,7 +190,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                     foreach (var l in lines) EditorGUILayout.LabelField(l, EditorStyles.wordWrappedLabel);
                 }
             }
-            if (_report.entry != null) EditorGUILayout.LabelField($"履歴に記録しました: {_report.entry.at}  {_report.entry.summary}", EditorStyles.wordWrappedMiniLabel);
+            if (_report.entry != null) EditorGUILayout.LabelField($"履歴に記録しました: {_report.entry.at}  {_report.entry.summary}", EditorStyles.wordWrappedLabel);
         }
 
         // ======================= ナビゲーション =======================
