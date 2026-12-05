@@ -1,0 +1,74 @@
+# マニュアル(docs/manual)を MkDocs Material で組む。公開は .github/workflows/pages.yml
+site_name: AVMP マニュアル
+site_description: Avatar Variant Management Panel の使い方と仕組み
+site_url: https://monakalabo.github.io/AvatarVariantManagementPanel/
+repo_url: https://github.com/MonakaLabo/AvatarVariantManagementPanel
+repo_name: AvatarVariantManagementPanel
+edit_uri: ""
+
+docs_dir: docs/manual
+site_dir: _site
+# Unity の「?」ボタンは {ページ名}.html を開くので、URL をその形にする
+use_directory_urls: false
+
+nav:
+  - トップ: README.md
+  - はじめに: GettingStarted.md
+  - 用語とメイン画面: Terms.md
+  - 統合ウィザード: Integrate.md
+  - 編集用 scene と履歴: EditScene.md
+  - Base(アバターの土台): Base.md
+  - Synced Parameter の bit 数: SyncedBits.md
+  - Menu の配置と並び順: Menu.md
+  - Blueprint ID: BlueprintId.md
+  - データの中身: DataReference.md
+
+theme:
+  name: material
+  language: ja
+  # 最初はダークモード(先頭の色)。切り替えはブラウザに記憶される
+  palette:
+    - scheme: slate
+      primary: blue grey
+      accent: amber
+      toggle:
+        icon: material/weather-sunny
+        name: ライトモードにする
+    - scheme: default
+      primary: blue grey
+      accent: amber
+      toggle:
+        icon: material/weather-night
+        name: ダークモードにする
+  features:
+    - navigation.top
+    - navigation.footer
+    - search.highlight
+    - content.code.copy
+    - toc.follow
+
+# > [!WARNING] の囲みを AVMP 本体と同じ見た目にする
+hooks:
+  - docs/hooks/callouts.py
+  # 左右のメニューを 960px 以上で常に出す
+  - docs/hooks/sidebars.py
+extra_css:
+  - assets/avmp.css
+
+plugins:
+  - search:
+      lang: ja
+
+markdown_extensions:
+  - tables
+  - admonition
+  - attr_list
+  - md_in_html
+  - pymdownx.details
+  - pymdownx.superfences
+  - toc:
+      permalink: true
+      # 日本語の見出しもそのままアンカーにする(Unity の「?」ボタンが #履歴 などで開く)
+      slugify: !!python/object/apply:pymdownx.slugs.slugify
+        kwds:
+          case: lower

@@ -1,0 +1,45 @@
+/* 囲み: AVMP 本体(AvmpGui.Callout)と同じく、左に色の線・薄い背景・色付きの題。アイコンは出さない */
+:root {
+  --avmp-note: #0a69d9;
+  --avmp-tip: #1a802e;
+  --avmp-important: #824fde;
+  --avmp-warning: #996600;
+  --avmp-caution: #cf212e;
+}
+[data-md-color-scheme="slate"] {
+  --avmp-note: #599eff;
+  --avmp-tip: #40ba4f;
+  --avmp-important: #ab80ff;
+  --avmp-warning: #d19921;
+  --avmp-caution: #f7524a;
+}
+
+.md-typeset .admonition.avmp-note { --avmp-c: var(--avmp-note); }
+.md-typeset .admonition.avmp-tip { --avmp-c: var(--avmp-tip); }
+.md-typeset .admonition.avmp-important { --avmp-c: var(--avmp-important); }
+.md-typeset .admonition.avmp-warning { --avmp-c: var(--avmp-warning); }
+.md-typeset .admonition.avmp-caution { --avmp-c: var(--avmp-caution); }
+
+.md-typeset .admonition[class*="avmp-"] {
+  border: none;
+  border-left: 3px solid var(--avmp-c);
+  border-radius: 0;
+  box-shadow: none;
+  background-color: color-mix(in srgb, var(--avmp-c) 8%, transparent);
+  font-size: inherit;
+  padding: 0.1rem 0.8rem 0.1rem 0.9rem;
+}
+.md-typeset .admonition[class*="avmp-"] > .admonition-title {
+  background: none;
+  border: none;
+  color: var(--avmp-c);
+  font-weight: 700;
+  margin: 0;
+  padding: 0.6rem 0 0 0;
+}
+.md-typeset .admonition[class*="avmp-"] > .admonition-title::before {
+  display: none;
+}
+.md-typeset .admonition[class*="avmp-"] > .admonition-title + * {
+  margin-top: 0.3rem;
+}

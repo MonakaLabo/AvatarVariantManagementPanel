@@ -1,0 +1,4 @@
+# マニュアル(docs/manual)を組む道具。版を上げたら docs/hooks/sidebars.py が効いているか確かめる
+mkdocs==1.6.1
+mkdocs-material==9.8.2
+pymdown-extensions==13.1.2
