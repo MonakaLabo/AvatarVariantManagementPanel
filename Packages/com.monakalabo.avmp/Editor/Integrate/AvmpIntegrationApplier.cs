@@ -483,7 +483,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             EditorUtility.SetDirty(binding);
             EditorSceneManager.MarkSceneDirty(ctx.scene);
 
-            report.lines.Add($"{ctx.scan.variantLabel}: " + (done.Count > 0 ? string.Join("・", done) + " を Module に移行しました。" : "移行したものはありません。") + "AVMP Variant を付けました。"
+            report.lines.Add($"{ctx.scan.variantLabel}: " + (done.Count > 0 ? string.Join("・", done) + "を Module に移行しました。" : "移行したものはありません。") + "AVMP Variant を付けました。"
                 + (retargeted > 0 ? $"scene に残る MA Menu Installer {retargeted} 個の入れ先を、コピーした Menu に変更しました。" : ""));
         }
 
