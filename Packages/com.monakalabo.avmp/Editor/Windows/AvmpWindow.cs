@@ -383,7 +383,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
         void DrawSlotEditor()
         {
             Text("Menu Slot", EditorStyles.boldLabel);
-            Text("Module の Menu の配置先にする Menu に名前を付けておくものです。Menu の階層を指定する方法も利用できます。", EditorStyles.wordWrappedMiniLabel);
+            Text(new GUIContent("Module の Menu の配置先にする Menu に名前を付けておくものです。", "Menu の階層を指定する方法も利用できます。"), EditorStyles.wordWrappedMiniLabel);
             var slots = family.menuSlots;
             foreach (var s in slots.ToList())
             {

@@ -24,9 +24,10 @@ namespace MonakaLabo.AVMP.Editor.Windows
 
         void DrawMenuOrders(AvmpVariant v)
         {
+            // 仕組み(並びは Family で 1 つ・scene では抜き出し・Module ではない項目)は docs/manual/Menu.md に書く
             Section("Menu の並び",
-                "同じ Menu に入る Module の順番です。左の ≡ をドラッグして並び順(時計回り)を変更します。並び順は Family で 1 つのみで、scene ではその scene に適用されている項目だけを抜き出して表示します。" +
-                "ビルド時に適用するので、再生成は不要です。Module ではない項目は、scene が開いていれば表示されます(VRCFury が追加するものは、一度ビルドすると表示されます)。");
+                "左の ≡ をドラッグして並び順(時計回り)を変更します。",
+                "同じ Menu に入る Module の順番です。ビルド時に適用するので、再生成は不要です。");
 
             // 作り直すのは、初回・対象が変わったとき・1 秒おき(Layout のときだけ)
             // ドラッグ中(hotControl があるとき)は作り直さない(リストが入れ替わるとドラッグが切れる)

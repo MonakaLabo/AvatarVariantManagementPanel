@@ -133,13 +133,14 @@ namespace MonakaLabo.AVMP.Editor.Windows
             EditorGUILayout.EndScrollView();
         }
 
-        static void Section(string title, string note = null)
+        /// <param name="tip">見出しと説明にカーソルを乗せると出す補足(画面に常に出すほどではない説明)</param>
+        static void Section(string title, string note = null, string tip = null)
         {
             EditorGUILayout.Space(8);
-            Text(title, EditorStyles.boldLabel);
+            Text(new GUIContent(title, tip), EditorStyles.boldLabel);
             var line = GUILayoutUtility.GetRect(0, 1, GUILayout.ExpandWidth(true));
             if (Event.current.type == EventType.Repaint) EditorGUI.DrawRect(line, Divider);
-            if (!string.IsNullOrEmpty(note)) Text(note, EditorStyles.wordWrappedMiniLabel);
+            if (!string.IsNullOrEmpty(note)) Text(new GUIContent(note, tip), EditorStyles.wordWrappedMiniLabel);
             EditorGUILayout.Space(2);
         }
 
@@ -193,13 +194,13 @@ namespace MonakaLabo.AVMP.Editor.Windows
             var excluded = family.variants.Where(v => AvmpEdit.IsExcluded(v, m)).Select(SceneName).ToArray();
             Text($"適用されている scene: {(info.references.Count == 0 ? "なし" : string.Join(", ", info.references.Select(SceneName)))}({where}{(excluded.Length > 0 ? $"、除外: {string.Join(", ", excluded)}" : "")})",
                 EditorStyles.wordWrappedMiniLabel);
-            Text("ここでの変更は、この Module を使う全ての scene に適用されます。scene 毎の値は、scene のカードの詳細で変更します。", EditorStyles.wordWrappedMiniLabel);
+            Text(new GUIContent("ここでの変更は、この Module を使う全ての scene に適用されます。", "scene 毎の値は、scene のカードの詳細で変更します。"), EditorStyles.wordWrappedMiniLabel);
 
             Section("Prefab", "ビルド時にアバターへ生成する GameObject(MA 対応の外部ギミックなど)。");
             DrawPrefabFields(m);
             if (m.menuRetargets.Count > 0)
             {
-                Text("Prefab 内の Menu Installer の配置先(scene 毎の Menu から名前で検索します)", EditorStyles.miniBoldLabel);
+                Text(new GUIContent("Prefab 内の Menu Installer の配置先", "scene 毎の Menu から名前で検索します"), EditorStyles.miniBoldLabel);
                 foreach (var r in m.menuRetargets)
                 {
                     using (IndentedRow()) Text($"{(string.IsNullOrEmpty(r.installerPath) ? "(ルート)" : r.installerPath)} → {(string.IsNullOrEmpty(r.targetPath) ? "ルート" : r.targetPath)}", EditorStyles.miniLabel);
@@ -235,7 +236,8 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 }
             }
 
-            Section($"FX({info.layerCount} Layers)", SelectedVariant != null ? $"アバターに合成する Animator Controller。{SceneName(SelectedVariant)} を開いている時は、animation の対象の GameObject があるか確認します。" : "アバターに合成する Animator Controller。一覧で scene のカードを選んでから開くと、その scene に animation の対象の GameObject があるか確認します。");
+            Section($"FX({info.layerCount} Layers)", "アバターに合成する Animator Controller。",
+                SelectedVariant != null ? $"{SceneName(SelectedVariant)} を開いている時は、animation の対象の GameObject があるか確認します。" : "一覧で scene のカードを選んでから開くと、その scene に animation の対象の GameObject があるか確認します。");
             DrawLayerEntries(m, SelectedVariant);
 
             Section($"Menu({info.MenuLabel})", "Module の Menu の配置先。");
@@ -250,7 +252,8 @@ namespace MonakaLabo.AVMP.Editor.Windows
             Text($"全 scene に適用される部分です。Parameters: {_commonBits} / {AvmpValidator.MaxSyncedBits} bits、共通の Module {family.commonModules.Count(m => m != null)} 個。",
                 EditorStyles.wordWrappedMiniLabel);
 
-            Section("Base", "アバターの土台になる FX / Menu / Parameters。「Descriptor のまま」では各 scene のアバターの設定をそのまま使用します。「Base で差し替える」ではビルド時にここで指定したものに差し替えます。");
+            Section("Base", "アバターの土台になる FX / Menu / Parameters。",
+                "「Descriptor のまま」では各 scene のアバターの設定をそのまま使用します。「Base で差し替える」ではビルド時にここで指定したものに差し替えます。");
             EditorGUI.BeginChangeCheck();
             AvmpBaseMode mode;
             RuntimeAnimatorController fx, gesture, action;
@@ -269,15 +272,15 @@ namespace MonakaLabo.AVMP.Editor.Windows
             if (EditorGUI.EndChangeCheck()) AvmpEdit.SetBase(family, mode, fx, gesture, action, menu, parameters);
             if (family.baseMode == AvmpBaseMode.UseDescriptor)
             {
-                Text("「Descriptor のまま」では、上の FX / Gesture / Action / Menu / Parameters はビルドに使用しません。統合では、FX と Parameters をアバター標準の基準(アバターに残すもの)として使用します。", EditorStyles.wordWrappedMiniLabel);
+                Text("「Descriptor のまま」では、上の FX / Gesture / Action / Menu / Parameters はビルドに使用しません。", EditorStyles.wordWrappedMiniLabel);
             }
 
             Section("Base の Parameters");
             if (family.baseParameters == null)
             {
-                Text(family.baseMode == AvmpBaseMode.UseDescriptor
-                    ? "未設定です。各 scene のアバターの Descriptor の Parameters を使用します。scene のカードの詳細で確認できます。"
-                    : "未設定です。「Base で差し替える」でも、Parameters は各 scene の Descriptor のものを使用します。", EditorStyles.wordWrappedMiniLabel);
+                Text(new GUIContent("未設定です。", family.baseMode == AvmpBaseMode.UseDescriptor
+                    ? "各 scene のアバターの Descriptor の Parameters を使用します。scene のカードの詳細で確認できます。"
+                    : "「Base で差し替える」でも、Parameters は各 scene の Descriptor のものを使用します。"), EditorStyles.wordWrappedMiniLabel);
             }
             else
             {
@@ -298,8 +301,10 @@ namespace MonakaLabo.AVMP.Editor.Windows
             _sceneBits.TryGetValue(v, out var bits);
             var uncounted = v.UncountedBits;
             Text(uncounted.HasValue
-                    ? $"Parameters: 推定 {AvmpValidator.EstimateSyncedBits(bits.total, v)} / {AvmpValidator.MaxSyncedBits} bits(AVMP の自動集計 {bits.total} + 前回のビルドで集計できなかった {uncounted.Value:+0;-0;0}。うち個別 {bits.individual} bits)"
-                    : $"Parameters: 最低 {bits.total} / {AvmpValidator.MaxSyncedBits} bits(VRCFury などがビルド時に追加する分は、一度ビルドするまで不明です。うち個別 {bits.individual} bits)",
+                    ? new GUIContent($"Parameters: 推定 {AvmpValidator.EstimateSyncedBits(bits.total, v)} / {AvmpValidator.MaxSyncedBits} bits",
+                        $"AVMP の自動集計 {bits.total} + 前回のビルドで集計できなかった {uncounted.Value:+0;-0;0}。うち個別 {bits.individual} bits")
+                    : new GUIContent($"Parameters: 最低 {bits.total} / {AvmpValidator.MaxSyncedBits} bits",
+                        $"VRCFury などがビルド時に追加する分は、一度ビルドするまで不明です。うち個別 {bits.individual} bits"),
                 EditorStyles.wordWrappedMiniLabel);
             if (uncounted.HasValue) Text($"前回のビルド結果({v.lastBuildAt}): {v.lastBuildBits} bits", EditorStyles.miniLabel);
 
@@ -374,7 +379,8 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 foreach (var p in m.parameters.Where(p => !string.IsNullOrEmpty(p.name))) DrawRowOverride(v, p);
             }
 
-            Section("scene 側の Parameter", "scene のアバターに直接あるもの(Module ではないもの)。bits の集計に使用します。scene を開くと自動で再読み込みします。");
+            Section("scene 側の Parameter", "scene のアバターに直接あるもの(Module ではないもの)。",
+                "bits の集計に使用します。scene を開くと自動で再読み込みします。");
             Text($"Descriptor の Parameters: {(v.sceneDescriptorParameters != null ? v.sceneDescriptorParameters.name : "-")}" +
                  (string.IsNullOrEmpty(v.sceneParametersReadAt) ? "(未確認)" : $"(確認: {v.sceneParametersReadAt})"), EditorStyles.miniLabel);
             if (v.sceneParameters.Count > 0)
