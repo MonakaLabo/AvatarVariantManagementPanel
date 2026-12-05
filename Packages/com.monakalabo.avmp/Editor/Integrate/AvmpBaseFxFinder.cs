@@ -29,7 +29,8 @@ namespace MonakaLabo.AVMP.Editor.Integrate
 
             public float MatchRatio => totalLayers == 0 ? 0 : (float)matchedLayers / totalLayers;
 
-            public string Description
+            /// <summary>候補の説明(1 項目 1 行。ウィザードでは改行して出す)</summary>
+            public List<string> Lines
             {
                 get
                 {
@@ -38,9 +39,12 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                     parts.Add($"scene の FX と一致する Layer {matchedLayers} / {totalLayers}");
                     if (usedByScenes.Count > 0) parts.Add($"⚠ {string.Join(", ", usedByScenes)} のアバターが直接使用中(改変済みの可能性があります)");
                     else parts.Add("どの scene のアバターにも直接は付いていません");
-                    return string.Join("。", parts);
+                    return parts;
                 }
             }
+
+            /// <summary>1 行にまとめた説明(診断用のレポート向け)</summary>
+            public string Description => string.Join("。", Lines);
         }
 
         public class Result
