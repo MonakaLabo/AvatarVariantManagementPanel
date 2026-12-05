@@ -205,7 +205,7 @@ static class AvmpTestRunner
                 // ModB を一番上へ、SPS をルートから移す
                 AvmpMenuOrderModel.Move(mf, mv, "Gimicks", 1, -1);
                 AvmpMenuOrderModel.AddMove(mf, mv, "Gimicks", "", "SPS");
-                Check(AvmpMenuOrderModel.Rows(mf, mv, "Gimicks").Select(r => r.Label).SequenceEqual(new[] { "ModB", "ModA", "Other", "SPS(ルート から移す)" }),
+                Check(AvmpMenuOrderModel.Rows(mf, mv, "Gimicks").Select(r => r.Label).SequenceEqual(new[] { "ModB", "ModA", "Other", "SPS(ルート から移動)" }),
                     $"menu order: move up and move-from ({string.Join(",", AvmpMenuOrderModel.Rows(mf, mv, "Gimicks").Select(r => r.Label))})");
                 // ドラッグ: SPS を一番上へ、また一番下へ
                 AvmpMenuOrderModel.MoveTo(mf, mv, "Gimicks", 3, 0);
@@ -225,7 +225,7 @@ static class AvmpTestRunner
 
                 // scene に入っていない Module は飛ばす(並びはそのまま)
                 mv.modules.Remove(mB);
-                Check(AvmpMenuOrderModel.Rows(mf, mv, "Gimicks").Select(r => r.Label).SequenceEqual(new[] { "ModA", "Other", "SPS(ルート から移す)" }), "menu order: a scene only shows its own modules");
+                Check(AvmpMenuOrderModel.Rows(mf, mv, "Gimicks").Select(r => r.Label).SequenceEqual(new[] { "ModA", "Other", "SPS(ルート から移動)" }), "menu order: a scene only shows its own modules");
                 mv.modules.Add(mB);
 
                 // 8 個を超えたら「次へ」でページに分ける(順番はつないだまま)

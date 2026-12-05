@@ -17,16 +17,16 @@ namespace MonakaLabo.AVMP
         public List<AvmpLayer> layers = new List<AvmpLayer>();
         public List<AvmpMenuEntry> menuEntries = new List<AvmpMenuEntry>();
 
-        [Tooltip("任意。ビルド時にアバター直下へ生成する Prefab(MA対応の外部ギミックなど)")]
+        [Tooltip("任意。ビルド時にアバター直下へ生成する Prefab(MA 利用の外部ギミックなど)")]
         public GameObject prefab;
 
-        [Tooltip("任意。Prefab を生成するときの名前(空なら Prefab の名前)。FX のアニメーションが参照するパスを保つために使う")]
+        [Tooltip("任意。Prefab を生成する時の名前(空欄なら Prefab の名前)。FX の animation が参照するパスを保つ為に使う")]
         public string prefabObjectName;
 
-        [Tooltip("任意。Prefab を生成する親(アバタールートからのパス。空ならアバター直下)")]
+        [Tooltip("任意。Prefab を生成する親(アバタールートからのパス。空欄ならアバター直下)")]
         public string prefabParentPath;
 
-        [Tooltip("Prefab 内の MA Menu Installer の入れ先(メニュー名のパス)。統合で自動的に設定される。ビルド時にアバターのメニューから探して付け替える")]
+        [Tooltip("Prefab 内の MA Menu Installer の配置先(Menu 名のパス)。統合で自動的に設定される。ビルド時にアバターの Menu から検索して付け替える")]
         public List<AvmpMenuRetarget> menuRetargets = new List<AvmpMenuRetarget>();
     }
 }

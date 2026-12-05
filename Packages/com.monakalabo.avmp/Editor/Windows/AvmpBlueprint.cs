@@ -146,7 +146,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             if (desc == null) return $"{Label(v)}: アバターが見つかりません。";
             if (!Clear(desc.gameObject)) return $"{Label(v)}: Pipeline Manager が見つかりません。";
             Store(family, v, "");
-            return $"{Label(v)} の Blueprint ID を外しました。scene を保存してからアップロードすると、新しいアバターとして登録されます。";
+            return $"{Label(v)} の Blueprint ID を外しました。この状態でアップロードすると、新しいアバターとして登録されます。scene を確認してから保存してください。";
         }
 
         static string Label(AvmpVariant v) => string.IsNullOrEmpty(v.displayName) ? v.id : v.displayName;

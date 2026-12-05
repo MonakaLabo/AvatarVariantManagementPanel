@@ -26,10 +26,8 @@ namespace MonakaLabo.AVMP.Editor.Windows
         /// </summary>
         readonly Dictionary<AvatarModule, (bool common, bool included)> _layoutState = new Dictionary<AvatarModule, (bool, bool)>();
         string _layoutKey;
-        /// <summary>並びが今の状態と食い違っているか(Layout のときだけ求める。描く行の数が途中で変わらないように)</summary>
-        bool _layoutStale;
 
-        static readonly string[] SortLabels = { "並び: 登録順", "並び: 名前", "並び: bits", "並び: 参照数", "並び: 入っている順" };
+        static readonly string[] SortLabels = { "並び: 登録順", "並び: 名前", "並び: bits", "並び: 参照数", "並び: 適用順" };
 
         static readonly Color IncludedCard = new Color(0.22f, 0.48f, 0.92f, 0.55f);
         static readonly Color IncludedBorder = new Color(0.35f, 0.6f, 1f, 0.95f);
@@ -133,16 +131,16 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 var bpStyle = new GUIStyle(EditorStyles.miniLabel);
                 if (duplicate) bpStyle.normal.textColor = Red;
                 var bp = string.IsNullOrEmpty(v.blueprintCheckedAt) ? "Blueprint ID: 未確認"
-                    : string.IsNullOrEmpty(v.knownBlueprintId) ? "Blueprint ID: 未設定"
+                    : string.IsNullOrEmpty(v.knownBlueprintId) ? "Blueprint ID: 未割り当て"
                     : (duplicate ? "⚠ 重複: " : "Blueprint ID: ") + v.knownBlueprintId;
                 GUI.Label(new Rect(x, r.y + 4 + LineH * 2, w, LineH), new GUIContent(bp, string.IsNullOrEmpty(v.knownBlueprintId) ? "右クリック →「Blueprint ID を確認」" : v.knownBlueprintId), bpStyle);
                 // 編集用 scene の状態
                 var regen = _needsRegenerate.Contains(v);
                 var esStyle = new GUIStyle(EditorStyles.miniLabel);
                 if (regen) esStyle.normal.textColor = EditSceneStale;
-                var es = !v.HasEditScene ? new GUIContent("編集用 scene: まだ生成していません", "左下の「編集用 scene を生成…」で作ります")
-                    : regen ? new GUIContent("⟳ 再生成が必要です", "Module の入れ外しを変えたので、編集用 scene に反映してください(左下の「再生成…」)")
-                    : new GUIContent($"編集用 scene: {v.generatedAt}", "編集用 scene を最後に生成・再生成した日時");
+                var es = !v.HasEditScene ? new GUIContent("編集用 scene: 未生成", "左下の「編集用 scene を生成…」で生成します")
+                    : regen ? new GUIContent("⟳ 再生成が必要です", "Module の適・不適用を変更したので、編集用 scene に反映してください(左下の「再生成…」)")
+                    : new GUIContent($"編集用 scene: {v.generatedAt}", "編集用 scene を最後に(再)生成した日時");
                 GUI.Label(new Rect(x, r.y + 4 + LineH * 3, w, LineH), es, esStyle);
 
                 if (Event.current.type == EventType.ContextClick && r.Contains(Event.current.mousePosition))
@@ -159,7 +157,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             }
             if (family.variants.Count == 0)
             {
-                EditorGUILayout.HelpBox("scene がありません。下の欄に scene ファイルを入れて追加してください。", MessageType.None);
+                EditorGUILayout.HelpBox("scene がありません。下の欄で scene ファイルを指定して追加してください。", MessageType.None);
             }
             DrawAddScene();
             DrawGenerateButton();
@@ -172,9 +170,9 @@ namespace MonakaLabo.AVMP.Editor.Windows
             if (family.variants.Count == 0) return;
             EditorGUILayout.Space(4);
             var notYet = family.variants.Count(v => !v.HasEditScene);
-            var label = notYet > 0 ? new GUIContent($"編集用 scene を生成…({notYet})", "scene をコピーして編集用 scene を作り、入っている Module を置きます(確認してから実行)")
-                : _needsRegenerate.Count > 0 ? new GUIContent($"再生成…({_needsRegenerate.Count})", "Module の入れ外しを、編集用 scene に反映します(確認してから実行)")
-                : new GUIContent("再生成…", "編集用 scene は設定どおりです(押すと内容を確認できます)");
+            var label = notYet > 0 ? new GUIContent($"編集用 scene を生成…({notYet})", "scene をコピーして編集用 scene を作成し、適用されている Module を配置します")
+                : _needsRegenerate.Count > 0 ? new GUIContent($"再生成…({_needsRegenerate.Count})", "Module の適・不適用を、編集用 scene に反映します")
+                : new GUIContent("再生成…", "編集用 scene は設定通りです。押すと内容を確認できます。");
             using (new EditorGUILayout.HorizontalScope())
             {
                 if (GUILayout.Button(label, GUILayout.Height(24)))
@@ -184,7 +182,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 }
                 using (new EditorGUI.DisabledScope(family.history == null))
                 {
-                    if (GUILayout.Button(new GUIContent("履歴…", "生成・再生成の記録を見て、ある時点に戻す"), GUILayout.Width(56), GUILayout.Height(24)))
+                    if (GUILayout.Button(new GUIContent("履歴…", "(再)生成の記録を確認し、ある時点にロールバックする"), GUILayout.Width(56), GUILayout.Height(24)))
                     {
                         EditScene.AvmpHistoryWindow.Open(family);
                         GUIUtility.ExitGUI();
@@ -204,14 +202,14 @@ namespace MonakaLabo.AVMP.Editor.Windows
             if (_newScene == null) return;
             if (family.variants.Any(v => v.sceneHint == _newScene))
             {
-                _message = $"scene「{_newScene.name}」はもう入っています。";
+                _message = $"scene「{_newScene.name}」は既に追加されています。";
             }
             else
             {
                 var v = AvmpEdit.AddVariant(family, _newScene);
                 commonSelected = false;
                 selectedVariantId = v.id;
-                _message = $"scene「{Label(v)}」を追加しました。カードをダブルクリックし、「AVMP Variant を付ける」でシーンのアバターに付けてください。";
+                _message = $"scene「{Label(v)}」を追加しました。カードをダブルクリックし、「AVMP Variant を付ける」で scene のアバターに Component を追加してください。";
             }
             _newScene = null;
             GUIUtility.ExitGUI();
@@ -262,17 +260,17 @@ namespace MonakaLabo.AVMP.Editor.Windows
 
         static string BitsTooltip(int bits, int? individual, AvmpVariant v)
         {
-            var tip = "同期するパラメータのビット数。256 を超えるとアップロードできません。";
+            var tip = "同期する Parameter の bit 数。256 を超えるとアップロードできません。";
             if (v != null)
             {
                 var uncounted = v.UncountedBits;
                 tip += uncounted.HasValue
-                    ? $"\n推定 = AVMP が数えた {bits} + 前回のビルドで数えきれなかった {uncounted.Value:+0;-0;0}(VRCFury などが足した分)。" +
-                      $"\n前回のビルド({v.lastBuildAt}): 実際 {v.lastBuildBits} bits、そのときの AVMP の数え {v.lastBuildCountedBits}。"
-                    : "\n最低 = AVMP が数えた分。VRCFury などがビルドで足すパラメータは入っていません。" +
-                      "\n一度ビルド(アップロード / Build & Test)すると、数えきれなかった分を覚えて「推定」になります。";
+                    ? $"\n推定 = AVMP の自動集計 {bits} + 前回のビルドで集計できなかった {uncounted.Value:+0;-0;0}(VRCFury などが追加した分)。" +
+                      $"\n前回のビルド({v.lastBuildAt}): 実際 {v.lastBuildBits} bits、その時の AVMP の自動集計 {v.lastBuildCountedBits}。"
+                    : "\n最低 = AVMP の自動集計。VRCFury などがビルド時に追加する Parameter は含みません。" +
+                      "\n一度ビルド(アップロード / Build & Test)すると、集計できなかった分を加算して「推定」になります。";
             }
-            if (individual.HasValue) tip += $"\nうち、この scene だけの分(個別 Module と scene に直接置いたもの): {individual.Value} bits";
+            if (individual.HasValue) tip += $"\nうち、この scene のみの分(個別 Module と scene に直接配置したもの): {individual.Value} bits";
             return tip;
         }
 
@@ -302,10 +300,10 @@ namespace MonakaLabo.AVMP.Editor.Windows
         void DrawModuleCards(float width)
         {
             var target = CardTarget;
-            Text(target == null ? "共通部分に入れる Module(全 scene に入ります)" : $"「{SceneName(target)}」に入れる Module", EditorStyles.boldLabel);
+            Text(target == null ? "共通部分に適用する Module(全 scene に適用されます)" : $"「{SceneName(target)}」に適用する Module", EditorStyles.boldLabel);
             Text(target == null
-                ? "クリックで 入れる(オレンジ)/ 入れない(灰色)を切り替え。ダブルクリックで詳細。"
-                : "オレンジ = 共通部分から入る / 青 = この scene だけに入れる / 灰色 = 入れない。クリックで切り替え、ダブルクリックで詳細。", EditorStyles.miniLabel);
+                ? "クリックで 適用 / 不適用 を切替。ダブルクリックで詳細を表示します。"
+                : "橙 / 青 = 共通部分 / scene 個別で適用中の Module、灰色 = 不適用の Module。クリックで切替、ダブルクリックで詳細を表示します。", EditorStyles.miniLabel);
 
             DrawCardToolbar(target);
             HandleModulePicker();
@@ -313,21 +311,16 @@ namespace MonakaLabo.AVMP.Editor.Windows
             {
                 UpdateLayoutState(target);
                 _shownInfos = cardQuery.Apply(family, target, _cardInfos, m => LayoutState(m).included);
-                _layoutStale = LayoutIsStale(target);
-            }
-            if (_layoutStale)
-            {
-                Text("※ 並びは、左のカードをクリックし直す(または別のカードを選んで戻る)と更新されます。", EditorStyles.miniLabel);
             }
 
             _scrollCardsRight = EditorGUILayout.BeginScrollView(_scrollCardsRight);
             if (_cardInfos.Count == 0)
             {
-                EditorGUILayout.HelpBox("Module がありません。「+ Module」で作るか、既存のプロジェクトなら「統合…」で作れます。", MessageType.None);
+                EditorGUILayout.HelpBox("Module がありません。「+ Module」で作成するか、既存のプロジェクトなら「統合…」で作成できます。", MessageType.None);
             }
             else if (_shownInfos.Count == 0)
             {
-                EditorGUILayout.HelpBox("条件に合う Module はありません。", MessageType.None);
+                EditorGUILayout.HelpBox("条件に合う Module がありません。", MessageType.None);
             }
 
             // 共通 Module と scene 別 Module に分けて、それぞれ折りたためるようにする
@@ -337,7 +330,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             {
                 var label = target == null ? $"共通 Module({commons.Count})"
                     : $"共通 Module({commons.Count(i => AvmpEdit.IsIncluded(family, target, i.module))}/{commons.Count})";
-                if (SectionHeader(ref commonSectionOpen, label, "共通部分に入っている Module。全 scene に入ります(scene ごとに除外できます)"))
+                if (SectionHeader(ref commonSectionOpen, label, "共通部分に適用されている Module。標準で全 scene に適用され、scene 毎に個別で除外できます"))
                 {
                     DrawCardGrid(commons, width, target);
                 }
@@ -346,7 +339,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             {
                 var label = target == null ? $"scene 別 Module({others.Count})"
                     : $"scene 別 Module({others.Count(i => AvmpEdit.IsIncluded(family, target, i.module))}/{others.Count})";
-                if (SectionHeader(ref sceneSectionOpen, label, "共通部分に入っていない Module。scene ごとに入れます"))
+                if (SectionHeader(ref sceneSectionOpen, label, "共通部分に適用されていない Module。scene 毎に適用します"))
                 {
                     DrawCardGrid(others, width, target);
                 }
@@ -391,8 +384,8 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 AvmpEdit.AddToLibrary(family, m);
                 added.Add(m.name);
             }
-            _message = added.Count == 0 ? "その Module はもう入っています。"
-                : $"Module {string.Join(", ", added)} を追加しました(灰色 = まだどこにも入っていません。カードをクリックで入れます)。";
+            _message = added.Count == 0 ? "その Module は既に適用されています。"
+                : $"Module {string.Join(", ", added)} を追加しました。まだどの scene にも適用されていません。";
             Repaint();
         }
 
@@ -416,19 +409,6 @@ namespace MonakaLabo.AVMP.Editor.Windows
             return s;
         }
 
-        /// <summary>覚えている並びと、今の状態が食い違っているか(並びに影響するときだけ)。</summary>
-        bool LayoutIsStale(AvmpVariant target)
-        {
-            var includedMatters = cardQuery.inclusion != AvmpCardInclusion.All || cardQuery.sort == AvmpCardSort.IncludedFirst;
-            foreach (var kv in _layoutState)
-            {
-                if (kv.Key == null) continue;
-                if (kv.Value.common != family.commonModules.Contains(kv.Key)) return true;
-                if (includedMatters && kv.Value.included != AvmpEdit.IsIncluded(family, target, kv.Key)) return true;
-            }
-            return false;
-        }
-
         /// <summary>テスト用: いま共通 Module の見出しに並べているか。</summary>
         public bool ShownInCommonSection(AvatarModule m) => _shownInfos.Any(i => i.module == m && LayoutState(m).common);
 
@@ -446,17 +426,17 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 var filterLabel = narrowed ? "絞り込み ●" : "絞り込み";
                 var fr = GUILayoutUtility.GetRect(new GUIContent(filterLabel), EditorStyles.toolbarDropDown, GUILayout.Width(84));
                 if (GUI.Button(fr, filterLabel, EditorStyles.toolbarDropDown)) FilterMenu().DropDown(fr);
-                if (cardQuery.IsFiltering && GUILayout.Button(new GUIContent("解除", "検索と絞り込みをやめて、すべて表示"), EditorStyles.toolbarButton, GUILayout.Width(40)))
+                if (cardQuery.IsFiltering && GUILayout.Button(new GUIContent("解除", "検索と絞り込みを解除して、全て表示"), EditorStyles.toolbarButton, GUILayout.Width(40)))
                 {
                     cardQuery.ClearFilter();
                     GUI.FocusControl(null);
                 }
                 GUILayout.FlexibleSpace();
                 var ar = GUILayoutUtility.GetRect(new GUIContent("+ Module"), EditorStyles.toolbarDropDown, GUILayout.Width(80));
-                if (GUI.Button(ar, new GUIContent("+ Module", "新しく作るか、既存の Module アセットを追加します(Module アセットをここへドラッグしても追加できます)"), EditorStyles.toolbarDropDown))
+                if (GUI.Button(ar, new GUIContent("+ Module", "新規作成するか、既存の Module アセットを追加します(Module アセットをここへドラッグしても追加できます)"), EditorStyles.toolbarDropDown))
                 {
                     var menu = new GenericMenu();
-                    menu.AddItem(new GUIContent(target == null ? "新しく作る(共通部分に入れる)" : $"新しく作る(「{SceneName(target)}」に入れる)"), false, () =>
+                    menu.AddItem(new GUIContent(target == null ? "新規作成(共通部分に適用)" : $"新規作成(「{SceneName(target)}」に適用)"), false, () =>
                     {
                         var m = AvmpEdit.CreateModule(family, "NewModule");
                         AvmpEdit.SetIncluded(family, target, m, true);
@@ -472,8 +452,8 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 using (new EditorGUI.DisabledScope(family.variants.Count < 2))
                 {
                     if (GUILayout.Button(new GUIContent("統合…", family.variants.Count < 2
-                            ? "統合には scene が2つ以上必要です"
-                            : "scene ごとに改変済みのアバターから Module を作ります(手順に沿って進めます)"), EditorStyles.toolbarButton, GUILayout.Width(48)))
+                            ? "統合には scene が 2 つ以上必要です"
+                            : "scene 毎に改変済みのアバターから Module を作成します"), EditorStyles.toolbarButton, GUILayout.Width(48)))
                     {
                         global::MonakaLabo.AVMP.Editor.Integrate.AvmpIntegrateWindow.Open(family);
                     }
@@ -485,18 +465,18 @@ namespace MonakaLabo.AVMP.Editor.Windows
         {
             var q = cardQuery;
             var menu = new GenericMenu();
-            menu.AddItem(new GUIContent("表示/すべて"), q.inclusion == AvmpCardInclusion.All, () => q.inclusion = AvmpCardInclusion.All);
-            menu.AddItem(new GUIContent("表示/入っているものだけ"), q.inclusion == AvmpCardInclusion.Included, () => q.inclusion = AvmpCardInclusion.Included);
-            menu.AddItem(new GUIContent("表示/入っていないものだけ"), q.inclusion == AvmpCardInclusion.NotIncluded, () => q.inclusion = AvmpCardInclusion.NotIncluded);
+            menu.AddItem(new GUIContent("表示/全て"), q.inclusion == AvmpCardInclusion.All, () => q.inclusion = AvmpCardInclusion.All);
+            menu.AddItem(new GUIContent("表示/適用中のみ"), q.inclusion == AvmpCardInclusion.Included, () => q.inclusion = AvmpCardInclusion.Included);
+            menu.AddItem(new GUIContent("表示/未適用のみ"), q.inclusion == AvmpCardInclusion.NotIncluded, () => q.inclusion = AvmpCardInclusion.NotIncluded);
             menu.AddItem(new GUIContent("中身/Prefab がある"), q.needPrefab, () => q.needPrefab = !q.needPrefab);
             menu.AddItem(new GUIContent("中身/Menu がある"), q.needMenu, () => q.needMenu = !q.needMenu);
             menu.AddItem(new GUIContent("中身/FX がある"), q.needFx, () => q.needFx = !q.needFx);
             var tags = family.AllModules().SelectMany(m => m.tags).Where(t => !string.IsNullOrEmpty(t)).Distinct().OrderBy(t => t).ToList();
             menu.AddItem(new GUIContent("タグ/(指定しない)"), string.IsNullOrEmpty(q.tag), () => q.tag = "");
             foreach (var t in tags) menu.AddItem(new GUIContent("タグ/" + t.Replace("/", "／")), q.tag == t, () => q.tag = t);
-            if (tags.Count == 0) menu.AddDisabledItem(new GUIContent("タグ/(タグの付いた Module はありません。詳細で付けられます)"));
+            if (tags.Count == 0) menu.AddDisabledItem(new GUIContent("タグ/(タグの付いた Module はありません。詳細画面にてタグ付けが可能です)"));
             menu.AddSeparator("");
-            menu.AddItem(new GUIContent("すべて解除"), false, q.ClearFilter);
+            menu.AddItem(new GUIContent("全て解除"), false, q.ClearFilter);
             return menu;
         }
 
@@ -566,17 +546,17 @@ namespace MonakaLabo.AVMP.Editor.Windows
             var nameStyle = new GUIStyle(EditorStyles.boldLabel);
             if (info.duplicateName) nameStyle.normal.textColor = Red;
             GUI.Label(new Rect(x, y, nameW, LineH), new GUIContent((info.duplicateName ? "⚠ " : "") + info.name,
-                info.duplicateName ? "同じ名前の Module がほかにもあります" : m.description), nameStyle);
-            if (badge != null) GUI.Label(new Rect(x + w - 32, y, 32, LineH), new GUIContent(badge, included ? "全 scene に入る共通の Module。外すとこの scene だけ除外します" : "共通の Module を、この scene だけ除外しています。クリックで戻します"), EditorStyles.miniBoldLabel);
+                info.duplicateName ? "同じ名前の Module が他にもあります" : m.description), nameStyle);
+            if (badge != null) GUI.Label(new Rect(x + w - 32, y, 32, LineH), new GUIContent(badge, included ? "全 scene に適用される共通の Module。除去するとこの scene で除外します" : "共通の Module を、この scene だけ除外しています。"), EditorStyles.miniBoldLabel);
             y += LineH;
 
             var prefab = m.prefab != null ? EditorGUIUtility.ObjectContent(m.prefab, typeof(GameObject)) : new GUIContent("-");
-            prefab.tooltip = m.prefab != null ? AssetDatabase.GetAssetPath(m.prefab) : "Prefab なし";
+            prefab.tooltip = m.prefab != null ? AssetDatabase.GetAssetPath(m.prefab) : "Prefab 無し";
             Field(new Rect(x, y, w, LineH), "prefab", prefab);
             y += LineH;
             Field(new Rect(x, y, w, LineH), "parameters", new GUIContent(info.BitsLabel));
             y += LineH;
-            Field(new Rect(x, y, w, LineH), "menu", new GUIContent(info.MenuLabel, "メニューを入れる先(親メニュー)"));
+            Field(new Rect(x, y, w, LineH), "menu", new GUIContent(info.MenuLabel, "Menu の配置先(親 Menu)"));
             y += LineH;
             Field(new Rect(x, y, w, LineH), "FX", new GUIContent($"{info.layerCount} Layers"));
             y += LineH;
@@ -594,7 +574,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             y += LineH;
             if (nowOpen)
             {
-                if (info.references.Count == 0) GUI.Label(new Rect(x + 14, y, w - 14, LineH), "(どの scene にも入っていません)", EditorStyles.miniLabel);
+                if (info.references.Count == 0) GUI.Label(new Rect(x + 14, y, w - 14, LineH), "(どの scene にも適用されていません)", EditorStyles.miniLabel);
                 foreach (var v in info.references)
                 {
                     GUI.Label(new Rect(x + 14, y, w - 14, LineH), EditorGUIUtility.IconContent("SceneAsset Icon") is GUIContent icon
@@ -633,9 +613,9 @@ namespace MonakaLabo.AVMP.Editor.Windows
             menu.AddItem(new GUIContent("Project で表示"), false, () => EditorGUIUtility.PingObject(m));
             if (m.prefab != null) menu.AddItem(new GUIContent("Prefab を Project で表示"), false, () => EditorGUIUtility.PingObject(m.prefab));
             menu.AddSeparator("");
-            menu.AddItem(new GUIContent("Family から外す(アセットは残す)…"), false, () =>
+            menu.AddItem(new GUIContent("Family から除去(アセットは残す)…"), false, () =>
             {
-                if (EditorUtility.DisplayDialog("AVMP", $"「{m.name}」を Family から外しますか？\n共通部分とすべての scene からも外れます。Module のアセットは残ります(Undo で戻せます)。", "外す", "キャンセル"))
+                if (EditorUtility.DisplayDialog("AVMP", $"「{m.name}」を Family から除去しますか？\n共通部分と全ての scene からも除去されます。Module のアセットは残ります。", "除去", "キャンセル"))
                 {
                     AvmpEdit.RemoveFromLibrary(family, m);
                 }

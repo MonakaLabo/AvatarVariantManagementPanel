@@ -249,7 +249,7 @@ namespace MonakaLabo.AVMP.Editor.Build
                 var slot = family.FindSlot(entry.slotId);
                 if (slot == null || slot.menu == null)
                 {
-                    Debug.LogError($"[AVMP] Module '{module.name}' の Slot '{entry.slotId}' が見つかりません");
+                    Debug.LogError($"[AVMP] Module '{module.name}' の Slot '{entry.slotId}' が存在しません");
                     continue;
                 }
 

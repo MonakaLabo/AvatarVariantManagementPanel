@@ -96,7 +96,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
 
             var missing = family == null ? "Family が見つかりません。"
                 : detail == DetailKind.Module && detailModule == null ? "この Module は削除されました。"
-                : detail == DetailKind.Scene && SelectedVariant == null ? "この scene は Family から外されました。"
+                : detail == DetailKind.Scene && SelectedVariant == null ? "この scene は Family から除去されました。"
                 : detail == DetailKind.None ? "表示するものがありません。" : null;
             if (missing != null)
             {
@@ -163,37 +163,43 @@ namespace MonakaLabo.AVMP.Editor.Windows
                     if (GUILayout.Button("変更", GUILayout.Width(48)))
                     {
                         var error = AvmpEdit.RenameModule(m, _renameText);
-                        _message = error ?? $"名前を「{m.name}」に変えました。";
+                        _message = error ?? $"名前を「{m.name}」に変更しました。";
                         _renameText = m.name;
                         GUI.FocusControl(null);
                     }
                 }
             }
-            if (info.duplicateName) EditorGUILayout.HelpBox("同じ名前の Module がほかにもあります。見分けられる名前にするのがおすすめです(例: Costume1-Jacket)。", MessageType.Warning);
+            if (info.duplicateName) EditorGUILayout.HelpBox("同じ名前の Module が他にもあります。見分けられる名前にすることを推奨します(scene 名 + Module 名など)。", MessageType.Warning);
             Text(new GUIContent(AssetDatabase.GetAssetPath(m)), EditorStyles.miniLabel);
 
             EditorGUI.BeginChangeCheck();
             Text("説明", EditorStyles.miniBoldLabel);
             var desc = EditorGUILayout.TextArea(m.description ?? "", EditorStyles.textArea, GUILayout.MinHeight(36));
             string tags;
-            using (new LabelWidthScope(40)) tags = EditorGUILayout.DelayedTextField(new GUIContent("タグ", "カンマ区切り(例: 衣装, 上着)。検索・絞り込みに使います"), string.Join(", ", m.tags));
+            using (new LabelWidthScope(40)) tags = EditorGUILayout.DelayedTextField(new GUIContent("タグ", "カンマ区切りで複数追加が可能です。検索・絞り込みに使用します"), string.Join(", ", m.tags));
             if (EditorGUI.EndChangeCheck())
             {
+                // タグ名の「/」は絞り込みメニューで階層の区切りになる為、使えないようにする
+                if (tags.Contains("/"))
+                {
+                    tags = tags.Replace("/", "");
+                    EditorWindow.focusedWindow?.ShowNotification(new GUIContent("タグに「/」は使えない為、取り除きました"));
+                }
                 AvmpEdit.SetDescription(m, desc, tags.Split(',').Select(t => t.Trim()).Where(t => t.Length > 0).ToList());
             }
 
             // どこに入っているか
             var where = info.isCommon ? "共通部分(全 scene)" : "個別";
             var excluded = family.variants.Where(v => AvmpEdit.IsExcluded(v, m)).Select(SceneName).ToArray();
-            Text($"入っている scene: {(info.references.Count == 0 ? "なし" : string.Join(", ", info.references.Select(SceneName)))}({where}{(excluded.Length > 0 ? $"、除外: {string.Join(", ", excluded)}" : "")})",
+            Text($"適用されている scene: {(info.references.Count == 0 ? "なし" : string.Join(", ", info.references.Select(SceneName)))}({where}{(excluded.Length > 0 ? $"、除外: {string.Join(", ", excluded)}" : "")})",
                 EditorStyles.wordWrappedMiniLabel);
-            Text("ここでの変更は、この Module を使うすべての scene に適用されます。scene ごとの値は、一覧で scene のカードをダブルクリックして変えます。", EditorStyles.wordWrappedMiniLabel);
+            Text("ここでの変更は、この Module を使う全ての scene に適用されます。scene 毎の値は、scene のカードの詳細で変更します。", EditorStyles.wordWrappedMiniLabel);
 
             Section("Prefab", "ビルド時にアバターへ生成する GameObject(MA 対応の外部ギミックなど)。");
             DrawPrefabFields(m);
             if (m.menuRetargets.Count > 0)
             {
-                Text("Prefab 内の Menu Installer の入れ先(scene ごとのメニューから名前で探します)", EditorStyles.miniBoldLabel);
+                Text("Prefab 内の Menu Installer の配置先(scene 毎の Menu から名前で検索します)", EditorStyles.miniBoldLabel);
                 foreach (var r in m.menuRetargets)
                 {
                     using (IndentedRow()) Text($"{(string.IsNullOrEmpty(r.installerPath) ? "(ルート)" : r.installerPath)} → {(string.IsNullOrEmpty(r.targetPath) ? "ルート" : r.targetPath)}", EditorStyles.miniLabel);
@@ -212,7 +218,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
                     var key = "prefabParams/" + m.GetInstanceID();
                     var open = _openKeys.Contains(key) || (fromPrefab.Count <= 8 && !_openKeys.Contains(key + "/closed"));
                     var synced = fromPrefab.Count(p => p.synced);
-                    var nowOpen = EditorGUILayout.Foldout(open, $"Prefab 内の MA が足すパラメータ {fromPrefab.Count} 個(synced {synced} 個。読み取り専用。変えるときは Prefab 側で)", true);
+                    var nowOpen = EditorGUILayout.Foldout(open, $"Prefab 内の MA が追加する Parameter {fromPrefab.Count} 個(synced {synced} 個。変更は Prefab 側で行ってください)", true);
                     if (nowOpen != open)
                     {
                         _openKeys.Remove(key);
@@ -229,10 +235,10 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 }
             }
 
-            Section($"FX({info.layerCount} Layers)", SelectedVariant != null ? $"アバターに合成する Animator Controller。{SceneName(SelectedVariant)} を開いていると、animation が動かすオブジェクトがあるか確認します。" : "アバターに合成する Animator Controller。一覧で scene のカードを選んでから開くと、その scene で animation が動かすオブジェクトがあるか確認します。");
+            Section($"FX({info.layerCount} Layers)", SelectedVariant != null ? $"アバターに合成する Animator Controller。{SceneName(SelectedVariant)} を開いている時は、animation の対象の GameObject があるか確認します。" : "アバターに合成する Animator Controller。一覧で scene のカードを選んでから開くと、その scene に animation の対象の GameObject があるか確認します。");
             DrawLayerEntries(m, SelectedVariant);
 
-            Section($"Menu({info.MenuLabel})", "Module のメニューを入れる先。");
+            Section($"Menu({info.MenuLabel})", "Module の Menu の配置先。");
             DrawMenuEntries(m);
         }
 
@@ -241,10 +247,10 @@ namespace MonakaLabo.AVMP.Editor.Windows
         void DrawCommonDetail()
         {
             Text("共通部分", EditorStyles.boldLabel);
-            Text($"全 scene に入る部分です。Parameters: {_commonBits} / {AvmpValidator.MaxSyncedBits} bits、共通の Module {family.commonModules.Count(m => m != null)} 個。",
+            Text($"全 scene に適用される部分です。Parameters: {_commonBits} / {AvmpValidator.MaxSyncedBits} bits、共通の Module {family.commonModules.Count(m => m != null)} 個。",
                 EditorStyles.wordWrappedMiniLabel);
 
-            Section("Base", "アバターの土台になる FX / Menu / Parameters。「Descriptor のまま」なら各 scene のアバターの設定をそのまま使い、「Base で差し替える」ならビルド時にここで指定したものに差し替えます。");
+            Section("Base", "アバターの土台になる FX / Menu / Parameters。「Descriptor のまま」では各 scene のアバターの設定をそのまま使用します。「Base で差し替える」ではビルド時にここで指定したものに差し替えます。");
             EditorGUI.BeginChangeCheck();
             AvmpBaseMode mode;
             RuntimeAnimatorController fx, gesture, action;
@@ -263,15 +269,15 @@ namespace MonakaLabo.AVMP.Editor.Windows
             if (EditorGUI.EndChangeCheck()) AvmpEdit.SetBase(family, mode, fx, gesture, action, menu, parameters);
             if (family.baseMode == AvmpBaseMode.UseDescriptor)
             {
-                Text("「Descriptor のまま」では、上の FX / Gesture / Action / Menu / Parameters はビルドに使いません。統合では、FX と Parameters を素体の基準(アバターに残すもの)として使います。", EditorStyles.wordWrappedMiniLabel);
+                Text("「Descriptor のまま」では、上の FX / Gesture / Action / Menu / Parameters はビルドに使用しません。統合では、FX と Parameters をアバター標準の基準(アバターに残すもの)として使用します。", EditorStyles.wordWrappedMiniLabel);
             }
 
             Section("Base の Parameters");
             if (family.baseParameters == null)
             {
                 Text(family.baseMode == AvmpBaseMode.UseDescriptor
-                    ? "未設定です。各 scene のアバターの Descriptor の Parameters を使います(scene のカードの詳細で確認できます)。"
-                    : "未設定です。「Base で差し替える」でも、Parameters は各 scene の Descriptor のものを使います。", EditorStyles.wordWrappedMiniLabel);
+                    ? "未設定です。各 scene のアバターの Descriptor の Parameters を使用します。scene のカードの詳細で確認できます。"
+                    : "未設定です。「Base で差し替える」でも、Parameters は各 scene の Descriptor のものを使用します。", EditorStyles.wordWrappedMiniLabel);
             }
             else
             {
@@ -292,10 +298,10 @@ namespace MonakaLabo.AVMP.Editor.Windows
             _sceneBits.TryGetValue(v, out var bits);
             var uncounted = v.UncountedBits;
             Text(uncounted.HasValue
-                    ? $"Parameters: 推定 {AvmpValidator.EstimateSyncedBits(bits.total, v)} / {AvmpValidator.MaxSyncedBits} bits(AVMP の数え {bits.total} + 前回のビルドで数えきれなかった {uncounted.Value:+0;-0;0}。うち個別 {bits.individual})"
-                    : $"Parameters: 最低 {bits.total} / {AvmpValidator.MaxSyncedBits} bits(VRCFury などがビルドで足す分は、一度ビルドするまで分かりません。うち個別 {bits.individual})",
+                    ? $"Parameters: 推定 {AvmpValidator.EstimateSyncedBits(bits.total, v)} / {AvmpValidator.MaxSyncedBits} bits(AVMP の自動集計 {bits.total} + 前回のビルドで集計できなかった {uncounted.Value:+0;-0;0}。うち個別 {bits.individual} bits)"
+                    : $"Parameters: 最低 {bits.total} / {AvmpValidator.MaxSyncedBits} bits(VRCFury などがビルド時に追加する分は、一度ビルドするまで不明です。うち個別 {bits.individual} bits)",
                 EditorStyles.wordWrappedMiniLabel);
-            if (uncounted.HasValue) Text($"前回のビルド({v.lastBuildAt}): 実際 {v.lastBuildBits} bits", EditorStyles.miniLabel);
+            if (uncounted.HasValue) Text($"前回のビルド結果({v.lastBuildAt}): {v.lastBuildBits} bits", EditorStyles.miniLabel);
 
             Section("scene");
             using (new LabelWidthScope(70))
@@ -316,7 +322,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 using (new EditorGUI.DisabledScope(true))
                 using (new LabelWidthScope(70))
                 {
-                    EditorGUILayout.ObjectField(new GUIContent("元の scene", "編集用 scene を作る前の scene(もう使いません)"), v.originalScene, typeof(SceneAsset), false);
+                    EditorGUILayout.ObjectField(new GUIContent("元の scene", "編集用 scene を作る前の scene(使用しません)"), v.originalScene, typeof(SceneAsset), false);
                 }
                 using (new EditorGUI.DisabledScope(v.sceneHint == null))
                 {
@@ -325,9 +331,9 @@ namespace MonakaLabo.AVMP.Editor.Windows
             }
             using (new EditorGUILayout.HorizontalScope())
             {
-                if (GUILayout.Button(new GUIContent("AVMP Variant を付ける", "シーンを開き、アバターに AVMP Variant を付ける(保存はしない)"))) _message = AvmpEdit.AttachToScene(family, v);
-                if (GUILayout.Button(new GUIContent("Family から外す…", "scene 自体は削除しません"), GUILayout.Width(120))
-                    && EditorUtility.DisplayDialog("AVMP", $"scene「{Label(v)}」を Family から外しますか？(シーン自体は削除しません。Undo で戻せます)", "外す", "キャンセル"))
+                if (GUILayout.Button(new GUIContent("AVMP Variant を付ける", "scene を開き、アバターに AVMP Variant を付ける"))) _message = AvmpEdit.AttachToScene(family, v);
+                if (GUILayout.Button(new GUIContent("Family から除去…", "scene 自体は削除しません"), GUILayout.Width(120))
+                    && EditorUtility.DisplayDialog("AVMP", $"scene「{Label(v)}」を Family から除去しますか？(scene 自体は削除しません)", "除去", "キャンセル"))
                 {
                     AvmpEdit.RemoveVariant(family, v);
                     GUIUtility.ExitGUI();
@@ -336,7 +342,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
 
             Section("Blueprint ID");
             var bp = string.IsNullOrEmpty(v.blueprintCheckedAt) ? "未確認"
-                : string.IsNullOrEmpty(v.knownBlueprintId) ? "未設定(初回アップロードで発行)" : v.knownBlueprintId;
+                : string.IsNullOrEmpty(v.knownBlueprintId) ? "未割り当て(初回アップロード時に割り当て)" : v.knownBlueprintId;
             EditorGUILayout.SelectableLabel(bp, EditorStyles.label, GUILayout.Height(EditorGUIUtility.singleLineHeight));
             if (!string.IsNullOrEmpty(v.blueprintCheckedAt)) Text($"確認: {v.blueprintCheckedAt}", EditorStyles.miniLabel);
             using (new EditorGUILayout.HorizontalScope())
@@ -344,22 +350,22 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 if (GUILayout.Button("確認(全 scene)")) _message = AvmpBlueprint.Refresh(family);
                 if (GUILayout.Button("外す…")
                     && EditorUtility.DisplayDialog("AVMP: Blueprint ID を外す",
-                        $"「{Label(v)}」のアバターの Blueprint ID を外します(VRChat SDK の Detach と同じ)。次にアップロードすると、新しいアバターとして登録されます。scene は保存しないので、確認してから保存してください。", "外す", "キャンセル"))
+                        $"「{Label(v)}」のアバターの Blueprint ID を外します(VRChat SDK の Detach と同じ)。次回のアップロード時に、新しいアバターとして登録されます。", "外す", "キャンセル"))
                 {
                     _message = AvmpBlueprint.Detach(family, v);
                 }
             }
 
             Section("この scene での値", "Module の定義値を、この scene だけ変えます(上書き)。変えた値はオレンジで表示されます。");
-            if (v.parameterOverrides.Count > 0 && GUILayout.Button($"この scene の上書きをすべて解除({v.parameterOverrides.Count}件)")
-                && EditorUtility.DisplayDialog("AVMP", $"「{Label(v)}」の値の上書きをすべて解除しますか？(Undo で戻せます)", "解除", "キャンセル"))
+            if (v.parameterOverrides.Count > 0 && GUILayout.Button($"この scene の上書きを全て解除({v.parameterOverrides.Count} 件)")
+                && EditorUtility.DisplayDialog("AVMP", $"「{Label(v)}」の値の上書きを全て解除しますか？", "解除", "キャンセル"))
             {
                 AvmpEdit.ClearAllOverrides(family, v);
             }
             var syncChanged = v.parameterOverrides.Where(o => o.overrideSynced).Select(o => o.name).ToArray();
             if (syncChanged.Length > 0)
             {
-                EditorGUILayout.HelpBox($"Sync を上書き中: {string.Join(", ", syncChanged)}\n他の人から見た挙動が、ほかの scene と変わります。", MessageType.Warning);
+                EditorGUILayout.HelpBox($"Sync を上書き中: {string.Join(", ", syncChanged)}\n自分以外から見た挙動が他の scene と変わります。", MessageType.Warning);
             }
             DrawTableHeader(false);
             foreach (var m in family.ResolveModules(v).Where(m => m.parameters.Any(p => !string.IsNullOrEmpty(p.name))).ToList())
@@ -368,7 +374,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 foreach (var p in m.parameters.Where(p => !string.IsNullOrEmpty(p.name))) DrawRowOverride(v, p);
             }
 
-            Section("scene 側のパラメータ", "scene のアバターに直接あるもの(Module ではないもの)。bits の集計に使います。scene を開くと自動で読み直します。");
+            Section("scene 側の Parameter", "scene のアバターに直接あるもの(Module ではないもの)。bits の集計に使用します。scene を開くと自動で再読み込みします。");
             Text($"Descriptor の Parameters: {(v.sceneDescriptorParameters != null ? v.sceneDescriptorParameters.name : "-")}" +
                  (string.IsNullOrEmpty(v.sceneParametersReadAt) ? "(未確認)" : $"(確認: {v.sceneParametersReadAt})"), EditorStyles.miniLabel);
             if (v.sceneParameters.Count > 0)

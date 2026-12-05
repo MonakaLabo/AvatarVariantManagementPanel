@@ -126,7 +126,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             report.applied = true;
             if (report.openedScenes.Count > 0)
             {
-                report.lines.Add($"変更しました(未保存): {string.Join(", ", report.openedScenes.Select(Path.GetFileNameWithoutExtension))}");
+                report.lines.Add($"次の scene を変更しました(未保存): {string.Join(", ", report.openedScenes.Select(Path.GetFileNameWithoutExtension))}");
             }
             report.lines.Add("scene は保存していません。確認してから保存してください。Undo で元に戻せます(作成したアセットはフォルダに残ります)。");
             return report;
@@ -484,7 +484,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             EditorSceneManager.MarkSceneDirty(ctx.scene);
 
             report.lines.Add($"{ctx.scan.variantLabel}: " + (done.Count > 0 ? string.Join("・", done) + "を Module に移行しました。" : "移行したものはありません。") + "AVMP Variant を付けました。"
-                + (retargeted > 0 ? $"scene に残る MA Menu Installer {retargeted} 個の入れ先を、コピーした Menu に変更しました。" : ""));
+                + (retargeted > 0 ? $"scene に残る MA Menu Installer {retargeted} 個の配置先を、コピーした Menu に変更しました。" : ""));
         }
 
         /// <summary>メニューから項目を取り除く。変更のある階層だけコピーし、変更のない階層は元のアセットをそのまま使う。</summary>

@@ -38,9 +38,9 @@ namespace MonakaLabo.AVMP.Editor.Windows
             if (!string.IsNullOrEmpty(e.slotId))
             {
                 var slot = family.FindSlot(e.slotId);
-                return slot == null ? $"Slot: {e.slotId}(見つかりません)" : $"Slot: {SlotLabel(slot)}";
+                return slot == null ? $"Slot: {e.slotId}(存在しません)" : $"Slot: {SlotLabel(slot)}";
             }
-            return string.IsNullOrEmpty(e.targetPath) ? "メニュー: ルート" : $"メニュー: {e.targetPath}";
+            return string.IsNullOrEmpty(e.targetPath) ? "Menu: ルート" : $"Menu: {e.targetPath}";
         }
 
         public static string SlotLabel(AvmpMenuSlot s) => string.IsNullOrEmpty(s.displayName) ? s.id : $"{s.displayName}({s.id})";
@@ -88,7 +88,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
                         {
                             d = new MenuDestination
                             {
-                                label = path == "" ? "メニュー: ルート" : target == null && rootMenu != null ? $"メニュー: {path}(見つからないのでルートに入る)" : $"メニュー: {path}",
+                                label = path == "" ? "Menu: ルート" : target == null && rootMenu != null ? $"Menu: {path}(見つからない為ルートに入る)" : $"Menu: {path}",
                                 menu = target,
                                 baseCount = target != null ? target.controls.Count : -1,
                             };

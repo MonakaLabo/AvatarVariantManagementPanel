@@ -134,11 +134,11 @@ namespace MonakaLabo.AVMP.Editor.Validation
             {
                 issues.Add(new AvmpIssue(AvmpSeverity.Warning,
                     $"{string.Join(", ", g.Select(Label))} のアバターが同じ Blueprint ID({g.Key})です。このままアップロードすると、後からアップロードした衣装で上書きされます。" +
-                    "片方の scene で Blueprint ID を外して(scene カードの右クリック →「Blueprint ID を外す」)、新しいアバターとしてアップロードしてください。"));
+                    "片方の scene の Blueprint ID を外して(scene カードを右クリック →「Blueprint ID を外す」)、新しいアバターとしてアップロードしてください。"));
             }
             foreach (var v in family.variants.Where(v => !string.IsNullOrEmpty(v.blueprintCheckedAt) && string.IsNullOrEmpty(v.knownBlueprintId)))
             {
-                issues.Add(new AvmpIssue(AvmpSeverity.Info, $"{Label(v)}: Blueprint ID が未設定です(初めてアップロードしたときに発行されます)。"));
+                issues.Add(new AvmpIssue(AvmpSeverity.Info, $"{Label(v)}: Blueprint ID が未割り当てです(初回アップロード時に自動割り当て)。"));
             }
         }
 
@@ -149,7 +149,7 @@ namespace MonakaLabo.AVMP.Editor.Validation
             {
                 foreach (var e in m.menuEntries.Where(e => !string.IsNullOrEmpty(e.slotId) && !slotIds.Contains(e.slotId)))
                 {
-                    issues.Add(new AvmpIssue(AvmpSeverity.Error, $"{m.name}: 存在しない Slot '{e.slotId}' を指しています", m));
+                    issues.Add(new AvmpIssue(AvmpSeverity.Error, $"{m.name}: 存在しない Slot '{e.slotId}' を指定しています", m));
                 }
             }
 
@@ -160,7 +160,7 @@ namespace MonakaLabo.AVMP.Editor.Validation
                 if (count > MaxMenuControls)
                 {
                     issues.Add(new AvmpIssue(AvmpSeverity.Warning,
-                        $"Slot '{slot.id}' の項目数が最大 {count} 個になります(1階層 {MaxMenuControls} 個まで)", slot.menu));
+                        $"Slot '{slot.id}' の項目数が最大 {count} 個になります({MaxMenuControls} 個まで)", slot.menu));
                 }
             }
         }
@@ -178,11 +178,11 @@ namespace MonakaLabo.AVMP.Editor.Validation
                 var where = string.Join(", ", list.Select(x => x.module.name));
                 if (list.Select(x => x.param.type).Distinct().Count() > 1)
                 {
-                    issues.Add(new AvmpIssue(AvmpSeverity.Error, $"パラメータ '{g.Key}' の型が Module 間で異なります({where})", list[0].module));
+                    issues.Add(new AvmpIssue(AvmpSeverity.Error, $"Parameter '{g.Key}' の型が Module 間で異なります({where})", list[0].module));
                 }
                 else if (list.Select(x => (x.param.defaultValue, x.param.saved, x.param.synced)).Distinct().Count() > 1)
                 {
-                    issues.Add(new AvmpIssue(AvmpSeverity.Warning, $"パラメータ '{g.Key}' の既定値/Saved/Synced が Module 間で異なります({where})", list[0].module));
+                    issues.Add(new AvmpIssue(AvmpSeverity.Warning, $"Parameter '{g.Key}' の Default/Saved/Synced が Module 間で異なります({where})", list[0].module));
                 }
             }
         }
@@ -191,29 +191,29 @@ namespace MonakaLabo.AVMP.Editor.Validation
         {
             if (string.IsNullOrEmpty(variant.id))
             {
-                issues.Add(new AvmpIssue(AvmpSeverity.Error, $"バリアント '{variant.displayName}' の id が空です", family));
+                issues.Add(new AvmpIssue(AvmpSeverity.Error, $"Variant '{variant.displayName}' の ID が空です", family));
             }
 
             var bits = CountSyncedBits(family, variant);
             if (bits > MaxSyncedBits)
             {
-                issues.Add(new AvmpIssue(AvmpSeverity.Error, $"{variant.id}: 同期パラメータが {bits}/{MaxSyncedBits} bit で上限を超えています", family));
+                issues.Add(new AvmpIssue(AvmpSeverity.Error, $"{variant.id}: Synced Parameter が {bits}/{MaxSyncedBits} bit で上限を超えています", family));
             }
             else if (variant.UncountedBits.HasValue && EstimateSyncedBits(bits, variant) > MaxSyncedBits)
             {
                 issues.Add(new AvmpIssue(AvmpSeverity.Warning,
-                    $"{variant.id}: 同期パラメータが推定 {EstimateSyncedBits(bits, variant)}/{MaxSyncedBits} bit で上限を超えそうです(AVMP の数え {bits} + 前回のビルドで VRCFury などが足した {variant.UncountedBits.Value})", family));
+                    $"{variant.id}: Synced Parameter が推定 {EstimateSyncedBits(bits, variant)}/{MaxSyncedBits} bit で上限を超えそうです(AVMP の自動集計 {bits} bits + 前回のビルドで VRCFury などが追加した {variant.UncountedBits.Value} bits)", family));
             }
 
             foreach (var m in variant.excludedCommon.Where(m => m != null && !family.commonModules.Contains(m)))
             {
-                issues.Add(new AvmpIssue(AvmpSeverity.Warning, $"{variant.id}: '{m.name}' は共通 Module ではないため除外指定は無効です", m));
+                issues.Add(new AvmpIssue(AvmpSeverity.Warning, $"{variant.id}: '{m.name}' は共通 Module ではない為、除外指定は無効です", m));
             }
 
             var names = new HashSet<string>(family.ResolveModules(variant).SelectMany(m => m.parameters).Select(p => p.name));
             foreach (var o in variant.parameterOverrides.Where(o => !names.Contains(o.name)))
             {
-                issues.Add(new AvmpIssue(AvmpSeverity.Warning, $"{variant.id}: 上書き対象のパラメータ '{o.name}' がどの Module にもありません", family));
+                issues.Add(new AvmpIssue(AvmpSeverity.Warning, $"{variant.id}: 上書き対象の Parameter '{o.name}' がどの Module にもありません", family));
             }
         }
     }

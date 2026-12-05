@@ -91,7 +91,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
         public static void ClearAllOverrides(AvatarFamily family, AvmpVariant v)
         {
             if (v.parameterOverrides.Count == 0) return;
-            Undo.RecordObject(family, "AVMP: 上書きをすべて解除");
+            Undo.RecordObject(family, "AVMP: 上書きを全て解除");
             v.parameterOverrides.Clear();
             EditorUtility.SetDirty(family);
         }
@@ -113,7 +113,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
 
         public static AvmpMenuEntry AddMenuEntry(AvatarModule m, string slotId = "", string targetPath = "")
         {
-            Undo.RecordObject(m, "AVMP: メニューを追加");
+            Undo.RecordObject(m, "AVMP: Menu を追加");
             var e = new AvmpMenuEntry { slotId = slotId ?? "", targetPath = targetPath ?? "" };
             m.menuEntries.Add(e);
             EditorUtility.SetDirty(m);
@@ -126,7 +126,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             slotId = slotId ?? "";
             targetPath = string.IsNullOrEmpty(slotId) ? (targetPath ?? "").Trim().Trim('/') : "";
             if (e.slotId == slotId && (e.targetPath ?? "") == targetPath && e.menu == menu) return;
-            Undo.RecordObject(m, "AVMP: メニューを編集");
+            Undo.RecordObject(m, "AVMP: Menu を編集");
             e.slotId = slotId;
             e.targetPath = targetPath;
             e.menu = menu;
@@ -135,7 +135,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
 
         public static void RemoveMenuEntry(AvatarModule m, AvmpMenuEntry e)
         {
-            Undo.RecordObject(m, "AVMP: メニューを外す");
+            Undo.RecordObject(m, "AVMP: Menu を除去");
             m.menuEntries.Remove(e);
             EditorUtility.SetDirty(m);
         }
@@ -168,7 +168,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
         /// <summary>Slot を外す。子 Slot は1つ上の親に付け替える(外す前の確認には ModulesUsingSlot を使う)。</summary>
         public static void RemoveSlot(AvatarFamily family, AvmpMenuSlot s)
         {
-            Undo.RecordObject(family, "AVMP: Menu Slot を外す");
+            Undo.RecordObject(family, "AVMP: Menu Slot を除去");
             family.menuSlots.Remove(s);
             foreach (var c in family.menuSlots.Where(c => c.parentSlotId == s.id)) c.parentSlotId = s.parentSlotId;
             EditorUtility.SetDirty(family);
@@ -183,7 +183,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
 
         public static AvmpLayer AddLayer(AvatarModule m)
         {
-            Undo.RecordObject(m, "AVMP: レイヤーを追加");
+            Undo.RecordObject(m, "AVMP: Layer を追加");
             var l = new AvmpLayer();
             m.layers.Add(l);
             EditorUtility.SetDirty(m);
@@ -193,7 +193,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
         public static void SetLayer(AvatarModule m, AvmpLayer l, VRCAvatarDescriptor.AnimLayerType type, RuntimeAnimatorController controller, bool matchWriteDefaults)
         {
             if (l.layerType == type && l.controller == controller && l.matchAvatarWriteDefaults == matchWriteDefaults) return;
-            Undo.RecordObject(m, "AVMP: レイヤーを編集");
+            Undo.RecordObject(m, "AVMP: Layer を編集");
             l.layerType = type;
             l.controller = controller;
             l.matchAvatarWriteDefaults = matchWriteDefaults;
@@ -202,7 +202,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
 
         public static void RemoveLayer(AvatarModule m, AvmpLayer l)
         {
-            Undo.RecordObject(m, "AVMP: レイヤーを外す");
+            Undo.RecordObject(m, "AVMP: Layer を除去");
             m.layers.Remove(l);
             EditorUtility.SetDirty(m);
         }
@@ -271,7 +271,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             {
                 var avatars = Object.FindObjectsByType<VRCAvatarDescriptor>(FindObjectsInactive.Include, FindObjectsSortMode.None);
                 if (avatars.Length == 0) return "scene にアバター(VRC Avatar Descriptor)が見つかりません。";
-                if (avatars.Length > 1) return $"アバターが {avatars.Length} 体あります。付けたいアバターに AVMP Variant を手で追加してください。";
+                if (avatars.Length > 1) return $"アバターが {avatars.Length} 体あります。対象のアバターに AVMP Variant を手動で追加してください。";
                 target = avatars[0];
             }
 
@@ -317,7 +317,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 return null;
             }
             var error = AssetDatabase.RenameAsset(path, newName);
-            return string.IsNullOrEmpty(error) ? null : "名前を変えられませんでした: " + error;
+            return string.IsNullOrEmpty(error) ? null : "名前を変更できませんでした: " + error;
         }
 
         public static void SetDescription(AvatarModule m, string description, List<string> tags)
@@ -364,7 +364,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
         /// <summary>Family から Module を外す(共通・全 scene からも外す)。アセットは消さない。</summary>
         public static void RemoveFromLibrary(AvatarFamily family, AvatarModule m)
         {
-            Undo.RecordObject(family, "AVMP: Module をライブラリから外す");
+            Undo.RecordObject(family, "AVMP: Module をライブラリから除去");
             family.modules.RemoveAll(x => x == m);
             family.commonModules.RemoveAll(x => x == m);
             foreach (var v in family.variants)
@@ -407,14 +407,14 @@ namespace MonakaLabo.AVMP.Editor.Windows
         public static void AddCommonModule(AvatarFamily family, AvatarModule m)
         {
             if (m == null || family.commonModules.Contains(m)) return;
-            Undo.RecordObject(family, "AVMP: 共通 Module を追加");
+            Undo.RecordObject(family, "AVMP: 共通 Module を適用");
             family.commonModules.Add(m);
             EditorUtility.SetDirty(family);
         }
 
         public static void RemoveCommonModule(AvatarFamily family, AvatarModule m)
         {
-            Undo.RecordObject(family, "AVMP: 共通 Module を外す");
+            Undo.RecordObject(family, "AVMP: 共通 Module を不適用");
             family.commonModules.Remove(m);
             foreach (var v in family.variants) v.excludedCommon.RemoveAll(x => x == m);
             EditorUtility.SetDirty(family);
@@ -423,14 +423,14 @@ namespace MonakaLabo.AVMP.Editor.Windows
         public static void AddVariantModule(AvatarFamily family, AvmpVariant v, AvatarModule m)
         {
             if (m == null || v.modules.Contains(m)) return;
-            Undo.RecordObject(family, "AVMP: 個別 Module を追加");
+            Undo.RecordObject(family, "AVMP: 個別 Module を適用");
             v.modules.Add(m);
             EditorUtility.SetDirty(family);
         }
 
         public static void RemoveVariantModule(AvatarFamily family, AvmpVariant v, AvatarModule m)
         {
-            Undo.RecordObject(family, "AVMP: 個別 Module を外す");
+            Undo.RecordObject(family, "AVMP: 個別 Module を不適用");
             v.modules.Remove(m);
             EditorUtility.SetDirty(family);
         }

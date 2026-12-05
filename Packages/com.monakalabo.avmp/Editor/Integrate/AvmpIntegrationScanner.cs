@@ -611,7 +611,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 var unused = s.gimmicks.Where(g => g.unused).SelectMany(g => g.parameters).Select(p => p.name).ToList();
                 if (unused.Count > 0)
                 {
-                    s.notes.Add($"未使用の Parameter(FX・Menu・Contact/PhysBone からの参照無し): {string.Join(", ", unused)}");
+                    s.notes.Add($"未使用の Parameter(FX・Menu・Contact/PhysBone からの参照無し。候補から除外): {string.Join(", ", unused)}");
                 }
             }
             var all = result.scenes.SelectMany(s => s.gimmicks).Where(g => !g.unused).ToList();

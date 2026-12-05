@@ -17,7 +17,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
         public List<string> names = new List<string>();
         public bool isCommon;
 
-        public string Label => module != null ? module.name : moveFrom ? $"{itemName}({AvmpMenuOrderModel.PathLabel(fromPath)} から移す)" : itemName;
+        public string Label => module != null ? module.name : moveFrom ? $"{itemName}({AvmpMenuOrderModel.PathLabel(fromPath)} から移動)" : itemName;
 
         public bool Matches(AvmpMenuOrderItem i) =>
             module != null ? i.module == module : i.module == null && i.itemName == itemName && i.moveFrom == moveFrom;
@@ -153,7 +153,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             var rows = Rows(family, v, path);
             var other = index + delta;
             if (index < 0 || index >= rows.Count || other < 0 || other >= rows.Count) return;
-            Undo.RecordObject(family, "AVMP: メニューの並びを変える");
+            Undo.RecordObject(family, "AVMP: Menu の並びを変更");
             var order = Materialize(family, v, path, rows);
             var a = order.items.FindIndex(rows[index].Matches);
             var b = order.items.FindIndex(rows[other].Matches);
@@ -169,7 +169,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
         {
             var rows = Rows(family, v, path);
             if (from == to || from < 0 || from >= rows.Count || to < 0 || to >= rows.Count) return;
-            Undo.RecordObject(family, "AVMP: メニューの並びを変える");
+            Undo.RecordObject(family, "AVMP: Menu の並びを変更");
             var order = Materialize(family, v, path, rows);
             var moving = order.items[order.items.FindIndex(rows[from].Matches)];
             order.items.Remove(moving);
@@ -181,7 +181,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
         /// <summary>別のメニューの項目を、このメニューに移す(最後に足す)。</summary>
         public static void AddMove(AvatarFamily family, AvmpVariant v, string path, string fromPath, string itemName)
         {
-            Undo.RecordObject(family, "AVMP: メニューの項目を移す");
+            Undo.RecordObject(family, "AVMP: Menu の項目を移動");
             var order = Materialize(family, v, path, Rows(family, v, path));
             order.items.RemoveAll(i => i.moveFrom && i.itemName == itemName);
             order.items.Add(new AvmpMenuOrderItem { itemName = itemName, moveFrom = true, fromPath = fromPath ?? "" });
@@ -193,7 +193,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
         {
             var order = Find(family, path);
             if (order == null) return;
-            Undo.RecordObject(family, "AVMP: メニューの項目を移すのをやめる");
+            Undo.RecordObject(family, "AVMP: Menu の項目の移動を取り消す");
             order.items.RemoveAll(i => i.moveFrom && i.itemName == itemName);
             EditorUtility.SetDirty(family);
         }
@@ -201,7 +201,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
         /// <summary>並びを消す(ヒエラルキーの順に戻る)。移す項目も消える。</summary>
         public static void Clear(AvatarFamily family, string path)
         {
-            Undo.RecordObject(family, "AVMP: メニューの並びを消す");
+            Undo.RecordObject(family, "AVMP: Menu の並びを削除");
             family.menuOrders.RemoveAll(o => (o.path ?? "") == (path ?? ""));
             EditorUtility.SetDirty(family);
         }

@@ -40,9 +40,9 @@ namespace MonakaLabo.AVMP
     [Serializable]
     public class AvmpMenuEntry
     {
-        [Tooltip("差し込む Slot。空なら targetPath で指定した階層に入れる")]
+        [Tooltip("Slot。空欄なら targetPath で指定した階層に入れる")]
         public string slotId;
-        [Tooltip("slotId が空のとき: アバターのメニューの階層をメニュー名で指定(例: texture/sub)。空ならルート")]
+        [Tooltip("slotId が空欄の時: アバターの Menu の階層を Menu 名で指定(texture/sub など)。空欄ならルート")]
         public string targetPath;
         public VRCExpressionsMenu menu;
     }
@@ -54,11 +54,11 @@ namespace MonakaLabo.AVMP
     [Serializable]
     public class AvmpMenuRetarget
     {
-        [Tooltip("Menu Installer が付いているオブジェクトの、Prefab のルートからのパス(空ならルート)")]
+        [Tooltip("Menu Installer が付いている GameObject の、Prefab のルートからのパス(空欄ならルート)")]
         public string installerPath;
-        [Tooltip("同じオブジェクトに Menu Installer が複数あるときの番号")]
+        [Tooltip("同じ GameObject に Menu Installer が複数ある時の番号")]
         public int installerIndex;
-        [Tooltip("入れ先のメニューの階層(サブメニューの名前を / で区切る。空ならルート)")]
+        [Tooltip("配置先の Menu の階層(Sub Menu の名前を / で区切る。空欄ならルート)")]
         public string targetPath;
     }
 
@@ -70,11 +70,11 @@ namespace MonakaLabo.AVMP
     public class AvmpMenuOrderItem
     {
         public AvatarModule module;
-        [Tooltip("Module ではない項目の名前(module が空のとき)")]
+        [Tooltip("Module ではない項目の名前(module が空欄の時)")]
         public string itemName;
-        [Tooltip("別のメニューから移してくる項目か")]
+        [Tooltip("別の Menu から移動してくる項目か")]
         public bool moveFrom;
-        [Tooltip("moveFrom のとき、もとのメニューの階層(サブメニューの名前を / で区切る。空ならルート)")]
+        [Tooltip("moveFrom の時、元の Menu の階層(Sub Menu の名前を / で区切る。空欄ならルート)")]
         public string fromPath;
     }
 
@@ -82,7 +82,7 @@ namespace MonakaLabo.AVMP
     [Serializable]
     public class AvmpMenuOrder
     {
-        [Tooltip("並べるメニューの階層(サブメニューの名前を / で区切る。空ならルート)")]
+        [Tooltip("並べ替える Menu の階層(Sub Menu の名前を / で区切る。空欄ならルート)")]
         public string path;
         public List<AvmpMenuOrderItem> items = new List<AvmpMenuOrderItem>();
     }
@@ -102,7 +102,7 @@ namespace MonakaLabo.AVMP
         public string id;
         public string displayName;
         public VRCExpressionsMenu menu;
-        [Tooltip("このSlotが入っている親Slot(空ならルート扱い)")]
+        [Tooltip("この Slot が入っている親 Slot(空欄ならルート扱い)")]
         public string parentSlotId;
     }
 
@@ -115,7 +115,7 @@ namespace MonakaLabo.AVMP
         public float defaultValue;
         public bool overrideSaved;
         public bool saved;
-        [Tooltip("共通パラメータをこのバリアントだけローカル専用にする等。他人から見た挙動が変わる")]
+        [Tooltip("共通 Parameter をこの Variant だけ Local 専用にする等。自分以外が見た挙動が変わる")]
         public bool overrideSynced;
         public bool synced;
     }

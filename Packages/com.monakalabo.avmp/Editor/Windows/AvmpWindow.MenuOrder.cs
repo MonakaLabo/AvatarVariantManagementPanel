@@ -24,9 +24,9 @@ namespace MonakaLabo.AVMP.Editor.Windows
 
         void DrawMenuOrders(AvmpVariant v)
         {
-            Section("メニューの並び",
-                "同じメニューに入る Module の順番です。左の ≡ をドラッグして動かします。並びは Family で 1 つで、scene ではその scene に入っているものだけを出します。" +
-                "ビルドのときに当てるので、再生成は要りません。Module ではない項目は、scene が開いていれば出ます(VRCFury が足すものは、一度ビルドすると出てきます)。");
+            Section("Menu の並び",
+                "同じ Menu に入る Module の順番です。左の ≡ をドラッグして並び順(時計回り)を変更します。並び順は Family で 1 つのみで、scene ではその scene に適用されている項目だけを抜き出して表示します。" +
+                "ビルド時に適用するので、再生成は不要です。Module ではない項目は、scene が開いていれば表示されます(VRCFury が追加するものは、一度ビルドすると表示されます)。");
 
             // 作り直すのは、初回・対象が変わったとき・1 秒おき(Layout のときだけ)
             // ドラッグ中(hotControl があるとき)は作り直さない(リストが入れ替わるとドラッグが切れる)
@@ -40,7 +40,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             }
             if (_menuOrderCache.Count == 0)
             {
-                Text("並べるメニューはありません(複数の Module が入るメニューがない)。", EditorStyles.wordWrappedMiniLabel);
+                Text("並べ替える Menu はありません(複数の Module が入る Menu が無い)。", EditorStyles.wordWrappedMiniLabel);
                 return;
             }
 
@@ -53,15 +53,15 @@ namespace MonakaLabo.AVMP.Editor.Windows
                     using (new EditorGUILayout.HorizontalScope())
                     {
                         var items = rows.Sum(r => r.names.Count);
-                        Text($"{AvmpMenuOrderModel.PathLabel(path)}  ({items} 項目{(items > 8 ? "。8 個を超えるので「次へ」でページに分かれます" : "")})", EditorStyles.boldLabel);
+                        Text($"{AvmpMenuOrderModel.PathLabel(path)}  ({items} 項目{(items > 8 ? "。8 個を超える為「次へ」でページが分かれます" : "")})", EditorStyles.boldLabel);
                         GUILayout.FlexibleSpace();
-                        if (GUILayout.Button(new GUIContent("+ 移す…", "ほかのメニューにある項目(開いている scene と、前回のビルドで見えたもの)を、このメニューに移します"), EditorStyles.miniButton, GUILayout.Width(60)))
+                        if (GUILayout.Button(new GUIContent("+ 移動…", "他の Menu にある項目(開いている scene と、前回のビルドで検知された項目)を、この Menu に移動します"), EditorStyles.miniButton, GUILayout.Width(60)))
                         {
                             ShowMoveMenu(v, path);
                         }
                         using (new EditorGUI.DisabledScope(!ordered))
                         {
-                            if (GUILayout.Button(new GUIContent("並びを消す", "ヒエラルキーの順(並べ替えない)に戻します。移す項目も消えます"), EditorStyles.miniButton, GUILayout.Width(70)))
+                            if (GUILayout.Button(new GUIContent("並びを削除", "並びを Hierarchy の順に戻します。移動した項目も元に戻ります。"), EditorStyles.miniButton, GUILayout.Width(70)))
                             {
                                 AvmpMenuOrderModel.Clear(family, path);
                                 _menuOrderCache = null;
@@ -69,7 +69,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
                             }
                         }
                     }
-                    if (!ordered) Text("まだ並びを決めていません(ヒエラルキーの順)。動かすと、この順で決まります。", EditorStyles.miniLabel);
+                    if (!ordered) Text("まだ並びを変更していません(Hierarchy の順)。", EditorStyles.miniLabel);
 
                     MenuOrderList(v, path, rows).DoLayoutList();
                 }
@@ -109,7 +109,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             var shown = AvmpMenuOrderModel.Plain(r.names.Count > 0 ? string.Join(", ", r.names) : r.module != null ? r.module.name : r.itemName);
             var detail = r.module != null && (r.names.Count > 1 || r.names[0] != r.module.name) ? " — " + string.Join(", ", r.names) : "";
             EditorGUI.LabelField(label, new GUIContent(shown, AvmpMenuOrderModel.Plain($"{r.Label}{detail}") + $"\n{kind}"));
-            if (r.moveFrom && GUI.Button(new Rect(rect.xMax - 20, rect.y, 20, rect.height), new GUIContent("×", "移すのをやめる"), EditorStyles.miniButton))
+            if (r.moveFrom && GUI.Button(new Rect(rect.xMax - 20, rect.y, 20, rect.height), new GUIContent("×", "移動を取り消す"), EditorStyles.miniButton))
             {
                 AvmpMenuOrderModel.RemoveMove(family, path, r.itemName);
                 _menuOrderCache = null;
@@ -123,7 +123,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             var candidates = AvmpMenuOrderModel.MoveCandidates(family, v, path);
             if (candidates.Count == 0)
             {
-                menu.AddDisabledItem(new GUIContent("移せる項目がありません(scene を開くか、一度ビルドすると出てきます)"));
+                menu.AddDisabledItem(new GUIContent("移動できる項目がありません(scene を開くか、一度ビルドすると表示されます)"));
             }
             foreach (var (from, name) in candidates)
             {
