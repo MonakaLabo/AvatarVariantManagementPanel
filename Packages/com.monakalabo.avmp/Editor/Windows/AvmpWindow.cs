@@ -382,7 +382,11 @@ namespace MonakaLabo.AVMP.Editor.Windows
         /// <summary>Menu Slot(メニューの差し込み口)の一覧と編集。</summary>
         void DrawSlotEditor()
         {
-            Text("Menu Slot", EditorStyles.boldLabel);
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                Text("Menu Slot", EditorStyles.boldLabel);
+                AvmpManual.Button(AvmpManual.Menu);
+            }
             Text(new GUIContent("Module の Menu の配置先にする Menu に名前を付けておくものです。", "Menu の階層を指定する方法も利用できます。"), EditorStyles.wordWrappedMiniLabel);
             var slots = family.menuSlots;
             foreach (var s in slots.ToList())

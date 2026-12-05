@@ -27,7 +27,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             // 仕組み(並びは Family で 1 つ・scene では抜き出し・Module ではない項目)は docs/manual/Menu.md に書く
             Section("Menu の並び",
                 "左の ≡ をドラッグして並び順(時計回り)を変更します。",
-                "同じ Menu に入る Module の順番です。ビルド時に適用するので、再生成は不要です。");
+                "同じ Menu に入る Module の順番です。ビルド時に適用するので、再生成は不要です。", AvmpManual.Menu);
 
             // 作り直すのは、初回・対象が変わったとき・1 秒おき(Layout のときだけ)
             // ドラッグ中(hotControl があるとき)は作り直さない(リストが入れ替わるとドラッグが切れる)

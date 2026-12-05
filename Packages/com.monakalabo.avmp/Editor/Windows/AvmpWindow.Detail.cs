@@ -134,10 +134,15 @@ namespace MonakaLabo.AVMP.Editor.Windows
         }
 
         /// <param name="tip">見出しと説明にカーソルを乗せると出す補足(画面に常に出すほどではない説明)</param>
-        static void Section(string title, string note = null, string tip = null)
+        /// <param name="manual">見出しの右に「?」を出して開くマニュアルのページ(AvmpManual の定数)</param>
+        static void Section(string title, string note = null, string tip = null, string manual = null)
         {
             EditorGUILayout.Space(8);
-            Text(new GUIContent(title, tip), EditorStyles.boldLabel);
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                Text(new GUIContent(title, tip), EditorStyles.boldLabel);
+                if (manual != null) AvmpManual.Button(manual);
+            }
             var line = GUILayoutUtility.GetRect(0, 1, GUILayout.ExpandWidth(true));
             if (Event.current.type == EventType.Repaint) EditorGUI.DrawRect(line, Divider);
             if (!string.IsNullOrEmpty(note)) Text(new GUIContent(note, tip), EditorStyles.wordWrappedMiniLabel);
@@ -240,7 +245,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 SelectedVariant != null ? $"{SceneName(SelectedVariant)} を開いている時は、animation の対象の GameObject があるか確認します。" : "一覧で scene のカードを選んでから開くと、その scene に animation の対象の GameObject があるか確認します。");
             DrawLayerEntries(m, SelectedVariant);
 
-            Section($"Menu({info.MenuLabel})", "Module の Menu の配置先。");
+            Section($"Menu({info.MenuLabel})", "Module の Menu の配置先。", manual: AvmpManual.Menu);
             DrawMenuEntries(m);
         }
 
@@ -253,7 +258,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 EditorStyles.wordWrappedMiniLabel);
 
             Section("Base", "アバターの土台になる FX / Menu / Parameters。",
-                "「Descriptor のまま」では各 scene のアバターの設定をそのまま使用します。「Base で差し替える」ではビルド時にここで指定したものに差し替えます。");
+                "「Descriptor のまま」では各 scene のアバターの設定をそのまま使用します。「Base で差し替える」ではビルド時にここで指定したものに差し替えます。", AvmpManual.Base);
             EditorGUI.BeginChangeCheck();
             AvmpBaseMode mode;
             RuntimeAnimatorController fx, gesture, action;
@@ -275,7 +280,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 Text("「Descriptor のまま」では、上の FX / Gesture / Action / Menu / Parameters はビルドに使用しません。", EditorStyles.wordWrappedMiniLabel);
             }
 
-            Section("Base の Parameters");
+            Section("Base の Parameters", manual: AvmpManual.Base);
             if (family.baseParameters == null)
             {
                 Text(new GUIContent("未設定です。", family.baseMode == AvmpBaseMode.UseDescriptor
@@ -300,12 +305,16 @@ namespace MonakaLabo.AVMP.Editor.Windows
             Text(SceneName(v), EditorStyles.boldLabel);
             _sceneBits.TryGetValue(v, out var bits);
             var uncounted = v.UncountedBits;
-            Text(uncounted.HasValue
-                    ? new GUIContent($"Parameters: 推定 {AvmpValidator.EstimateSyncedBits(bits.total, v)} / {AvmpValidator.MaxSyncedBits} bits",
-                        $"AVMP の自動集計 {bits.total} + 前回のビルドで集計できなかった {uncounted.Value:+0;-0;0}。うち個別 {bits.individual} bits")
-                    : new GUIContent($"Parameters: 最低 {bits.total} / {AvmpValidator.MaxSyncedBits} bits",
-                        $"VRCFury などがビルド時に追加する分は、一度ビルドするまで不明です。うち個別 {bits.individual} bits"),
-                EditorStyles.wordWrappedMiniLabel);
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                Text(uncounted.HasValue
+                        ? new GUIContent($"Parameters: 推定 {AvmpValidator.EstimateSyncedBits(bits.total, v)} / {AvmpValidator.MaxSyncedBits} bits",
+                            $"AVMP の自動集計 {bits.total} + 前回のビルドで集計できなかった {uncounted.Value:+0;-0;0}。うち個別 {bits.individual} bits")
+                        : new GUIContent($"Parameters: 最低 {bits.total} / {AvmpValidator.MaxSyncedBits} bits",
+                            $"VRCFury などがビルド時に追加する分は、一度ビルドするまで不明です。うち個別 {bits.individual} bits"),
+                    EditorStyles.wordWrappedMiniLabel);
+                AvmpManual.Button(AvmpManual.SyncedBits);
+            }
             if (uncounted.HasValue) Text($"前回のビルド結果({v.lastBuildAt}): {v.lastBuildBits} bits", EditorStyles.miniLabel);
 
             Section("scene");
