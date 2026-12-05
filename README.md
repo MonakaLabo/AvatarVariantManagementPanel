@@ -1,6 +1,6 @@
 # AVMP — Avatar Variant Management Panel
 
-同じ VRChat アバターの「衣装違い」改変を、**共通 / 個別** のパラメータ・メニュー・FX レイヤーに分けて一元管理するツールです。
+同じ VRChat アバターの「衣装違い」改変を、**共通 / 個別** の Parameter・Menu・FX の Layer に分けて一元管理するツールです。
 定義はアセットにまとめ、ビルド時に [NDMF](https://github.com/bdunderscore/ndmf) + [Modular Avatar](https://modular-avatar.nadena.dev/) で非破壊に合成します。
 
 > 開発中(v0.9)。
