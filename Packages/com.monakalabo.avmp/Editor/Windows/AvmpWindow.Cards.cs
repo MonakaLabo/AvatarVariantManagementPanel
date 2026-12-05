@@ -132,7 +132,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 if (duplicate) bpStyle.normal.textColor = Red;
                 var bp = string.IsNullOrEmpty(v.blueprintCheckedAt) ? "Blueprint ID: 未確認"
                     : string.IsNullOrEmpty(v.knownBlueprintId) ? "Blueprint ID: 未割り当て"
-                    : (duplicate ? "⚠ 重複: " : "Blueprint ID: ") + v.knownBlueprintId;
+                    : (duplicate ? "重複: " : "Blueprint ID: ") + v.knownBlueprintId;
                 GUI.Label(new Rect(x, r.y + 4 + LineH * 2, w, LineH), new GUIContent(bp, string.IsNullOrEmpty(v.knownBlueprintId) ? "右クリック →「Blueprint ID を確認」" : v.knownBlueprintId), bpStyle);
                 // 編集用 scene の状態
                 var regen = _needsRegenerate.Contains(v);
@@ -534,7 +534,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             var nameW = badge != null ? w - 34 : w;
             var nameStyle = new GUIStyle(EditorStyles.boldLabel);
             if (info.duplicateName) nameStyle.normal.textColor = Red;
-            GUI.Label(new Rect(x, y, nameW, LineH), new GUIContent((info.duplicateName ? "⚠ " : "") + info.name,
+            GUI.Label(new Rect(x, y, nameW, LineH), new GUIContent(info.name,
                 info.duplicateName ? "同じ名前の Module が他にもあります" : m.description), nameStyle);
             if (badge != null) GUI.Label(new Rect(x + w - 32, y, 32, LineH), new GUIContent(badge, included ? "全 scene に適用される共通の Module。除去するとこの scene で除外します" : "共通の Module を、この scene だけ除外しています。"), EditorStyles.miniBoldLabel);
             y += LineH;

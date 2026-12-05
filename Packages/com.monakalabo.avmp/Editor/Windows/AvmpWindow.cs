@@ -387,7 +387,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             {
                 var count = d.baseCount < 0 ? $"? + {d.AddedCount}" : $"{d.Total} / {AvmpValidator.MaxMenuControls}";
                 var label = $"{new string(' ', d.depth * 4)}{d.label}  ({count})";
-                Text(d.Over ? "⚠ " + label + " 1 階層 8 個まで" : label, d.Over ? red : EditorStyles.boldLabel);
+                Text(d.Over ? label + " 1 階層 8 個まで" : label, d.Over ? red : EditorStyles.boldLabel);
                 if (d.baseCount > 0) Text($"{new string(' ', d.depth * 4 + 4)}元からある項目 {d.baseCount}", EditorStyles.miniLabel);
                 foreach (var (module, menu) in d.added)
                 {
@@ -488,7 +488,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
                     }
                     var summary = $"{layers.Count} Layer / {layers.SelectMany(x => x.clips).Distinct().Count()} animation";
                     var tip = "Layer と animation の一覧が表示されます";
-                    if (missing != null) summary += missing.Count == 0 ? " / パス OK" : $" / ⚠ パス不明 {missing.Count}";
+                    if (missing != null) summary += missing.Count == 0 ? " / パス OK" : $" / パス不明 {missing.Count}";
                     else if (v != null) tip += "。scene を開くと、animation の対象の GameObject がアバターにあるか確認します";
                     if (missing != null && missing.Count > 0) tip = $"animation {missing.Count} 個に、アバターに無い GameObject のパスがあります";
                     var openKey = $"{m.GetInstanceID()}/{l.controller.GetInstanceID()}";
@@ -521,7 +521,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
                                     if (missing != null && missing.TryGetValue(clip, out var paths))
                                     {
                                         var shown = string.Join(", ", paths.Take(3)) + (paths.Count > 3 ? $" ほか {paths.Count - 3} 個" : "");
-                                        EditorGUI.LabelField(rect, new GUIContent($"⚠ {clip.name}: 不明 {shown}", string.Join("\n", paths)), EditorStyles.miniLabel);
+                                        EditorGUI.LabelField(rect, new GUIContent($"{clip.name}: 不明 {shown}", string.Join("\n", paths)), EditorStyles.miniLabel);
                                     }
                                     else EditorGUI.LabelField(rect, clip.name, EditorStyles.miniLabel);
                                     HandlePing(rect, clip);
