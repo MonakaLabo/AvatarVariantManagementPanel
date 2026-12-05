@@ -117,6 +117,7 @@ function checks(orig, text) {
   if (/　/.test(text)) res.push(["warn", "全角スペースがあります"]);
   if (/ {2,}/.test(text) && !/ {2,}/.test(orig)) res.push(["info", "半角スペースが 2 つ続いています"]);
   if (FULLWIDTH_ALNUM.test(text)) res.push(["info", "全角の英数字があります"]);
+  if (/[｡､｢｣･]/.test(text)) res.push(["warn", "半角の句読点・かっこ(｡､｢｣･)があります"]);
   // かっこ
   for (const [o, c] of [["(", ")"], ["(", ")"], ["「", "」"], ["『", "』"], ["[", "]"]]) {
     const no = text.split(o).length - 1, nc = text.split(c).length - 1;
@@ -457,6 +458,24 @@ function sideTerms() {
   return html;
 }
 const VARIANTS = [["よい", "良い"], ["できる", "出来る"], ["ください", "下さい"], ["とき", "時"], ["こと", "事"], ["ため", "為"], ["など", "等"], ["ない", "無い"], ["ある", "有る"], ["分かる", "わかる", "判る"], ["すべて", "全て"], ["いったん", "一旦"], ["まだ", "未だ"], ["もう一度", "もういちど", "再度"], ["見つかりません", "見つからない"], ["scene", "シーン"], ["Module", "モジュール"], ["Prefab", "プレハブ"], ["ビルド", "Build"], ["…", "..."], ["(", "("], [")", ")"], ["・", "/"]];
+function countIn(from) {
+  let n = 0, items = 0;
+  if (!from) return { n, items };
+  for (const u of UNITS) { const t = entry(u.id).text; if (!t) continue; const k = t.split(from).length - 1; if (k) { n += k; items++; } }
+  return { n, items };
+}
+function replaceAll(pairs) {
+  let n = 0;
+  for (const u of UNITS) {
+    const e = entry(u.id);
+    if (!e.text) continue;
+    let t = e.text;
+    for (const [a, b] of pairs) t = t.split(a).join(b);
+    if (t !== e.text) { state.entries[u.id] = Object.assign({}, e, { text: t }); n++; }
+  }
+  save(); renderAll();
+  return n;
+}
 function sideRules() {
   const written = UNITS.map(u => entry(u.id).text).filter(Boolean);
   let html = `<div class="side-h">自分の表記ルール</div>
@@ -475,6 +494,12 @@ function sideRules() {
       <div class="row">${counts.map(([w]) => `<button data-prefer="${esc(w)}" data-group="${esc(v.join("|"))}">「${esc(w)}」に揃える(ルールにする)</button>`).join("")}</div></div>`;
   }
   if (!any) html += `<div class="note">今のところ揺れはありません。</div>`;
+  const half = { n: ["｡", "､", "｢", "｣", "･"].reduce((a, ch) => a + countIn(ch).n, 0) };
+  html += `<div class="side-h">書いた文をまとめて置き換える</div>
+    <div class="note" style="margin:0 0 8px">書いた文(すべてのファイル)の中の字をまとめて置き換えます。元の文は変わりません。</div>
+    <button id="fixHalf"${half.n ? "" : " disabled"}>半角の ｡､｢｣･ を全角の 。、「」・ にする(${half.n} か所)</button>
+    <div class="rule" style="margin-top:8px"><input id="repFrom" placeholder="この字を"> → <input id="repTo" placeholder="この字に"></div>
+    <div class="row"><span id="repCount" class="note" style="margin:0"></span> <button id="repDo">置き換える</button></div>`;
   return html;
 }
 function sideStats() {
@@ -518,6 +543,24 @@ function bindSide(body) {
     for (const from of b.dataset.group.split("|")) if (from !== to && !state.rules.some(r => r.from === from)) state.rules.push({ from, to });
     save(); renderSide(); renderChecks(current(), fromEdit($("#newText").value));
   };
+  const fh = body.querySelector("#fixHalf");
+  if (fh) fh.onclick = () => {
+    if (!confirm("書いた文の中の半角の ｡､｢｣･ を、全角の 。、「」・ に置き換えます。よろしいですか?")) return;
+    const n = replaceAll([["｡", "。"], ["､", "、"], ["｢", "「"], ["｣", "」"], ["･", "・"]]);
+    alert(`${n} 項目を置き換えました。`);
+  };
+  const rf = body.querySelector("#repFrom"), rt = body.querySelector("#repTo"), rc = body.querySelector("#repCount");
+  if (rf) {
+    const upd = () => { const c = countIn(rf.value); rc.textContent = rf.value ? `${c.items} 項目・${c.n} か所` : ""; };
+    rf.oninput = upd; upd();
+    body.querySelector("#repDo").onclick = () => {
+      const c = countIn(rf.value);
+      if (!rf.value || !c.n) return;
+      if (!confirm(`書いた文の中の「${rf.value}」を「${rt.value}」に置き換えます(${c.items} 項目・${c.n} か所)。よろしいですか?`)) return;
+      const n = replaceAll([[rf.value, rt.value]]);
+      alert(`${n} 項目を置き換えました。`);
+    };
+  }
 }
 for (const b of document.querySelectorAll(".tabs button")) b.onclick = () => { tab = b.dataset.tab; renderSide(); };
 
