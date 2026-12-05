@@ -150,7 +150,11 @@ namespace MonakaLabo.AVMP.Editor.Integrate
         void Heading(string title, string instruction)
         {
             EditorGUILayout.Space(4);
-            EditorGUILayout.LabelField(title, new GUIStyle(EditorStyles.boldLabel) { fontSize = 14 }, GUILayout.Height(20));
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                EditorGUILayout.LabelField(title, new GUIStyle(EditorStyles.boldLabel) { fontSize = 14 }, GUILayout.Height(20));
+                MonakaLabo.AVMP.Editor.Windows.AvmpManual.Button(MonakaLabo.AVMP.Editor.Windows.AvmpManual.Integrate);
+            }
             EditorGUILayout.LabelField(instruction, EditorStyles.wordWrappedLabel);
             EditorGUILayout.Space(6);
         }

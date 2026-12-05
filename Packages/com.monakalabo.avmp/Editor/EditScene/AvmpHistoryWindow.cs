@@ -52,7 +52,11 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             }
             if (_backups == null) _backups = AvmpRollback.Backups(family);
 
-            EditorGUILayout.LabelField($"{family.name} の履歴", new GUIStyle(EditorStyles.boldLabel) { fontSize = 14 }, GUILayout.Height(20));
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                EditorGUILayout.LabelField($"{family.name} の履歴", new GUIStyle(EditorStyles.boldLabel) { fontSize = 14 }, GUILayout.Height(20));
+                MonakaLabo.AVMP.Editor.Windows.AvmpManual.Button(MonakaLabo.AVMP.Editor.Windows.AvmpManual.EditScene, "履歴");
+            }
             EditorGUILayout.LabelField("生成・再生成・ロールバックの記録です。項目を開くと中身が見られ、その時点まで戻すことができます(適・不適用の設定と Module のインスタンス。Module の中身や、Module ではない物は戻せません)。", EditorStyles.wordWrappedMiniLabel);
             EditorGUILayout.Space(4);
 
