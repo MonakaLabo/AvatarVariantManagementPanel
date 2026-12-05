@@ -1,18 +1,19 @@
 # 下書き(Claude が T0001〜T0129 の書き換えの傾向をお手本に書いたもの)。ID<TAB>下書き。ない ID は「変えなくてよさそう」。
 # 傾向: 和語→漢語(置く→配置、取り除く→除去、足す→追加、消す→削除、変える→変更、分からない→不明)、ため→為、ない/なし(形容詞)→無い/無し、〜とき→〜時、入れ外し→適・不適用、念押しを削って短く。
+# 用語(2026-12-05): 「素体」は VRChatter の言葉で、服などを取り去った裸の状態のこと。買ったアバターは「アバターのパッケージ」「元のアバター」、改変前から入っている基本の部分は「アバター標準」と書く。
 T0130	AVMP ウィンドウで開く
 T0134	問題は見つかりませんでした。
 T0135	Family を指定し、Variant を1つ以上作成してください。
 T0136	Variant '{idProp.stringValue}' が Family にありません。
-T0140	素体 Prefab({string.Join(", ", prefabs.Take(3))})の FX
+T0140	元のアバターの Prefab({string.Join(", ", prefabs.Take(3))})の FX
 T0141	scene の FX と一致するレイヤー {matchedLayers} / {totalLayers}
 T0142	⚠ {string.Join(", ", usedByScenes)} のアバターが直接使用中(改変済みの可能性大)
 T0143	どの scene のアバターにも直接は付いていません
-T0144	アバターの元の素体 Prefab が見つかりませんでした(アバターが Prefab ではない可能性があります)。素体のパッケージに入っている FX を手動で指定してください。
-T0145	素体のフォルダに FX が見つかりませんでした。素体のパッケージに入っている FX を手動で指定してください。
+T0144	scene のアバターの元になった Prefab が見つかりませんでした(アバターが Prefab ではない可能性があります)。アバターのパッケージに入っている FX を手動で指定してください。
+T0145	アバターのパッケージのフォルダに FX が見つかりませんでした。アバターのパッケージに入っている FX を手動で指定してください。
 T0146	おすすめできる FX が見つかりませんでした。下の候補の説明を見て選択してください。
 T0149	移行するものを選択
-T0152	素体に最初から入っているもの。移行せず、アバターの Descriptor に残します。
+T0152	アバターに最初から入っているもの。移行せず、アバターの Descriptor に残します。
 T0153	全 scene に同じ中身があるもの。全 scene 共通の Module にします。
 T0155	2つ以上の scene に同じ中身があるもの。それらの scene で共有する Module にします。
 T0156	1つの scene にだけあるもの。その scene 専用の Module にします。
@@ -22,24 +23,24 @@ T0162	AVMP ウィンドウの「統合開始」から開いてください。
 T0165	次へ: 移行するものを選択
 T0166	次へ: 内容の確認
 T0168	ステップ 1 / 4  準備
-G0169	scene ごとに改変したアバターを、AVMP の管理に移行します。各 scene のアバターを確認し、全 scene で同じギミックは共通 Module に、一部の scene にだけあるギミックは scene ごとの Module にまとめます。\nまず、対象の scene と、比較の基準になる素体の FX を確認してください。
+G0169	scene ごとに改変したアバターを、AVMP の管理に移行します。各 scene のアバターを確認し、全 scene で同じギミックは共通 Module に、一部の scene にだけあるギミックは scene ごとの Module にまとめます。\nまず、対象の scene と、比較の基準になるアバター標準の FX を確認してください。
 T0172	scene を2つ以上追加してください(AVMP ウィンドウ左下の「+ scene」)。
-G0174	どこまでを「素体」としてアバターに残すかの基準です。この FX に入っているレイヤー(表情・耳・AFK など)は、全 scene でアバターにそのまま残します。入っていないもの(衣装の切替や追加したギミック)は、Module に切り出して scene ごとに管理します。
-G0176	選び方: 素体のパッケージに、衣装の切替を含まない「改変ベース用」の FX(着せ替え用・Kisekae など)があれば、それを選択してください。衣装の切替まで入った「全部入り」の FX を選ぶと、衣装の切替も素体扱いになり、scene ごとの衣装の違いを Module で管理しにくくなります。アバターに付けて改変した FX は選ばないでください。\n下の候補の「これを使う」で選択できます。
+G0174	どこまでを「アバター標準」としてアバターに残すかの基準です。この FX に入っているレイヤー(表情・耳・AFK など)は、全 scene でアバターにそのまま残します。入っていないもの(衣装の切替や追加したギミック)は、Module に切り出して scene ごとに管理します。
+G0176	選び方: アバターのパッケージに、衣装の切替を含まない「改変ベース用」の FX(着せ替え用・Kisekae など)があれば、それを選択してください。衣装の切替まで入った「全部入り」の FX を選ぶと、衣装の切替もアバター標準扱いになり、scene ごとの衣装の違いを Module で管理しにくくなります。アバターに付けて改変した FX は選ばないでください。\n下の候補の「これを使う」で選択できます。
 T0179	スキャンでは何も変更しません。閉じている scene は一時的に開いて確認し、すぐに閉じます。
-T0181	素体の FX を検索しています…
+T0181	アバター標準の FX を検索しています…
 T0182	候補を検索
 T0183	再検索
-T0184	各 scene のアバターの元の素体 Prefab のフォルダから、FX を検索します(何も変更しません)
+T0184	各 scene のアバターの元になった Prefab があるフォルダ(アバターのパッケージ)から、FX を検索します(何も変更しません)
 T0188	他 {_fxSearch.candidates.Count - 5} 個(当てはまりが低いもの)
-T0189	空欄のままでも進めますが、その場合は素体の元 Prefab の FX を基準にします。それが改変済みだったり、衣装の切替まで入った版だったりすると、正しく判定できません。
+T0189	空欄のままでも進めますが、その場合は元のアバターの Prefab の FX を基準にします。それが改変済みだったり、衣装の切替まで入った版だったりすると、正しく判定できません。
 G0191	各 scene のアバターから見つけたギミックを、移行先ごとにまとめました。ここではまだ何も変更しません。「確認が必要なもの」があれば目を通してから、「次へ」を押してください。
 T0193	{s.variantLabel}: {s.error}(この scene は対象外になります)
-G0195	● 共通 Module にするもの: {common} 個 — 全 scene で使用します\n● scene ごとの Module にするもの: {perScene} 個 — 使用する scene にだけ適用します\n● そのまま残すもの(Base): {keep} 個 — 素体に最初から入っている為、アバターに残します\n● 移行できないもの: {blocked} 個 — 今のまま scene に残ります\n● 対象外(衣装 Prefab、VRCFury など): 変更せず scene に残します
+G0195	● 共通 Module にするもの: {common} 個 — 全 scene で使用します\n● scene ごとの Module にするもの: {perScene} 個 — 使用する scene にだけ適用します\n● そのまま残すもの(Base): {keep} 個 — アバターに最初から入っている為、アバターに残します\n● 移行できないもの: {blocked} 個 — 今のまま scene に残ります\n● 対象外(衣装 Prefab、VRCFury など): 変更せず scene に残します
 T0201	▶ を押すと中身と詳しい理由が表示されます。
-G0204	右の列: scene ごとの有無(✔ = その scene にある、— = 無い)\n[Prefab]: MA 対応の Prefab / [シーン内MA]: Prefab になっていない MA のギミック / 印無し: アバターの FX・メニュー・パラメータにあったもの\n⚠ 同名で中身違いあり: 同じ名前で中身が違うものが別にあります。別々の Module になります\n⚠ 一部の scene で削除済み: 素体に最初からあるが、一部の scene で削除してあるもの。共通 Module にして、削除してある scene では不適用にします\n✖ 移行できません: そのままでは Module にできないもの。scene に残ります
+G0204	右の列: scene ごとの有無(✔ = その scene にある、— = 無い)\n[Prefab]: MA 対応の Prefab / [シーン内MA]: Prefab になっていない MA のギミック / 印無し: アバターの FX・メニュー・パラメータにあったもの\n⚠ 同名で中身違いあり: 同じ名前で中身が違うものが別にあります。別々の Module になります\n⚠ 一部の scene で削除済み: アバターに最初からあるが、一部の scene で削除してあるもの。共通 Module にして、削除してある scene では不適用にします\n✖ 移行できません: そのままでは Module にできないもの。scene に残ります
 T0209	移行できません:
-T0210	素体に最初からありますが、{string.Join(", ", Missing(c).Select(s => s.variantLabel))} では削除してあります。共通 Module にして、その scene では不適用にします。
+T0210	アバターに最初からありますが、{string.Join(", ", Missing(c).Select(s => s.variantLabel))} では削除してあります。共通 Module にして、その scene では不適用にします。
 T0211	同じ名前で中身が違うものがあります({string.Join(" / ", others.Select(o => string.Join(",", o.members.Keys.Select(Label))))})。別々の Module になります。
 T0213	ステップ 3 / 4  移行するものを選択
 G0214	チェックを付けたものを Module に移行します。最初は移行できるもの全てにチェックが付いているので、迷ったらそのままで構いません。チェックを外したものは、今のまま scene に残ります。(Base はアバターに残る為、ここには表示されません)
@@ -81,16 +82,16 @@ T0295	scene を開けませんでした: {e.Message}
 T0296	scene にアバター(VRC Avatar Descriptor)が見つかりません。
 T0297	アバターが {avatars.Length} 体あります。対象のアバターに AVMP Variant を付けてください。
 T0298	(名前無し)
-T0300	素体の元 Prefab の FX が見つからない為、Base の判定をしていません。Family の Base FX に、素体に付属する未改変の FX を設定すると判定できます。
-T0301	scene によって素体の元 Prefab の FX が異なる({string.Join(", ", originals.Select(o => o.name))})為、Base の判定をしていません。Family の Base FX を設定してください。
-T0302	{string.Join(", ", users)} のアバターが、素体の元 Prefab の FX「{originals[0].name}」をそのまま使っています。改変で書き換わっている可能性がある為、Base の判定をしていません。素体に付属する未改変の FX を Family の Base FX に設定すると判定できます。
+T0300	元のアバターの Prefab の FX が見つからない為、Base の判定をしていません。Family の Base FX に、アバターのパッケージに付属する未改変の FX を設定すると判定できます。
+T0301	scene によって元のアバターの Prefab の FX が異なる({string.Join(", ", originals.Select(o => o.name))})為、Base の判定をしていません。Family の Base FX を設定してください。
+T0302	{string.Join(", ", users)} のアバターが、元のアバターの Prefab の FX「{originals[0].name}」をそのまま使っています。改変で書き換わっている可能性がある為、Base の判定をしていません。アバターのパッケージに付属する未改変の FX を Family の Base FX に設定すると判定できます。
 T0304	衣装 Prefab(対象外・scene に残す): {go.name}
-T0305	素体などの Prefab の一部の為、Prefab として保存できません
+T0305	元のアバターなどの Prefab の一部の為、Prefab として保存できません
 T0306	別の Prefab の中にあります
 T0308	scene 内の別オブジェクトと直接参照し合っている為、Prefab にすると参照が切れます: 
 T0309	 他{all.Count - 3}件
 T0310	FX のレイヤー番号を指定する Animator Layer Control があります({string.Join(", ", found.Distinct())})。適用するとレイヤー番号がずれる為、適用後に動作を確認してください。
-T0312	衣装・素体に付いた MA コンポーネント(対象外・scene に残す): {string.Join(", ", kinds)}
+T0312	衣装・アバター本体に付いた MA コンポーネント(対象外・scene に残す): {string.Join(", ", kinds)}
 T0313	未使用のパラメータ(FX・メニュー・Contact/PhysBone から参照無し。候補から除外): {string.Join(", ", unused)}
 T0314	種類が異なる({ga.kind} / {gb.kind})
 T0315	パラメータ {n} がこちらにだけある
@@ -192,7 +193,7 @@ T0507	アバターに合成する Animator Controller。{SceneName(SelectedVaria
 T0508	アバターに合成する Animator Controller。一覧で scene のカードを選んでから開くと、その scene に animation の対象のオブジェクトがあるか確認します。
 T0510	全 scene に適用される部分です。Parameters: {_commonBits} / {AvmpValidator.MaxSyncedBits} bits、共通の Module {family.commonModules.Count(m => m != null)} 個。
 T0511	アバターの土台になる FX / Menu / Parameters。「Descriptor のまま」なら各 scene のアバターの設定をそのまま使い、「Base で差し替える」ならビルド時にここで指定したものに差し替えます。
-T0515	「Descriptor のまま」では、上の FX / Gesture / Action / Menu / Parameters はビルドに使用しません。統合では、FX と Parameters を素体の基準(アバターに残すもの)として使用します。
+T0515	「Descriptor のまま」では、上の FX / Gesture / Action / Menu / Parameters はビルドに使用しません。統合では、FX と Parameters をアバター標準の基準(アバターに残すもの)として使用します。
 T0517	未設定です。各 scene のアバターの Descriptor の Parameters を使用します(scene のカードの詳細で確認できます)。
 T0518	未設定です。「Base で差し替える」でも、Parameters は各 scene の Descriptor のものを使用します。
 T0519	Parameters: 推定 {AvmpValidator.EstimateSyncedBits(bits.total, v)} / {AvmpValidator.MaxSyncedBits} bits(AVMP の自動集計 {bits.total} + 前回のビルドで集計できなかった {uncounted.Value:+0;-0;0}。内、個別 {bits.individual})
@@ -284,3 +285,7 @@ T0675	moveFrom の時、元のメニューの階層(サブメニューの名前�
 T0676	並べ替えるメニューの階層(サブメニューの名前を / で区切る。空欄ならルート)
 T0677	この Slot が入っている親 Slot(空欄ならルート扱い)
 T0678	共通パラメータをこの Variant だけローカル専用にする等。他の人から見た挙動が変わる
+T0151	Base(アバター標準)
+T0173	アバター標準の FX(Base Fx)
+T0299	Base(アバター標準)は Family の Base FX「{baseFx.name}」を基準に判定しました。
+T0303	Base(アバター標準)は、元のアバターの Prefab の FX「{baseFx.name}」を基準に判定しました。
