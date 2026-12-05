@@ -13,9 +13,19 @@ namespace MonakaLabo.AVMP.Editor.Inspector
             var familyProp = serializedObject.FindProperty(nameof(AvmpVariantBinding.family));
             var idProp = serializedObject.FindProperty(nameof(AvmpVariantBinding.variantId));
 
-            EditorGUILayout.PropertyField(familyProp);
-
             var family = familyProp.objectReferenceValue as AvatarFamily;
+            // この scene のカードを選んだ状態で開く(Family のインスペクターと同じボタン)
+            using (new EditorGUI.DisabledScope(family == null))
+            {
+                if (GUILayout.Button("AVMP ウィンドウで開く", GUILayout.Height(28)))
+                {
+                    Windows.AvmpWindow.Open(family, idProp.stringValue);
+                }
+            }
+            EditorGUILayout.Space(4);
+
+            EditorGUILayout.PropertyField(familyProp);
+            family = familyProp.objectReferenceValue as AvatarFamily;
             if (family == null || family.variants.Count == 0)
             {
                 EditorGUILayout.PropertyField(idProp);

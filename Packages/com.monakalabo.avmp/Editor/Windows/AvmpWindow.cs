@@ -62,6 +62,18 @@ namespace MonakaLabo.AVMP.Editor.Windows
             return w;
         }
 
+        /// <summary>Family を開いて、その scene のカードを選んだ状態にする(AVMP Variant のインスペクターから)。</summary>
+        public static AvmpWindow Open(AvatarFamily family, string variantId)
+        {
+            var w = Open(family);
+            if (family != null && family.variants.Any(v => v.id == variantId))
+            {
+                w.commonSelected = false;
+                w.selectedVariantId = variantId;
+            }
+            return w;
+        }
+
         [OnOpenAsset]
         static bool OnOpenAsset(int instanceId, int line)
         {
