@@ -10,9 +10,14 @@ namespace MonakaLabo.AVMP.Editor.Inspector
     {
         public override void OnInspectorGUI()
         {
-            if (GUILayout.Button("AVMP ウィンドウで開く", GUILayout.Height(28)))
+            using (new EditorGUILayout.HorizontalScope())
             {
-                global::MonakaLabo.AVMP.Editor.Windows.AvmpWindow.Open((AvatarFamily)target);
+                if (GUILayout.Button("AVMP ウィンドウで開く", GUILayout.Height(28)))
+                {
+                    global::MonakaLabo.AVMP.Editor.Windows.AvmpWindow.Open((AvatarFamily)target);
+                }
+                // 下の各項目の説明(マニュアルの「データの中身」)
+                Windows.AvmpManual.Button(Windows.AvmpManual.DataReference);
             }
             EditorGUILayout.Space();
             DrawFields();

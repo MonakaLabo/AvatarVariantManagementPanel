@@ -19,17 +19,17 @@ namespace MonakaLabo.AVMP
         public List<AvatarModule> excludedCommon = new List<AvatarModule>();
         public List<AvmpParameterOverride> parameterOverrides = new List<AvmpParameterOverride>();
 
-        [Tooltip("任意。ウィンドウから開くための scene 参照(SceneAsset は Editor 専用なので Object)")]
+        [Tooltip("任意。ウィンドウから開くための scene 参照")]
         public UnityEngine.Object sceneHint;
 
-        [Tooltip("最後に確認した、この scene のアバターの Blueprint ID(重複チェック用。AVMP が自動で更新します)")]
+        [Tooltip("最後に確認した、この scene のアバターの Blueprint ID")]
         public string knownBlueprintId;
         [Tooltip("Blueprint ID を最後に確認した日時(空なら未確認)")]
         public string blueprintCheckedAt;
 
-        [Tooltip("scene のアバターの Expression Parameters(同期 bit 数の集計用。scene を開いた時に AVMP が自動で更新します)")]
+        [Tooltip("scene のアバターの Expression Parameters")]
         public VRCExpressionParameters sceneDescriptorParameters;
-        [Tooltip("scene のアバターに直接配置した MA Component が追加する Parameter(同期 bit 数の集計用。AVMP が自動で更新します)")]
+        [Tooltip("scene のアバターに直接配置した MA Component が追加する Parameter")]
         public List<AvmpParameter> sceneParameters = new List<AvmpParameter>();
         [Tooltip("scene の Parameter を最後に読み込んだ日時(空欄なら未確認)")]
         public string sceneParametersReadAt;
@@ -37,7 +37,7 @@ namespace MonakaLabo.AVMP
         [Header("ビルド時の実測")]
         [Tooltip("前回のビルド(アップロード / Build & Test)で、最終的に Synced Parameter が使用した bit 数。-1 ならまだビルドしていない")]
         public int lastBuildBits = -1;
-        [Tooltip("その時の AVMP の自動集計(差は VRCFury など、AVMP が集計できない物が追加した分)")]
+        [Tooltip("その時の AVMP の自動集計")]
         public int lastBuildCountedBits = -1;
         [Tooltip("前回のビルドの日時")]
         public string lastBuildAt;
@@ -53,7 +53,7 @@ namespace MonakaLabo.AVMP
         public UnityEngine.Object originalScene;
         [Tooltip("編集用 scene を最後に生成・再生成した日時(空欄ならまだ生成していない)")]
         public string generatedAt;
-        [Tooltip("編集用 scene から除去した Module の、除去する前の状態(再適用時に復元する)。Module 毎に最新の 1 件")]
+        [Tooltip("編集用 scene から除去した Module の、除去する前の状態")]
         public List<AvmpInstanceRecord> removedRecords = new List<AvmpInstanceRecord>();
 
         /// <summary>編集用 scene を生成済みか(sceneHint が生成した scene を指している)。</summary>

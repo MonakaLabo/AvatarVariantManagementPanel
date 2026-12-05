@@ -14,3 +14,4 @@ Unity の画面には操作に必要な一言だけを置き、ここでは「�
 - [Synced Parameter の bit 数](SyncedBits.md) — 「最低」と「推定」、何を数えているか
 - [Menu の配置と並び順](Menu.md) — Slot と階層指定、Prefab 内の Menu Installer、並び順の仕組み
 - [Blueprint ID](BlueprintId.md) — scene を複製したときの重複、外し方、どちらを外すか
+- [データの中身](DataReference.md) — Avatar Family と Module の Inspector に出る各項目

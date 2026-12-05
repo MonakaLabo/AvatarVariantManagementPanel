@@ -19,6 +19,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
         public const string GettingStarted = "GettingStarted";
         public const string Integrate = "Integrate";
         public const string EditScene = "EditScene";
+        public const string DataReference = "DataReference";
 
         public static string Url(string page, string anchor = null) =>
             BaseUrl + (string.IsNullOrEmpty(page) ? "" : page + ".html") + (string.IsNullOrEmpty(anchor) ? "" : "#" + anchor);

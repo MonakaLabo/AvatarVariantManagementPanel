@@ -19,7 +19,7 @@ namespace MonakaLabo.AVMP
         public string propertyPath;
         public string value;
         public UnityEngine.Object objectReference;
-        [Tooltip("参照先が scene の中の物(アセットに保存できない)の時、そのアバタールートからのパス。復元時にこのパスで検索する")]
+        [Tooltip("参照先が scene の中の物(アセットに保存できない)の時、そのアバタールートからのパス")]
         public string sceneReferencePath;
         [Tooltip("sceneReferencePath の参照先の型の名前(GameObject なら GameObject)")]
         public string sceneReferenceType;
@@ -33,7 +33,7 @@ namespace MonakaLabo.AVMP
     public class AvmpInstanceRecord
     {
         public AvatarModule module;
-        [Tooltip("記録した時の Module の名前。表示は module(アセットの参照)から現在の名前を取得し、Module が削除されている時だけこれを使う")]
+        [Tooltip("記録した時の Module の名前")]
         public string moduleName;
         [Tooltip("インスタンスの GameObject 名")]
         public string objectName;
@@ -42,7 +42,7 @@ namespace MonakaLabo.AVMP
         [Tooltip("同じ親の中での順番")]
         public int siblingIndex = -1;
         public List<AvmpPropertyChange> changes = new List<AvmpPropertyChange>();
-        [Tooltip("記録では復元できない変更(追加した子 GameObject・Component など)の説明。手動作業時に思い出すための手がかり")]
+        [Tooltip("記録では復元できない変更(追加した子 GameObject・Component など)の説明")]
         public List<string> hints = new List<string>();
         public string recordedAt;
     }
@@ -88,7 +88,7 @@ namespace MonakaLabo.AVMP
         public List<AvmpInstanceRecord> removed = new List<AvmpInstanceRecord>();
         [Tooltip("操作の後に scene にあった、全ての Module のインスタンスの状態(手動で動かした位置などを保存)")]
         public List<AvmpInstanceRecord> instances = new List<AvmpInstanceRecord>();
-        [Tooltip("操作の後に、アバターにあった Module ではない物(アバタールートからのパス)。次回との違いをヒントとする")]
+        [Tooltip("操作の後に、アバターにあった Module ではない物(アバタールートからのパス)")]
         public List<string> nonModulePaths = new List<string>();
         [Tooltip("前回から追加された、Module ではない物(手動作業時のヒント)")]
         public List<string> nonModuleAdded = new List<string>();
