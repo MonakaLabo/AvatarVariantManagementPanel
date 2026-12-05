@@ -14,6 +14,7 @@ use_directory_urls: false
 nav:
   - トップ: README.md
   - はじめに: GettingStarted.md
+  - 導入: Install.md
   - 用語とメイン画面: Terms.md
   - 統合ウィザード: Integrate.md
   - 編集用 scene と履歴: EditScene.md

@@ -17,6 +17,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
         public const string Menu = "Menu";
         public const string BlueprintId = "BlueprintId";
         public const string GettingStarted = "GettingStarted";
+        public const string Install = "Install";
         public const string Integrate = "Integrate";
         public const string EditScene = "EditScene";
         public const string DataReference = "DataReference";

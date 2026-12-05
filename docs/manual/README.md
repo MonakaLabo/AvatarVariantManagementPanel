@@ -6,7 +6,8 @@ Unity の画面には操作に必要な一言だけを置き、ここでは「�
 
 ## ページ
 
-- [はじめに](GettingStarted.md) — AVMP でできること、必要なもの、最初の設定
+- [はじめに](GettingStarted.md) — AVMP の概要、できること
+- [導入](Install.md) — 必要なもの、インストール、最初の設定
 - [用語とメイン画面](Terms.md) — Family / scene / Module、共通部分、適用・除外、カードの色
 - [統合ウィザード](Integrate.md) — 今の改変から Module を作る。Base FX の選び方、分類、適用で何が起きるか
 - [編集用 scene と履歴](EditScene.md) — 生成・再生成、ロールバック、バックアップ
