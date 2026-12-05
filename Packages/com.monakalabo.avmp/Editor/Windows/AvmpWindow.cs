@@ -199,17 +199,22 @@ namespace MonakaLabo.AVMP.Editor.Windows
             else menu.AddDisabledItem(new GUIContent("この scene の値の上書きを全て解除"));
             menu.AddSeparator("");
             menu.AddItem(new GUIContent("Blueprint ID を確認(全 scene)"), false, () => _message = AvmpBlueprint.Refresh(family));
-            menu.AddItem(new GUIContent("Blueprint ID を外す…"), false, () =>
-            {
-                if (EditorUtility.DisplayDialog("AVMP: Blueprint ID を外す",
-                        $"「{Label(v)}」のアバターの Blueprint ID を外します(VRChat SDK の Detach と同じ)。\n\n" +
-                        "・次回のアップロード時に、新しいアバターとして登録されます(VRChat 上の現在のアバターは変更されず残ります)。\n" +
-                        "・scene を複製して新しい改変を作成すると Blueprint ID が重複します。その解消に使用します。", "外す", "キャンセル"))
-                {
-                    _message = AvmpBlueprint.Detach(family, v);
-                }
-            });
+            menu.AddItem(new GUIContent("Blueprint ID を外す…"), false, () => ConfirmDetach(v));
             menu.ShowAsContext();
+        }
+
+        /// <summary>
+        /// Blueprint ID を外す確認(scene カードの右クリックと詳細ウィンドウで共通)。
+        /// いつ使うか(scene を複製したときの重複)は、マニュアルの Blueprint ID のページに書く。
+        /// </summary>
+        void ConfirmDetach(AvmpVariant v)
+        {
+            var choice = EditorUtility.DisplayDialogComplex("AVMP: Blueprint ID を外す",
+                $"「{Label(v)}」のアバターの Blueprint ID を外します(VRChat SDK の Detach と同じ)。\n\n" +
+                "次回のアップロード時に、新しいアバターとして登録されます(VRChat 上の現在のアバターは変更されず残ります)。",
+                "外す", "キャンセル", "マニュアル");
+            if (choice == 0) _message = AvmpBlueprint.Detach(family, v);
+            else if (choice == 2) AvmpManual.Open(AvmpManual.BlueprintId);
         }
 
         /// <summary>Module の Prefab 設定(Prefab・生成名・置き場所)。</summary>

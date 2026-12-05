@@ -354,7 +354,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 }
             }
 
-            Section("Blueprint ID");
+            Section("Blueprint ID", manual: AvmpManual.BlueprintId);
             var bp = string.IsNullOrEmpty(v.blueprintCheckedAt) ? "未確認"
                 : string.IsNullOrEmpty(v.knownBlueprintId) ? "未割り当て(初回アップロード時に割り当て)" : v.knownBlueprintId;
             EditorGUILayout.SelectableLabel(bp, EditorStyles.label, GUILayout.Height(EditorGUIUtility.singleLineHeight));
@@ -362,12 +362,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             using (new EditorGUILayout.HorizontalScope())
             {
                 if (GUILayout.Button("確認(全 scene)")) _message = AvmpBlueprint.Refresh(family);
-                if (GUILayout.Button("外す…")
-                    && EditorUtility.DisplayDialog("AVMP: Blueprint ID を外す",
-                        $"「{Label(v)}」のアバターの Blueprint ID を外します(VRChat SDK の Detach と同じ)。次回のアップロード時に、新しいアバターとして登録されます。", "外す", "キャンセル"))
-                {
-                    _message = AvmpBlueprint.Detach(family, v);
-                }
+                if (GUILayout.Button("外す…")) ConfirmDetach(v);
             }
 
             Section("この scene での値", "Module の定義値を、この scene だけ変えます(上書き)。変えた値はオレンジで表示されます。");
