@@ -539,7 +539,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             if (root == null) return;
             if (g.kind == AvmpGimmickKind.SceneObject && PrefabUtility.IsPartOfPrefabInstance(root.gameObject))
             {
-                g.blockReasons.Add("元のアバターなどの Prefab の一部の為、Prefab として保存できません");
+                g.blockReasons.Add("元のアバターなどの Prefab の一部である為、Prefab として保存できません");
                 return;
             }
             if (g.kind == AvmpGimmickKind.Prefab && PrefabUtility.GetOutermostPrefabInstanceRoot(root.gameObject) != root.gameObject)

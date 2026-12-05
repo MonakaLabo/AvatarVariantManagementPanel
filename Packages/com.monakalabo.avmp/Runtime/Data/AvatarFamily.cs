@@ -19,7 +19,7 @@ namespace MonakaLabo.AVMP
         public List<AvatarModule> excludedCommon = new List<AvatarModule>();
         public List<AvmpParameterOverride> parameterOverrides = new List<AvmpParameterOverride>();
 
-        [Tooltip("任意。ウィンドウから開く為の scene 参照(SceneAsset は Editor 専用なので Object)")]
+        [Tooltip("任意。ウィンドウから開くための scene 参照(SceneAsset は Editor 専用なので Object)")]
         public UnityEngine.Object sceneHint;
 
         [Tooltip("最後に確認した、この scene のアバターの Blueprint ID(重複チェック用。AVMP が自動で更新します)")]

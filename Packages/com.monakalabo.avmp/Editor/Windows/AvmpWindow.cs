@@ -225,7 +225,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
                     using (new EditorGUI.DisabledScope(prefab == null))
                     {
                         var name = EditorGUILayout.DelayedTextField(new GUIContent("生成名",
-                            "生成する GameObject の名前(空欄なら Prefab の名前)。FX の animation が参照するパスを保つ為に使います"), m.prefabObjectName ?? "");
+                            "生成する GameObject の名前(空欄なら Prefab の名前)。FX の animation が参照するパスを保つために使います"), m.prefabObjectName ?? "");
                         var parent = EditorGUILayout.DelayedTextField(new GUIContent("配置場所",
                             "生成する親のパス(アバタールートから。例: Armature/Hips)。空欄ならアバター直下"), m.prefabParentPath ?? "");
                         if (EditorGUI.EndChangeCheck()) AvmpEdit.SetPrefab(m, prefab, name, parent);

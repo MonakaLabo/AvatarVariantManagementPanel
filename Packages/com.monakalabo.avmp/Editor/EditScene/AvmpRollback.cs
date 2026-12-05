@@ -216,7 +216,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             {
                 if (pair.Key.prefab == null)
                 {
-                    messages.Add($"{pair.Key.name}: Prefab が無い為配置できません");
+                    messages.Add($"{pair.Key.name}: Prefab が無い為、配置できません");
                     continue;
                 }
                 AvmpInstanceRecorder.TakeRemoved(v, pair.Key);
