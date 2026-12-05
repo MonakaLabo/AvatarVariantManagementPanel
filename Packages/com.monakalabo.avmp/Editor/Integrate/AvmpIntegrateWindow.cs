@@ -7,6 +7,7 @@ using UnityEditor;
 using UnityEditor.Animations;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using MonakaLabo.AVMP.Editor.Windows;
 
 namespace MonakaLabo.AVMP.Editor.Integrate
 {
@@ -214,7 +215,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 "scene 毎に改変したアバターを、AVMP の管理に移行します。各 scene のアバターを確認し、全 scene で同じギミックや装飾物は共通 Module に、" +
                 "一部の scene にだけあるギミックや装飾物は scene 毎の Module に纏めます。\nまず、対象の scene と、比較の基準になるアバター標準の FX を選択してください。", "step1");
 
-            SubHeading("対象の scene");
+            AvmpGui.SubHeading("対象の scene");
             using (new EditorGUI.DisabledScope(true))
             {
                 foreach (var v in family.variants)
@@ -222,59 +223,45 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                     EditorGUILayout.ObjectField(string.IsNullOrEmpty(v.displayName) ? v.id : v.displayName, v.sceneHint, typeof(SceneAsset), false);
                 }
             }
+            DrawAddScene();
             if (family.variants.Count < 2)
             {
-                EditorGUILayout.HelpBox("scene を 2 つ以上追加してください(AVMP ウィンドウ左下の「+ scene」)。", MessageType.Warning);
+                AvmpGui.Callout(AvmpCalloutKind.Warning, "scene を 2 つ以上追加してください。");
             }
 
-            SubHeading("アバター標準の FX(Base FX)");
-            Paragraph("どこまでを「アバター標準」としてアバターに残すかの基準です。この FX に入っている Layer(表情・AFK(・けものみみ)など)は、全 scene でアバターにそのまま残します。" +
+            AvmpGui.SubHeading("アバター標準の FX(Base FX)");
+            AvmpGui.Paragraph("どこまでを「アバター標準」としてアバターに残すかの基準です。この FX に入っている Layer(表情・AFK(・けものみみ)など)は、全 scene でアバターにそのまま残します。" +
                       "入っていないもの(衣装の切替や追加したギミック)は、Module に切り出して scene 毎に管理します。");
-            Paragraph("アバターのパッケージに、衣装の切替を含まない「改変ベース用」の FX(FX_Kisekae など)があれば、それを選択してください。");
-            Callout("重要", "衣装の切替を含む FX を選ぶと、切替もアバター標準扱いになり、scene 毎の衣装の違いを Module システムで管理しにくくなります。" +
+            AvmpGui.Paragraph("アバターのパッケージに、衣装の切替を含まない「改変ベース用」の FX(FX_Kisekae など)があれば、それを選択してください。");
+            AvmpGui.Callout(AvmpCalloutKind.Important, "衣装の切替を含む FX を選ぶと、切替もアバター標準扱いになり、scene 毎の衣装の違いを Module システムで管理しにくくなります。" +
                             "改変済みの FX は選ばないでください。");
 
             var fx = (RuntimeAnimatorController)EditorGUILayout.ObjectField("Base FX", family.baseFx, typeof(RuntimeAnimatorController), false);
             if (fx != family.baseFx) SetBaseFx(fx);
             if (family.baseFx == null)
             {
-                Paragraph("空欄のままでも進めますが、その場合は元のアバターの Prefab の FX を基準にします。それが改変済み・衣装の切替まで入った FX の場合、正しく判定できない可能性があります。");
+                AvmpGui.Paragraph("空欄のままでも進めますが、その場合は元のアバターの Prefab の FX を基準にします。それが改変済み・衣装の切替まで入った FX の場合、正しく判定できない可能性があります。");
             }
             DrawBaseFxCandidates();
         }
 
-        static GUIStyle _paragraph;
-
-        /// <summary>説明の文(普通の大きさ・折り返しあり)</summary>
-        static void Paragraph(string text)
+        /// <summary>統合の対象の scene を Family に追加する欄(AVMP ウィンドウの「+ scene」と同じ)</summary>
+        void DrawAddScene()
         {
-            if (_paragraph == null) _paragraph = new GUIStyle(EditorStyles.wordWrappedLabel) { margin = new RectOffset(4, 4, 2, 6) };
-            EditorGUILayout.LabelField(text, _paragraph);
-        }
-
-        static void SubHeading(string text)
-        {
-            EditorGUILayout.Space(10);
-            EditorGUILayout.LabelField(text, EditorStyles.boldLabel);
-        }
-
-        static readonly Color CalloutColor = new Color(0.62f, 0.45f, 0.95f);
-        static GUIStyle _calloutTitle;
-
-        /// <summary>左に色の線が付いた囲み(GitHub の「&gt; [!IMPORTANT]」のようなもの)。ここぞという所だけに使う。</summary>
-        static void Callout(string title, string text)
-        {
-            if (_calloutTitle == null) _calloutTitle = new GUIStyle(EditorStyles.boldLabel) { normal = { textColor = CalloutColor } };
-            EditorGUILayout.Space(2);
-            var rect = EditorGUILayout.BeginVertical(new GUIStyle { padding = new RectOffset(12, 6, 4, 6), margin = new RectOffset(4, 4, 2, 8) });
-            if (Event.current.type == EventType.Repaint)
+            var scene = EditorGUILayout.ObjectField(new GUIContent("+ scene", "scene ファイルを入れると、この Family に追加します"), null, typeof(SceneAsset), false);
+            if (scene == null) return;
+            if (family.variants.Any(v => v.sceneHint == scene))
             {
-                EditorGUI.DrawRect(rect, new Color(CalloutColor.r, CalloutColor.g, CalloutColor.b, 0.08f));
-                EditorGUI.DrawRect(new Rect(rect.x, rect.y, 3, rect.height), CalloutColor);
+                ShowNotification(new GUIContent($"scene「{scene.name}」は既に追加されています。"));
             }
-            EditorGUILayout.LabelField("❗ " + title, _calloutTitle);
-            EditorGUILayout.LabelField(text, EditorStyles.wordWrappedLabel);
-            EditorGUILayout.EndVertical();
+            else
+            {
+                AvmpEdit.AddVariant(family, scene);
+                // 対象が変わったので、前の探索結果は使わない
+                _fxSearch = null;
+                _fxAutoSearched = false;
+            }
+            GUIUtility.ExitGUI();
         }
 
         AvmpBaseFxFinder.Result _fxSearch;
@@ -324,8 +311,8 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             }
             if (_fxSearch == null) return;
 
-            if (!string.IsNullOrEmpty(_fxSearch.message)) Paragraph(_fxSearch.message);
-            if (_fxSearch.candidates.Count > 0) Paragraph("下の候補の「選択」で選択できます。");
+            if (!string.IsNullOrEmpty(_fxSearch.message)) AvmpGui.Paragraph(_fxSearch.message);
+            if (_fxSearch.candidates.Count > 0) AvmpGui.Paragraph("下の候補の「選択」で選択できます。");
             foreach (var c in _fxSearch.candidates.Take(5))
             {
                 using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
