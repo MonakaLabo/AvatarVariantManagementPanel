@@ -314,27 +314,27 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             if (baseFx != null)
             {
                 if (baseParams == null) baseParams = scans.Select(s => s.originalParams).FirstOrDefault(p => p != null);
-                result.notes.Add($"Base(アバター標準)は Family の Base FX「{baseFx.name}」を基準に判定しました。");
+                result.notes.Add($"Base(アバター標準)は、基準となる FX「{baseFx.name}」で判定しました。");
             }
             else
             {
                 var originals = scans.Select(s => s.originalFx).Where(f => f != null).Distinct().ToList();
                 if (originals.Count == 0)
                 {
-                    result.notes.Add("元のアバターの Prefab の FX が見つからない為、Base は未判定です。Family の Base FX に、アバターのパッケージに付属する未改変の FX を設定すると判定できます。");
+                    result.notes.Add("元のアバターの Prefab の FX が見つからない為、Base は未判定です。基準となる FX に、アバターのパッケージに付属する未改変の FX を設定すると判定できます。");
                     result.baseUndetermined = true;
                     return;
                 }
                 if (originals.Count > 1)
                 {
-                    result.notes.Add($"scene によって元のアバターの Prefab の FX が異なる({string.Join(", ", originals.Select(o => o.name))})為、Base は未判定です。Family の Base FX を設定してください。");
+                    result.notes.Add($"scene によって元のアバターの Prefab の FX が異なる({string.Join(", ", originals.Select(o => o.name))})為、Base は未判定です。基準となる FX を設定してください。");
                     result.baseUndetermined = true;
                     return;
                 }
                 var users = scans.Where(s => s.sceneFx == originals[0]).Select(s => s.variantLabel).ToList();
                 if (users.Count > 0)
                 {
-                    result.notes.Add($"{string.Join(", ", users)} のアバターが、元のアバターの Prefab の FX「{originals[0].name}」をそのまま使っています。改変で書き換わっている可能性がある為、Base は未判定です。アバターのパッケージに付属する未改変の FX を Family の Base FX に設定すると判定できます。");
+                    result.notes.Add($"{string.Join(", ", users)} のアバターが、元のアバターの Prefab の FX「{originals[0].name}」をそのまま使っています。改変で書き換わっている可能性がある為、Base は未判定です。アバターのパッケージに付属する未改変の FX を基準となる FX に設定すると判定できます。");
                     result.unverifiedBaseFx = originals[0];
                     result.baseUndetermined = true;
                     return;

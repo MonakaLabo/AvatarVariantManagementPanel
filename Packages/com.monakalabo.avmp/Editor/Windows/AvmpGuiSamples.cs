@@ -31,7 +31,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
 
             AvmpGui.SubHeading("エラー");
             AvmpGui.Error("生成ウィザード・履歴・Inspector のエラーはこの形です。例: scene を開けませんでした。");
-            AvmpGui.Callout(AvmpCalloutKind.Caution, "Base FX が見つかりません。", "適用に失敗しました");
+            AvmpGui.Callout(AvmpCalloutKind.Caution, "基準となる FX が見つかりません。", "適用に失敗しました");
 
             AvmpGui.SubHeading("検証の結果(AVMP ウィンドウの下・Family の Inspector)");
             AvmpGui.Issue(new AvmpIssue(AvmpSeverity.Error, "見本: Parameters が 256 bits を超えています。", null));
