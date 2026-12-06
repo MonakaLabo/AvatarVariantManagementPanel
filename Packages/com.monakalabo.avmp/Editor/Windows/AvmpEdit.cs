@@ -341,6 +341,72 @@ namespace MonakaLabo.AVMP.Editor.Windows
             EditorUtility.SetDirty(family);
         }
 
+        /// <summary>アバターの Descriptor に設定された Playable Layer の controller(未設定・既定なら null)。</summary>
+        static RuntimeAnimatorController LayerOf(VRCAvatarDescriptor desc, VRCAvatarDescriptor.AnimLayerType type)
+        {
+            if (desc == null || !desc.customizeAnimationLayers || desc.baseAnimationLayers == null) return null;
+            var l = desc.baseAnimationLayers.FirstOrDefault(x => x.type == type);
+            return l.isDefault ? null : l.animatorController;
+        }
+
+        /// <summary>
+        /// アバターの元になった Prefab(いちばん元)の Descriptor。Prefab のインスタンスでなければ、そのアバター自身。
+        /// </summary>
+        public static VRCAvatarDescriptor OriginalAvatar(VRCAvatarDescriptor desc)
+        {
+            if (desc == null) return null;
+            var src = PrefabUtility.GetCorrespondingObjectFromOriginalSource(desc);
+            return src != null ? src : desc;
+        }
+
+        /// <summary>
+        /// アバターから読み込んだ時の Base(FX / Gesture / Action / Menu / Parameters)。
+        /// Descriptor で未設定の項目は今の値のまま。FX は、既に設定されていれば変えない(統合で選んだ改変ベース用の FX を残す為)。
+        /// </summary>
+        public static (RuntimeAnimatorController fx, RuntimeAnimatorController gesture, RuntimeAnimatorController action,
+            VRCExpressionsMenu menu, VRCExpressionParameters parameters) BaseFromAvatar(AvatarFamily family, VRCAvatarDescriptor desc)
+        {
+            // Unity の Object は ?? だと「参照切れ」を null と見なさないので、!= null で選ぶ
+            T Or<T>(T a, T b) where T : Object => a != null ? a : b;
+            var custom = desc.customExpressions;
+            return (Or(family.baseFx, LayerOf(desc, VRCAvatarDescriptor.AnimLayerType.FX)),
+                Or(LayerOf(desc, VRCAvatarDescriptor.AnimLayerType.Gesture), family.baseGesture),
+                Or(LayerOf(desc, VRCAvatarDescriptor.AnimLayerType.Action), family.baseAction),
+                Or(custom ? desc.expressionsMenu : null, family.baseMenu),
+                Or(custom ? desc.expressionParameters : null, family.baseParameters));
+        }
+
+        /// <summary>アバターから読み込んでも Base が変わらないか(候補を出すかどうかに使う)。</summary>
+        public static bool BaseMatchesAvatar(AvatarFamily family, VRCAvatarDescriptor desc)
+        {
+            var b = BaseFromAvatar(family, desc);
+            return b.fx == family.baseFx && b.gesture == family.baseGesture && b.action == family.baseAction
+                   && b.menu == family.baseMenu && b.parameters == family.baseParameters;
+        }
+
+        /// <summary>
+        /// アバター(元のアバターの Prefab など)の Descriptor から Base を読み込む。使い方(baseMode)は変えない。
+        /// 戻り値は、読み込んだ結果の説明。
+        /// </summary>
+        public static string LoadBaseFromAvatar(AvatarFamily family, VRCAvatarDescriptor desc)
+        {
+            var b = BaseFromAvatar(family, desc);
+            var avatarFx = LayerOf(desc, VRCAvatarDescriptor.AnimLayerType.FX);
+            var changed = new List<string>();
+            if (b.fx != family.baseFx) changed.Add("FX");
+            if (b.gesture != family.baseGesture) changed.Add("Gesture");
+            if (b.action != family.baseAction) changed.Add("Action");
+            if (b.menu != family.baseMenu) changed.Add("Menu");
+            if (b.parameters != family.baseParameters) changed.Add("Parameters");
+            if (changed.Count > 0) SetBase(family, family.baseMode, b.fx, b.gesture, b.action, b.menu, b.parameters);
+            var msg = changed.Count > 0 ? $"「{desc.name}」から {string.Join(" / ", changed)} を読み込みました。" : $"「{desc.name}」と同じ設定です。";
+            if (avatarFx != null && avatarFx != family.baseFx)
+            {
+                msg += $"FX は「{family.baseFx.name}」のままにしました(置き換えるなら FX の欄で選び直してください)。";
+            }
+            return msg;
+        }
+
         // ---------- ライブラリと入れ外し(カード画面) ----------
 
         /// <summary>使われている Module をライブラリに入れる(古い Family 用)。足した数を返す。Undo には積まない。</summary>

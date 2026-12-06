@@ -1140,6 +1140,36 @@ static class AvmpTestRunner
                 DrawDetail(AvmpWindow.OpenDetail(family, AvmpWindow.DetailKind.Module, outfit, "a"), "detail window / module with prefab (scene a)");
                 DrawDetail(AvmpWindow.OpenDetail(family, AvmpWindow.DetailKind.Module, outfit, null), "detail window / module with prefab (common)");
                 DrawDetail(AvmpWindow.OpenDetail(family, AvmpWindow.DetailKind.Common, null, null), "detail window / common (slot editor)");
+                // Base をアバターから読み込む(FX が設定済みなら FX は残す)
+                {
+                    var bf = ScriptableObject.CreateInstance<AvatarFamily>();
+                    var srcGo = new GameObject("BaseSourceAvatar");
+                    created.Add(srcGo);
+                    var sd = srcGo.AddComponent<VRCAvatarDescriptor>();
+                    var fxA = new UnityEditor.Animations.AnimatorController { name = "FX_A" };
+                    var fxB = new UnityEditor.Animations.AnimatorController { name = "FX_B" };
+                    var ges = new UnityEditor.Animations.AnimatorController { name = "Gesture_A" };
+                    sd.customizeAnimationLayers = true;
+                    sd.baseAnimationLayers = new[]
+                    {
+                        new VRCAvatarDescriptor.CustomAnimLayer { type = VRCAvatarDescriptor.AnimLayerType.Gesture, animatorController = ges },
+                        new VRCAvatarDescriptor.CustomAnimLayer { type = VRCAvatarDescriptor.AnimLayerType.Action, isDefault = true },
+                        new VRCAvatarDescriptor.CustomAnimLayer { type = VRCAvatarDescriptor.AnimLayerType.FX, animatorController = fxA },
+                    };
+                    sd.customExpressions = true;
+                    sd.expressionsMenu = ScriptableObject.CreateInstance<VRCExpressionsMenu>();
+                    sd.expressionParameters = ScriptableObject.CreateInstance<VRCExpressionParameters>();
+                    Check(!AvmpEdit.BaseMatchesAvatar(bf, sd), "base from avatar: an empty base differs from the avatar");
+                    AvmpEdit.LoadBaseFromAvatar(bf, sd);
+                    Check(bf.baseFx == fxA && bf.baseGesture == ges && bf.baseAction == null && bf.baseMenu == sd.expressionsMenu && bf.baseParameters == sd.expressionParameters
+                          && bf.baseMode == AvmpBaseMode.UseDescriptor && AvmpEdit.BaseMatchesAvatar(bf, sd),
+                        "base from avatar: FX / Gesture / Menu / Parameters are loaded, default Action stays empty, mode unchanged");
+                    bf.baseFx = fxB;
+                    var msg = AvmpEdit.LoadBaseFromAvatar(bf, sd);
+                    Check(bf.baseFx == fxB && msg.Contains("FX_B") && AvmpEdit.BaseMatchesAvatar(bf, sd), $"base from avatar: an already set FX is kept ({msg})");
+                    Check(AvmpEdit.OriginalAvatar(sd) == sd, "base from avatar: a non-prefab avatar is its own original");
+                    Object.DestroyImmediate(bf);
+                }
                 foreach (var dw in Resources.FindObjectsOfTypeAll<AvmpWindow>().Where(x => x.detailOnly).ToList()) dw.Close();
                 w.commonSelected = false; w.selectedVariantId = "a"; Draw("cards / scene a after edits");
             }

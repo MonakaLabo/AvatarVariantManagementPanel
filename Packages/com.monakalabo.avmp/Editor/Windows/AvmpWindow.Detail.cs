@@ -2,6 +2,7 @@ using System.Linq;
 using MonakaLabo.AVMP.Editor.Validation;
 using UnityEditor;
 using UnityEngine;
+using VRC.SDK3.Avatars.Components;
 using VRC.SDK3.Avatars.ScriptableObjects;
 
 namespace MonakaLabo.AVMP.Editor.Windows
@@ -275,6 +276,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 parameters = (VRCExpressionParameters)EditorGUILayout.ObjectField("Parameters", family.baseParameters, typeof(VRCExpressionParameters), false);
             }
             if (EditorGUI.EndChangeCheck()) AvmpEdit.SetBase(family, mode, fx, gesture, action, menu, parameters);
+            DrawLoadBaseFromAvatar();
             if (family.baseMode == AvmpBaseMode.UseDescriptor)
             {
                 Text("「Descriptor のまま」では、上の FX / Gesture / Action / Menu / Parameters はビルドに使用しません。", EditorStyles.wordWrappedLabel);
@@ -296,6 +298,44 @@ namespace MonakaLabo.AVMP.Editor.Windows
             EditorGUILayout.Space(8);
             DrawSlotEditor();
             DrawMenuOrders(null);
+        }
+
+        /// <summary>開いている scene のアバターの元になった Prefab(Base の読み込みの候補。Layout のときに 1 秒毎に取り直す)</summary>
+        VRCAvatarDescriptor _baseCandidate;
+        double _baseCandidateAt;
+
+        /// <summary>アバター(元のアバターの Prefab など)を入れると、その Descriptor から Base を埋める欄と、候補の提案。</summary>
+        void DrawLoadBaseFromAvatar()
+        {
+            using (new LabelWidthScope(130))
+            {
+                var dropped = (GameObject)EditorGUILayout.ObjectField(
+                    new GUIContent("アバターから読み込む", "アバター(元のアバターの Prefab など)を入れると、その VRC Avatar Descriptor から FX / Gesture / Action / Menu / Parameters を読み込みます。FX が設定済みなら FX は変えません。"),
+                    null, typeof(GameObject), true);
+                if (dropped != null)
+                {
+                    var desc = dropped.GetComponent<VRCAvatarDescriptor>();
+                    ShowNotification(new GUIContent(desc == null ? $"「{dropped.name}」には VRC Avatar Descriptor がありません。" : AvmpEdit.LoadBaseFromAvatar(family, desc)));
+                    GUIUtility.ExitGUI();
+                }
+            }
+
+            if (Event.current.type == EventType.Layout && EditorApplication.timeSinceStartup >= _baseCandidateAt)
+            {
+                _baseCandidateAt = EditorApplication.timeSinceStartup + 1;
+                _baseCandidate = family.variants.Select(v => AvmpEdit.OriginalAvatar(AvmpBlueprint.FindLoadedAvatar(family, v)))
+                    .FirstOrDefault(d => d != null && EditorUtility.IsPersistent(d));
+            }
+            if (_baseCandidate == null || AvmpEdit.BaseMatchesAvatar(family, _baseCandidate)) return;
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                Text(new GUIContent($"元のアバター「{_baseCandidate.name}」から読み込めます。", AssetDatabase.GetAssetPath(_baseCandidate)), EditorStyles.wordWrappedLabel);
+                if (GUILayout.Button("読み込む", GUILayout.Width(80)))
+                {
+                    ShowNotification(new GUIContent(AvmpEdit.LoadBaseFromAvatar(family, _baseCandidate)));
+                    GUIUtility.ExitGUI();
+                }
+            }
         }
 
         // ===================== scene =====================
