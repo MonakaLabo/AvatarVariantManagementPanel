@@ -28,5 +28,15 @@ namespace MonakaLabo.AVMP
 
         [Tooltip("Prefab 内の MA Menu Installer の配置先(Menu 名のパス)")]
         public List<AvmpMenuRetarget> menuRetargets = new List<AvmpMenuRetarget>();
+
+        [Header("子 Module")]
+        [Tooltip("任意。この Module が子 Module なら親の Module(親の Prefab の中の GameObject 1 つを有効・無効にする)")]
+        public AvatarModule parent;
+
+        [Tooltip("子 Module の時、対象の GameObject の、親の Prefab のルートからのパス")]
+        public string partPath;
+
+        /// <summary>子 Module(親の Prefab の中の 1 部分)か。</summary>
+        public bool IsChild => parent != null;
     }
 }

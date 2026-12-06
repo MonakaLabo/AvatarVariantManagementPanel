@@ -34,9 +34,13 @@ namespace MonakaLabo.AVMP.Editor.EditScene
 
             var source = PrefabUtility.GetCorrespondingObjectFromSource(instance);
             var sourceRoot = source != null ? source.transform : null;
+            // 子 Module を無効にして隠した部分の表示・Tag は AVMP が付けたもの(有効化設定から決まる)なので記録しない
+            var hiddenParts = new HashSet<Object>(instance.GetComponentsInChildren<AvmpDisabledPart>(true)
+                .Select(p => (Object)PrefabUtility.GetCorrespondingObjectFromSource(p.gameObject)).Where(o => o != null));
             foreach (var mod in PrefabUtility.GetPropertyModifications(instance) ?? new PropertyModification[0])
             {
                 if (mod.target == null) continue;
+                if (hiddenParts.Contains(mod.target) && (mod.propertyPath == "m_IsActive" || mod.propertyPath == "m_TagString")) continue;
                 var change = new AvmpPropertyChange
                 {
                     target = mod.target,
@@ -69,7 +73,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             foreach (var added in PrefabUtility.GetAddedComponents(instance))
             {
                 var c = added.instanceComponent;
-                if (c == null || c is AvmpModuleInstance) continue; // 印は AVMP が付けたもの
+                if (c == null || c is AvmpModuleInstance || c is AvmpDisabledPart) continue; // 印は AVMP が付けたもの
                 record.hints.Add($"追加した Component: {c.GetType().Name}({Where(instance.transform, c.transform)})");
             }
             foreach (var removed in PrefabUtility.GetRemovedComponents(instance))

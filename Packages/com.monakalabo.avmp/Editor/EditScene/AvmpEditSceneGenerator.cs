@@ -85,7 +85,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             var excluded = new HashSet<AvatarModule>(vs.excludedCommon);
             var before = new HashSet<AvatarModule>(last.commonModules.Where(m => m != null && !excluded.Contains(m)).Concat(vs.modules.Where(m => m != null)));
             var now = new HashSet<AvatarModule>(family.ResolveModules(v));
-            return now.Where(m => !before.Contains(m)).Concat(before.Where(m => !now.Contains(m))).Where(m => m.prefab == null).Distinct().ToList();
+            return now.Where(m => !before.Contains(m)).Concat(before.Where(m => !now.Contains(m))).Where(m => m.prefab == null && !m.IsChild).Distinct().ToList();
         }
 
         /// <summary>生成済みで、設定と編集用 scene が食い違っているか(左の scene のカードに印を出す)。</summary>
@@ -219,16 +219,19 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             return null;
         }
 
-        /// <summary>前回の操作の後に、編集用 scene にあったはずの Module。</summary>
+        /// <summary>前回の操作の後に、編集用 scene にあったはずの Module(子 Module は、親があって隠していなかったもの)。</summary>
         static List<AvatarModule> PlacedModules(AvatarFamily family, AvmpVariant v)
         {
             var ops = LastOps(family, v);
-            return ops == null ? new List<AvatarModule>() : ops.instances.Select(r => r.module).Where(m => m != null).Distinct().ToList();
+            if (ops == null) return new List<AvatarModule>();
+            var parents = ops.instances.Select(r => r.module).Where(m => m != null).Distinct().ToList();
+            var hidden = new HashSet<AvatarModule>(ops.hiddenParts.Where(m => m != null));
+            return parents.Concat(parents.SelectMany(family.Children).Where(c => !hidden.Contains(c))).Distinct().ToList();
         }
 
-        /// <summary>編集用 scene に置くはずの Module(Prefab のあるもの)。</summary>
+        /// <summary>編集用 scene に置くはずの Module(Prefab のあるものと、その子 Module)。</summary>
         static List<AvatarModule> Wanted(AvatarFamily family, AvmpVariant v) =>
-            family.ResolveModules(v).Where(m => m.prefab != null).Distinct().ToList();
+            family.ResolveModules(v).Where(m => m.prefab != null || (m.parent != null && m.parent.prefab != null)).Distinct().ToList();
 
         static string ScenePath(AvmpVariant v)
         {
@@ -242,6 +245,8 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             var parts = new List<string>();
             if (ops.placed.Count > 0) parts.Add("配置済み: " + string.Join(", ", ops.placed.Select(ModuleName)));
             if (ops.removed.Count > 0) parts.Add("除去済み: " + string.Join(", ", ops.removed.Select(ModuleName)));
+            if (ops.partsShown.Count > 0) parts.Add("表示した部分: " + string.Join(", ", ops.partsShown.Where(m => m != null).Select(m => m.name)));
+            if (ops.partsHidden.Count > 0) parts.Add("隠した部分: " + string.Join(", ", ops.partsHidden.Where(m => m != null).Select(m => m.name)));
             if (parts.Count == 0) parts.Add("変更無し");
             return string.Join(" / ", parts);
         }
@@ -252,7 +257,8 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             {
                 var v = family.FindVariant(s.variantId);
                 var name = v == null ? s.variantId : string.IsNullOrEmpty(v.displayName) ? v.id : v.displayName;
-                var changes = s.placed.Select(r => "+" + ModuleName(r)).Concat(s.removed.Select(r => "−" + ModuleName(r))).ToList();
+                var changes = s.placed.Select(r => "+" + ModuleName(r)).Concat(s.removed.Select(r => "−" + ModuleName(r)))
+                    .Concat(s.partsShown.Where(m => m != null).Select(m => "+" + m.name)).Concat(s.partsHidden.Where(m => m != null).Select(m => "−" + m.name)).ToList();
                 return $"{name}: {(changes.Count == 0 ? "変更無し" : string.Join(" ", changes))}";
             }));
 

@@ -526,6 +526,120 @@ static class AvmpTestRunner
                 foreach (var o in new Object[] { sf, mA, mB, mC }) Object.DestroyImmediate(o);
             }
 
+            // --- 子 Module(親の Prefab の中の部分) ---
+            {
+                var costume = new GameObject("PartsCostume");
+                created.Add(costume);
+                var arm = new GameObject("Armature");
+                arm.transform.SetParent(costume.transform, false);
+                arm.AddComponent<nadena.dev.modular_avatar.core.ModularAvatarMergeArmature>();
+                new GameObject("Hips").transform.SetParent(arm.transform, false);
+                var jacket = new GameObject("Jacket");
+                jacket.transform.SetParent(costume.transform, false);
+                jacket.AddComponent<MeshRenderer>();
+                var shirt = new GameObject("Shirt");
+                shirt.transform.SetParent(costume.transform, false);
+                new GameObject("ShirtMesh").AddComponent<SkinnedMeshRenderer>().transform.SetParent(shirt.transform, false);
+                new GameObject("Empty").transform.SetParent(costume.transform, false);
+                var costumePrefab = PrefabUtility.SaveAsPrefabAsset(costume, $"{Dir}/PartsCostume.prefab");
+
+                Check(AvmpEdit.PartCandidates(costumePrefab).SequenceEqual(new[] { "Jacket", "Shirt" }), $"parts: candidates are mesh-bearing direct children ({string.Join(",", AvmpEdit.PartCandidates(costumePrefab))})");
+
+                var pf = ScriptableObject.CreateInstance<AvatarFamily>();
+                Save(pf, "PartsFamily");
+                var mP = AvmpEdit.CreateModule(pf, "PartsCostume");
+                mP.prefab = costumePrefab;
+                var pv = new AvmpVariant { id = "p", displayName = "p" };
+                var pv2 = new AvmpVariant { id = "p2", displayName = "p2" };
+                pf.variants.Add(pv);
+                pf.variants.Add(pv2);
+                AvmpEdit.SetIncluded(pf, pv, mP, true);
+
+                var kids = AvmpEdit.CreateChildModules(pf, mP, AvmpEdit.PartCandidates(costumePrefab));
+                var cJ = kids.FirstOrDefault(k => k.partPath == "Jacket");
+                var cS = kids.FirstOrDefault(k => k.partPath == "Shirt");
+                Check(kids.Count == 2 && cJ != null && cS != null && cJ.parent == mP && pf.Children(mP).SequenceEqual(kids), "parts: child modules point at the parent and its parts");
+                Check(pv.modules.Contains(cJ) && pv.modules.Contains(cS) && !pv2.modules.Contains(cJ), "parts: children are enabled where the parent is");
+                Check(AvmpEdit.CreateChildModules(pf, mP, new[] { "Jacket" }).Count == 0, "parts: an existing part is not made twice");
+
+                AvmpEdit.SetIncluded(pf, pv, cJ, false);
+                Check(!pf.ResolveModules(pv).Contains(cJ) && pf.ResolveModules(pv).Contains(cS), "parts: a disabled child is not resolved");
+
+                // 子だけ有効でも、親が無効なら働かない
+                AvmpEdit.SetIncluded(pf, pv2, cS, true);
+                Check(AvmpEdit.IsIncluded(pf, pv2, cS) && AvmpEdit.ParentDisabled(pf, pv2, cS) && !pf.ResolveModules(pv2).Contains(cS), "parts: a child without its parent is listed but not resolved");
+                AvmpEdit.SetIncluded(pf, pv2, mP, true);
+                Check(pf.ResolveModules(pv2).Contains(cJ) && pf.ResolveModules(pv2).Contains(cS), "parts: enabling the parent enables all its children");
+                AvmpEdit.SetIncluded(pf, pv2, mP, false);
+
+                // 編集用 scene: 無効な部分は非表示・EditorOnly
+                var pavatar = new GameObject("PartsAvatar");
+                created.Add(pavatar);
+                var ps1 = AvmpSceneSync.Sync(pf, pv, pavatar);
+                var pinst = AvmpSceneSync.Instances(pavatar).SingleOrDefault(i => i.module == mP);
+                var pj = pinst != null ? pinst.transform.Find("Jacket") : null;
+                var psh = pinst != null ? pinst.transform.Find("Shirt") : null;
+                Check(pj != null && !pj.gameObject.activeSelf && pj.CompareTag("EditorOnly") && pj.GetComponent<AvmpDisabledPart>()?.module == cJ
+                    && psh != null && psh.gameObject.activeSelf && psh.GetComponent<AvmpDisabledPart>() == null, "parts: sync hides a disabled part");
+                Check(ps1.ops.partsHidden.SequenceEqual(new[] { cJ }) && ps1.ops.hiddenParts.SequenceEqual(new[] { cJ }), "parts: ops record the hidden part");
+                Check(!ps1.ops.instances[0].changes.Any(c => c.propertyPath == "m_IsActive" || c.propertyPath == "m_TagString")
+                    && !ps1.ops.instances[0].hints.Any(h => h.Contains("AvmpDisabledPart")), "parts: hiding is not recorded as a change of the instance");
+                Check(!ps1.messages.Any(), $"parts: no messages ({string.Join(" / ", ps1.messages)})");
+                Check(AvmpEditSceneGenerator.Describe(ps1.ops).Contains("隠した部分"), "parts: description lists the hidden part");
+
+                // 手で消した表示が戻っていても(ロールバックなど)、もう一度隠す
+                pj.gameObject.SetActive(true);
+                var ps2 = AvmpSceneSync.Sync(pf, pv, pavatar, ps1.ops);
+                Check(!pj.gameObject.activeSelf && ps2.ops.partsHidden.Count == 0, "parts: a part shown again by hand is hidden again");
+
+                AvmpEdit.SetIncluded(pf, pv, cJ, true);
+                var ps3 = AvmpSceneSync.Sync(pf, pv, pavatar, ps2.ops);
+                Check(pj.gameObject.activeSelf && pj.CompareTag("Untagged") && pj.GetComponent<AvmpDisabledPart>() == null && ps3.ops.partsShown.SequenceEqual(new[] { cJ }) && ps3.ops.hiddenParts.Count == 0,
+                    "parts: enabling the child shows the part again");
+                AvmpEdit.SetIncluded(pf, pv, cJ, false);
+                AvmpSceneSync.Sync(pf, pv, pavatar, ps3.ops);
+
+                // ビルド: 無効な部分と、それだけを切り替える Menu Item を取り除く。有効な部分は隠したままでも戻す
+                var bavatar = new GameObject("PartsBuildAvatar");
+                created.Add(bavatar);
+                bavatar.AddComponent<VRCAvatarDescriptor>();
+                var binst = (GameObject)PrefabUtility.InstantiatePrefab(costumePrefab, bavatar.transform);
+                GameObject Toggle(string name, string target)
+                {
+                    var go = new GameObject(name);
+                    go.transform.SetParent(binst.transform, false);
+                    go.AddComponent<nadena.dev.modular_avatar.core.ModularAvatarMenuItem>();
+                    var t = go.AddComponent<nadena.dev.modular_avatar.core.ModularAvatarObjectToggle>();
+                    var r = new nadena.dev.modular_avatar.core.AvatarObjectReference();
+                    r.Set(binst.transform.Find(target).gameObject);
+                    t.Objects = new List<nadena.dev.modular_avatar.core.ToggledObject> { new nadena.dev.modular_avatar.core.ToggledObject { Object = r, Active = true } };
+                    return go;
+                }
+                Toggle("JacketToggle", "Jacket");
+                Toggle("ShirtToggle", "Shirt");
+                AvmpParts.Apply(pf, binst, mP, new List<AvatarModule> { mP }, null, null, null); // 両方隠した状態から
+                var removedItems = AvmpParts.ApplyForBuild(pf, binst, mP, pf.ResolveModules(pv).ToList());
+                Check(removedItems == 1 && binst.transform.Find("Jacket") == null && binst.transform.Find("JacketToggle") == null
+                    && binst.transform.Find("ShirtToggle") != null, "parts: build removes the disabled part and its menu item");
+                var bs = binst.transform.Find("Shirt");
+                Check(bs != null && bs.gameObject.activeSelf && bs.CompareTag("Untagged") && bs.GetComponent<AvmpDisabledPart>() == null, "parts: build restores an enabled part that was hidden");
+
+                // カード: 親を開くと子のカードが後ろに並ぶ
+                var pw = AvmpWindow.Open(pf);
+                var repaint = typeof(EditorWindow).GetMethod("RepaintImmediately", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                pw.commonSelected = false; pw.selectedVariantId = "p";
+                pw.partsOpen.Clear();
+                repaint?.Invoke(pw, null); repaint?.Invoke(pw, null);
+                Check(pw.ShownCardModules().SequenceEqual(new[] { mP }), $"parts: children are folded under the parent ({string.Join(",", pw.ShownCardModules().Select(m => m.name))})");
+                pw.partsOpen.Add(mP);
+                repaint?.Invoke(pw, null);
+                Check(pw.ShownCardModules().SequenceEqual(new[] { mP, cJ, cS }), "parts: opening the parent shows its children after it");
+                pw.Close();
+
+                AvmpEdit.RemoveFromLibrary(pf, mP);
+                Check(!pf.AllModules().Any(), "parts: removing the parent removes its children");
+            }
+
             // --- v0.9: 編集用 scene の生成・再生成(scene ファイルを使う) ---
             AvmpEditSceneGenerator.Folder = $"{Dir}/AVMPscenes";
             try
