@@ -11,6 +11,7 @@ using UnityEngine;
 /// <summary>
 /// Temp/avmp_shot を作ると、AVMP ウィンドウを別に開いて画像(Temp/avmp_shots/*.png)に保存する。見た目の確認用。
 /// 中身: 1行目 Family のパス、2行目以降 "名前,幅,高さ,(空),(空),variantId,(空),詳細(Module/Common/Scene),Module名,検索文字,並べ替え"
+/// どこかの列に "crop=x:y:幅:高さ" を足すと、その部分だけを切り抜いて保存する(位置は point)
 /// </summary>
 [InitializeOnLoad]
 static class AvmpWindowShot
@@ -70,8 +71,15 @@ static class AvmpWindowShot
         };
     }
 
+    /// <summary>画像の名前 → 切り抜く範囲("crop=" の後ろ)</summary>
+    static readonly Dictionary<string, string> Crops = new Dictionary<string, string>();
+
     static void Plan(AvatarFamily family, string[] a)
     {
+        // "crop=…" はどの列に書いてもよい(他の列の位置をずらさないよう、先に取り除く)
+        var crop = a.FirstOrDefault(c => c.StartsWith("crop="));
+        Crops[a[0]] = crop?.Substring(5);
+        a = a.Where(c => !c.StartsWith("crop=")).ToArray();
         // 4列目が "Generate" なら、編集用 scene の生成ウィザード(確認の画面)を撮る
         if (a.Length > 3 && a[3] == "Generate")
         {
@@ -114,7 +122,7 @@ static class AvmpWindowShot
         {
             var pos = w.position;
             var tex = Grab(w, pos);
-            File.WriteAllBytes($"{OutDir}/{name}.png", tex.EncodeToPNG());
+            Save(name, tex, a);
             UnityEngine.Object.DestroyImmediate(tex);
             File.AppendAllText($"{OutDir}/log.txt", $"{name}: {pos}\n");
             try { w.Close(); }
@@ -136,7 +144,7 @@ static class AvmpWindowShot
         Steps.Enqueue(() =>
         {
             var tex = Grab(g, g.position);
-            File.WriteAllBytes($"{OutDir}/{name}.png", tex.EncodeToPNG());
+            Save(name, tex, a);
             UnityEngine.Object.DestroyImmediate(tex);
             File.AppendAllText($"{OutDir}/log.txt", $"{name}: {g.position}\n");
             g.Close();
@@ -159,11 +167,35 @@ static class AvmpWindowShot
         Steps.Enqueue(() =>
         {
             var tex = Grab(h, h.position);
-            File.WriteAllBytes($"{OutDir}/{name}.png", tex.EncodeToPNG());
+            Save(name, tex, a);
             UnityEngine.Object.DestroyImmediate(tex);
             File.AppendAllText($"{OutDir}/log.txt", $"{name}: {h.position}\n");
             h.Close();
         });
+    }
+
+    /// <summary>
+    /// 画像を保存する。"crop=x:y:幅:高さ"(ウィンドウ左上からの位置、point)の指定があれば、その部分だけ切り抜く。
+    /// </summary>
+    static void Save(string name, Texture2D tex, string[] a)
+    {
+        if (Crops.TryGetValue(name, out var crop) && crop != null)
+        {
+            var v = crop.Split(':').Select(float.Parse).ToArray();
+            var ppp = tex.width / Mathf.Max(1f, float.Parse(a[1]));
+            var x = Mathf.RoundToInt(v[0] * ppp);
+            var w = Mathf.Min(Mathf.RoundToInt(v[2] * ppp), tex.width - x);
+            var h = Mathf.RoundToInt(v[3] * ppp);
+            var y = Mathf.Max(0, tex.height - Mathf.RoundToInt(v[1] * ppp) - h);
+            h = Mathf.Min(h, tex.height - y);
+            var part = new Texture2D(w, h, TextureFormat.RGB24, false);
+            part.SetPixels(tex.GetPixels(x, y, w, h));
+            part.Apply();
+            File.WriteAllBytes($"{OutDir}/{name}.png", part.EncodeToPNG());
+            UnityEngine.Object.DestroyImmediate(part);
+            return;
+        }
+        File.WriteAllBytes($"{OutDir}/{name}.png", tex.EncodeToPNG());
     }
 
     static Texture2D Grab(EditorWindow w, Rect pos)
