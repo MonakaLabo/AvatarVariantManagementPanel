@@ -52,17 +52,24 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                 }
                 else
                 {
-                    var go = t.gameObject;
-                    mark = Undo.AddComponent<AvmpDisabledPart>(go);
-                    mark.module = child;
-                    mark.wasActive = go.activeSelf;
-                    mark.previousTag = go.tag;
-                    Undo.RecordObject(go, "AVMP: 子 Module を無効化");
-                    go.tag = "EditorOnly";
-                    go.SetActive(false);
+                    Hide(t.gameObject, child, t.gameObject.activeSelf, t.tag);
                     hidden?.Add(child);
                 }
             }
+        }
+
+        /// <summary>部分を隠して印を付ける(Undo 対応)。wasActive / previousTag は、有効に戻したときの状態。</summary>
+        public static void Hide(GameObject go, AvatarModule child, bool wasActive, string previousTag)
+        {
+            var mark = go.GetComponent<AvmpDisabledPart>();
+            if (mark == null) mark = Undo.AddComponent<AvmpDisabledPart>(go);
+            Undo.RecordObject(mark, "AVMP: 子 Module を無効化");
+            mark.module = child;
+            mark.wasActive = wasActive;
+            mark.previousTag = string.IsNullOrEmpty(previousTag) || previousTag == "EditorOnly" ? "Untagged" : previousTag;
+            Undo.RecordObject(go, "AVMP: 子 Module を無効化");
+            go.tag = "EditorOnly";
+            go.SetActive(false);
         }
 
         /// <summary>編集用 scene で、親のインスタンスの中で今隠している子 Module。</summary>

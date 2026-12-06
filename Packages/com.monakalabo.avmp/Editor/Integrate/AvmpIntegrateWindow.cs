@@ -522,8 +522,10 @@ namespace MonakaLabo.AVMP.Editor.Integrate
 
             var chosen = result.candidates.Where(c => selected.Contains(c) && IsSelectable(c)).ToList();
             var familyDir = Path.GetDirectoryName(AssetDatabase.GetAssetPath(family))?.Replace('\\', '/');
+            var kids = chosen.Sum(c => c.parts.Count(p => p.create));
             AvmpGui.Paragraph(
                 $"Module を {chosen.Count} 個作成します(共通 {chosen.Count(IsCommonLike)} 個、scene 毎 {chosen.Count(c => !IsCommonLike(c))} 個)。\n" +
+                (kids > 0 ? $"子 Module を {kids} 個作成します(衣装の部分)。\n" : "") +
                 $"作成先: {familyDir}/Integrated_<日時>/");
 
             AvmpGui.SubHeading("scene 毎の変更");
@@ -665,6 +667,31 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 x += SceneColW;
             }
             if (open) DrawDetails(c, selectable, reason);
+            if (checkbox && selectable) DrawParts(c, scenes, labelW);
+        }
+
+        /// <summary>衣装の Prefab の部分(子 Module にするもの)。✔ = その scene で表示している部分(子 Module を有効にする)。</summary>
+        void DrawParts(IntegrationCandidate c, List<SceneScan> scenes, float labelW)
+        {
+            foreach (var part in c.parts)
+            {
+                var row = GUILayoutUtility.GetRect(0, EditorGUIUtility.singleLineHeight + 2, GUILayout.ExpandWidth(true));
+                var left = row.x + CheckW + 16;
+                using (new EditorGUI.DisabledScope(!selected.Contains(c)))
+                {
+                    part.create = EditorGUI.Toggle(new Rect(left, row.y, 16, row.height),
+                        new GUIContent("", "子 Module にする(無効な scene では、編集用 scene で非表示になり、アップロード時に取り除かれます)"), part.create);
+                    GUI.Label(new Rect(left + 20, row.y, labelW - (left + 20 - row.x), row.height),
+                        new GUIContent("└ " + part.path, "子 Module。✔ の scene で有効、— の scene で無効にします(今 scene で表示しているかどうか)"), EditorStyles.miniLabel);
+                }
+                var x = row.x + labelW;
+                foreach (var s in scenes)
+                {
+                    var mark = !part.shown.TryGetValue(s.variantId, out var on) ? "" : on ? "✔" : "—";
+                    GUI.Label(new Rect(x, row.y, SceneColW, row.height), mark, EditorStyles.centeredGreyMiniLabel);
+                    x += SceneColW;
+                }
+            }
         }
 
         void DrawDetails(IntegrationCandidate c, bool selectable, string reason)

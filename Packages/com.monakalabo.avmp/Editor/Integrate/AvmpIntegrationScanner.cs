@@ -405,6 +405,20 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             g.fingerprint = "prefab:" + guid;
             g.keys.Add("prefab:" + guid);
             AddMaParameters(g, go);
+            // 衣装(Merge Armature)なら、メッシュのある直下の部分を子 Module の候補にする(この scene で表示しているかも)
+            if (asset != null && go.GetComponentsInChildren<ModularAvatarMergeArmature>(true).Length > 0)
+            {
+                foreach (var path in Windows.AvmpEdit.PartCandidates(asset))
+                {
+                    // Prefab で表示している部分を、この scene で非表示・EditorOnly にしていたら「隠している」
+                    // (Prefab で最初から非表示の部分は、衣装のメニューで切り替える物なので隠していない扱い)
+                    var t = go.transform.Find(path);
+                    var a = asset.transform.Find(path);
+                    if (t == null || a == null) continue;
+                    var hidden = (a.gameObject.activeSelf && !t.gameObject.activeSelf) || (t.CompareTag("EditorOnly") && !a.CompareTag("EditorOnly"));
+                    g.partsShown[path] = !hidden;
+                }
+            }
             return g;
         }
 
@@ -658,6 +672,12 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                         var rep = cand.Representative;
                         cand.name = rep.displayName;
                         cand.kind = rep.kind;
+                        foreach (var path in cand.members.Values.SelectMany(m => m.partsShown.Keys).Distinct())
+                        {
+                            var part = new ScannedPart { path = path };
+                            foreach (var m in cand.members) part.shown[m.Key] = m.Value.partsShown.TryGetValue(path, out var on) && on;
+                            cand.parts.Add(part);
+                        }
                         cand.verdict = cand.members.Values.All(g => g.isBase) ? AvmpVerdict.Base
                             : scanned.Count > 1 && scanned.All(cand.members.ContainsKey) ? AvmpVerdict.Common
                             : cand.members.Count >= 2 ? AvmpVerdict.Shared

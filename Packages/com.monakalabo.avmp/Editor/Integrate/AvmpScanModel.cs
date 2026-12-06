@@ -57,6 +57,8 @@ namespace MonakaLabo.AVMP.Editor.Integrate
         public GameObject prefabAsset;
         public string prefabInstancePath;
         public bool prefabHasOverrides;
+        /// <summary>衣装の Prefab の、子 Module にできる部分(Prefab のルートからのパス)→ この scene で表示しているか</summary>
+        public readonly Dictionary<string, bool> partsShown = new Dictionary<string, bool>();
 
         /// <summary>scene 間で「同じものかもしれない」と照合するための名前キー(p:パラメータ名, l:レイヤー名, prefab:GUID)</summary>
         public readonly HashSet<string> keys = new HashSet<string>();
@@ -97,6 +99,17 @@ namespace MonakaLabo.AVMP.Editor.Integrate
         Individual,
     }
 
+    /// <summary>候補の Prefab の中の、子 Module にする部分。</summary>
+    public class ScannedPart
+    {
+        /// <summary>Prefab のルートからのパス</summary>
+        public string path;
+        /// <summary>variantId → その scene で表示しているか</summary>
+        public readonly Dictionary<string, bool> shown = new Dictionary<string, bool>();
+        /// <summary>子 Module を作るか</summary>
+        public bool create = true;
+    }
+
     /// <summary>scene をまたいで同一とみなした候補(移行先 Module 1つ分)。</summary>
     public class IntegrationCandidate
     {
@@ -109,6 +122,8 @@ namespace MonakaLabo.AVMP.Editor.Integrate
         public int cluster;
         /// <summary>variantId → その scene でのギミック</summary>
         public readonly Dictionary<string, ScannedGimmick> members = new Dictionary<string, ScannedGimmick>();
+        /// <summary>衣装の Prefab の、子 Module にする部分(なければ空)</summary>
+        public readonly List<ScannedPart> parts = new List<ScannedPart>();
         public ScannedGimmick Representative
         {
             get
