@@ -38,6 +38,8 @@ namespace MonakaLabo.AVMP.Editor.Windows
         static readonly Color Divider = new Color(0.5f, 0.5f, 0.5f, 0.8f);
         static readonly Color Red = new Color(1f, 0.35f, 0.35f);
         static readonly Color EditSceneStale = new Color(1f, 0.7f, 0.25f);
+        // 子 Module のカードの左端の印
+        static readonly Color ChildLine = new Color(0.85f, 0.85f, 0.85f, 0.9f);
 
         const float LineH = 16;
         const float ModuleCardW = 220;
@@ -529,15 +531,36 @@ namespace MonakaLabo.AVMP.Editor.Windows
         {
             var columns = Mathf.Max(1, Mathf.FloorToInt((width - 16 + CardGap) / (ModuleCardW + CardGap)));
             var cardW = Mathf.Max(160, (width - 16 - CardGap * (columns - 1)) / columns);
-            for (var i = 0; i < infos.Count; i += columns)
+            // 開いた親と、その後ろの子のカードは 1 つのまとまりにして、前後で行を変える
+            var groups = new List<List<AvmpModuleInfo>>();
+            List<AvmpModuleInfo> loose = null;
+            for (var i = 0; i < infos.Count; i++)
             {
-                var row = infos.Skip(i).Take(columns).ToList();
-                var rowH = row.Max(ModuleCardHeight);
-                var rowRect = GUILayoutUtility.GetRect(0, rowH + CardGap, GUILayout.ExpandWidth(true));
-                for (var c = 0; c < row.Count; c++)
+                var m = infos[i].module;
+                var kids = 0;
+                while (i + 1 + kids < infos.Count && infos[i + 1 + kids].module.parent == m) kids++;
+                if (kids == 0)
                 {
-                    var r = new Rect(rowRect.x + c * (cardW + CardGap), rowRect.y, cardW, ModuleCardHeight(row[c]));
-                    DrawModuleCard(r, row[c], target);
+                    if (loose == null) groups.Add(loose = new List<AvmpModuleInfo>());
+                    loose.Add(infos[i]);
+                    continue;
+                }
+                groups.Add(infos.Skip(i).Take(kids + 1).ToList());
+                loose = null;
+                i += kids;
+            }
+            foreach (var group in groups)
+            {
+                for (var i = 0; i < group.Count; i += columns)
+                {
+                    var row = group.Skip(i).Take(columns).ToList();
+                    var rowH = row.Max(ModuleCardHeight);
+                    var rowRect = GUILayoutUtility.GetRect(0, rowH + CardGap, GUILayout.ExpandWidth(true));
+                    for (var c = 0; c < row.Count; c++)
+                    {
+                        var r = new Rect(rowRect.x + c * (cardW + CardGap), rowRect.y, cardW, ModuleCardHeight(row[c]));
+                        DrawModuleCard(r, row[c], target);
+                    }
                 }
             }
         }
@@ -557,7 +580,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 EditorGUI.DrawRect(r, fromCommon ? FromCommonCard : included ? IncludedCard : CardBg);
                 if (included) DrawBorder(r, fromCommon ? FromCommonBorder : IncludedBorder);
                 // 子 Module は左端に印
-                if (m.IsChild) EditorGUI.DrawRect(new Rect(r.x, r.y, 3, r.height), Divider);
+                if (m.IsChild) EditorGUI.DrawRect(new Rect(r.x, r.y, 4, r.height), ChildLine);
             }
 
             var x = r.x + 8;
