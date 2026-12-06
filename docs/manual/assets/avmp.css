@@ -43,3 +43,67 @@
 .md-typeset .admonition[class*="avmp-"] > .admonition-title + * {
   margin-top: 0.3rem;
 }
+
+/* 見出し: 鮮やかな単色 1 つで、機械的(インダストリアル)に。斜線の四角・平行四辺形・段の付いた線 */
+:root {
+  --avmp-head: #ff5a1f;
+}
+/* h1: 頭に上下いっぱいの斜線の四角、下に太い線 */
+.md-typeset h1 {
+  position: relative;
+  color: var(--md-default-fg-color);
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  padding: 0 0 0.3rem 1.35em;
+  border-bottom: 4px solid var(--avmp-head);
+}
+.md-typeset h1::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0.9em;
+  background: repeating-linear-gradient(-45deg, var(--avmp-head) 0 2px, transparent 2px 5px);
+}
+/* h2: 頭に平行四辺形、その下端から斜めに一段下がって伸びる細い線 */
+.md-typeset h2 {
+  --avmp-line: var(--md-default-fg-color--lighter);
+  position: relative;
+  font-weight: 700;
+  padding: 0 0 0.25em 1.3em;
+}
+.md-typeset h2::before {
+  content: "";
+  position: absolute;
+  left: 0.2em;
+  top: 0.2em;
+  width: 0.5em;
+  height: 1em;
+  background: var(--avmp-head);
+  transform: skewX(-20deg);
+}
+.md-typeset h2::after {
+  content: "";
+  position: absolute;
+  left: 0.52em;
+  right: 0;
+  top: 1.2em;
+  bottom: 0;
+  background:
+    linear-gradient(to top right, transparent calc(50% - 0.6px), var(--avmp-line) calc(50% - 0.6px), var(--avmp-line) calc(50% + 0.6px), transparent calc(50% + 0.6px)) left top / 0.45em 100% no-repeat,
+    linear-gradient(var(--avmp-line), var(--avmp-line)) right bottom / calc(100% - 0.45em) 1px no-repeat;
+}
+/* h3: 頭に小さな四角 */
+.md-typeset h3 {
+  font-weight: 700;
+}
+.md-typeset h3::before {
+  content: "";
+  display: inline-block;
+  width: 0.45em;
+  height: 0.45em;
+  margin-right: 0.5em;
+  vertical-align: 0.12em;
+  background: var(--avmp-head);
+}
