@@ -1,0 +1,115 @@
+using System.Collections.Generic;
+using System.Linq;
+using nadena.dev.modular_avatar.core;
+using UnityEditor;
+using UnityEngine;
+
+namespace MonakaLabo.AVMP.Editor.EditScene
+{
+    /// <summary>
+    /// 子 Module の部分(親の Prefab のインスタンスの中の GameObject)を扱う。
+    /// 編集用 scene では無効な部分を非表示・EditorOnly にし(印を付けて元の状態を持つ)、ビルドでは取り除く。
+    /// </summary>
+    public static class AvmpParts
+    {
+        /// <summary>親のインスタンスの中の、子 Module の部分(見つからなければ null)。</summary>
+        public static Transform Find(GameObject parentInstance, AvatarModule child) =>
+            parentInstance == null || string.IsNullOrEmpty(child.partPath) ? null : parentInstance.transform.Find(child.partPath);
+
+        /// <summary>
+        /// 編集用 scene で、親のインスタンスの部分を子 Module の有効・無効に合わせる(Undo 対応)。
+        /// 隠した・戻した子 Module を hidden / shown に足す。見つからない部分はメッセージに出す。
+        /// </summary>
+        public static void Apply(AvatarFamily family, GameObject parentInstance, AvatarModule parent, ICollection<AvatarModule> wanted,
+            List<AvatarModule> hidden, List<AvatarModule> shown, List<string> messages)
+        {
+            foreach (var child in family.Children(parent))
+            {
+                var t = Find(parentInstance, child);
+                if (t == null)
+                {
+                    messages?.Add($"{child.name}: {parent.name} の中に {child.partPath} が見つかりません。");
+                    continue;
+                }
+                var mark = t.GetComponent<AvmpDisabledPart>();
+                if (wanted.Contains(child))
+                {
+                    if (mark == null) continue;
+                    Undo.RecordObject(t.gameObject, "AVMP: 子 Module を有効化");
+                    t.gameObject.tag = string.IsNullOrEmpty(mark.previousTag) ? "Untagged" : mark.previousTag;
+                    t.gameObject.SetActive(mark.wasActive);
+                    Undo.DestroyObjectImmediate(mark);
+                    shown?.Add(child);
+                }
+                else if (mark != null)
+                {
+                    // 印はあるのに表示されている(ロールバックで表示・Tag の変更が戻った時など)なら、隠し直す
+                    var go = t.gameObject;
+                    if (!go.activeSelf && go.CompareTag("EditorOnly")) continue;
+                    Undo.RecordObject(go, "AVMP: 子 Module を無効化");
+                    go.tag = "EditorOnly";
+                    go.SetActive(false);
+                }
+                else
+                {
+                    var go = t.gameObject;
+                    mark = Undo.AddComponent<AvmpDisabledPart>(go);
+                    mark.module = child;
+                    mark.wasActive = go.activeSelf;
+                    mark.previousTag = go.tag;
+                    Undo.RecordObject(go, "AVMP: 子 Module を無効化");
+                    go.tag = "EditorOnly";
+                    go.SetActive(false);
+                    hidden?.Add(child);
+                }
+            }
+        }
+
+        /// <summary>編集用 scene で、親のインスタンスの中で今隠している子 Module。</summary>
+        public static List<AvatarModule> Hidden(GameObject parentInstance) =>
+            parentInstance.GetComponentsInChildren<AvmpDisabledPart>(true).Select(p => p.module).Where(m => m != null).ToList();
+
+        /// <summary>
+        /// ビルド: 無効な子 Module の部分を取り除き、有効な部分は(編集用 scene で隠したままでも)元に戻す。
+        /// 取り除く部分だけを切り替える MA Menu Item(MA Object Toggle)も取り除く。取り除いた Menu Item の数を返す。
+        /// </summary>
+        public static int ApplyForBuild(AvatarFamily family, GameObject parentInstance, AvatarModule parent, ICollection<AvatarModule> wanted)
+        {
+            var remove = new List<GameObject>();
+            foreach (var child in family.Children(parent))
+            {
+                var t = Find(parentInstance, child);
+                if (t == null)
+                {
+                    Debug.LogWarning($"[AVMP] 子 Module '{child.name}' の部分 '{child.partPath}' が '{parentInstance.name}' の中に見つかりません");
+                    continue;
+                }
+                var mark = t.GetComponent<AvmpDisabledPart>();
+                if (wanted.Contains(child))
+                {
+                    if (mark == null) continue;
+                    t.gameObject.tag = string.IsNullOrEmpty(mark.previousTag) ? "Untagged" : mark.previousTag;
+                    t.gameObject.SetActive(mark.wasActive);
+                    Object.DestroyImmediate(mark);
+                }
+                else remove.Add(t.gameObject);
+            }
+            if (remove.Count == 0) return 0;
+
+            bool InRemoved(GameObject go) => go != null && remove.Any(r => go.transform.IsChildOf(r.transform));
+            var menuItems = parentInstance.GetComponentsInChildren<ModularAvatarMenuItem>(true)
+                .Where(mi => !InRemoved(mi.gameObject))
+                .Where(mi => mi.GetComponentsInChildren<ModularAvatarMenuItem>(true).Length == 1) // サブメニューの親は残す
+                .Where(mi =>
+                {
+                    var targets = mi.GetComponentsInChildren<ModularAvatarObjectToggle>(true)
+                        .SelectMany(o => o.Objects).Select(o => o.Object?.Get(mi)).ToList();
+                    return targets.Count > 0 && targets.All(InRemoved);
+                })
+                .Select(mi => mi.gameObject).ToList();
+            foreach (var go in menuItems) Object.DestroyImmediate(go);
+            foreach (var go in remove) Object.DestroyImmediate(go);
+            return menuItems.Count;
+        }
+    }
+}

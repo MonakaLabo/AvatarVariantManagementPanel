@@ -116,9 +116,9 @@ namespace MonakaLabo.AVMP
             modules.Concat(commonModules).Concat(variants.SelectMany(v => v.modules)).Where(m => m != null).Distinct();
 
         /// <summary>
-        /// バリアントに入る Module を合成順で返す(共通 − 除外 → 個別)。
+        /// バリアントで有効化している Module を合成順で返す(共通 − 無効化 → 個別)。子 Module は親が無効でもそのまま返す(カードの表示用)。
         /// </summary>
-        public IEnumerable<AvatarModule> ResolveModules(AvmpVariant variant)
+        public IEnumerable<AvatarModule> ListedModules(AvmpVariant variant)
         {
             var excluded = new HashSet<AvatarModule>(variant?.excludedCommon ?? new List<AvatarModule>());
             foreach (var m in commonModules)
@@ -131,5 +131,19 @@ namespace MonakaLabo.AVMP
                 if (m != null) yield return m;
             }
         }
+
+        /// <summary>
+        /// バリアントに入る Module を合成順で返す(共通 − 無効化 → 個別)。親が入っていない子 Module は入らない。
+        /// </summary>
+        public IEnumerable<AvatarModule> ResolveModules(AvmpVariant variant)
+        {
+            var listed = ListedModules(variant).ToList();
+            var set = new HashSet<AvatarModule>(listed);
+            return listed.Where(m => m.parent == null || set.Contains(m.parent));
+        }
+
+        /// <summary>この Family にある、親の子 Module(ライブラリの順)。</summary>
+        public IEnumerable<AvatarModule> Children(AvatarModule parent) =>
+            parent == null ? Enumerable.Empty<AvatarModule>() : AllModules().Where(m => m.parent == parent);
     }
 }

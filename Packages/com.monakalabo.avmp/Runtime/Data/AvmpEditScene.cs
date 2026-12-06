@@ -90,6 +90,12 @@ namespace MonakaLabo.AVMP
         public List<AvmpInstanceRecord> removed = new List<AvmpInstanceRecord>();
         [Tooltip("操作の後に scene にあった、全ての Module のインスタンスの状態(手動で動かした位置などを保存)")]
         public List<AvmpInstanceRecord> instances = new List<AvmpInstanceRecord>();
+        [Tooltip("隠した子 Module(無効にした部分)")]
+        public List<AvatarModule> partsHidden = new List<AvatarModule>();
+        [Tooltip("戻した子 Module(有効に戻した部分)")]
+        public List<AvatarModule> partsShown = new List<AvatarModule>();
+        [Tooltip("操作の後に、隠していた子 Module")]
+        public List<AvatarModule> hiddenParts = new List<AvatarModule>();
         [Tooltip("操作の後に、アバターにあった Module ではない物(アバタールートからのパス)")]
         public List<string> nonModulePaths = new List<string>();
         [Tooltip("前回から追加された、Module ではない物(手動作業時のヒント)")]

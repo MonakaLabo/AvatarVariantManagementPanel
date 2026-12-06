@@ -54,6 +54,8 @@ namespace MonakaLabo.AVMP.Editor.Windows
         /// <summary>「既存の Module アセットを追加…」の Object Picker を見分ける番号(ほかの欄と重ならない値)</summary>
         const int ModulePickerId = 0x41564D50;
         readonly HashSet<AvatarModule> _refsOpen = new HashSet<AvatarModule>();
+        /// <summary>子 Module のカードを開いている親の Module。</summary>
+        public readonly HashSet<AvatarModule> partsOpen = new HashSet<AvatarModule>();
 
         /// <summary>左で選んでいるカードの scene(共通部分なら null)。</summary>
         AvmpVariant CardTarget => commonSelected ? null : SelectedVariant;
@@ -313,8 +315,9 @@ namespace MonakaLabo.AVMP.Editor.Windows
             }
 
             // 共通 Module と scene 別 Module に分けて、それぞれ折りたためるようにする
-            var commons = _shownInfos.Where(i => LayoutState(i.module).common).ToList();
-            var others = _shownInfos.Where(i => !LayoutState(i.module).common).ToList();
+            // 子 Module は親のカードの後ろに並べる(親を開いているときだけ。検索・絞り込み中は普通に並べる)
+            var commons = Nest(_shownInfos.Where(i => LayoutState(i.module).common && !NestedChild(i.module)).ToList());
+            var others = Nest(_shownInfos.Where(i => !LayoutState(i.module).common && !NestedChild(i.module)).ToList());
             if (commons.Count > 0)
             {
                 var label = target == null ? $"共通 Module({commons.Count})"
@@ -335,6 +338,35 @@ namespace MonakaLabo.AVMP.Editor.Windows
             }
             EditorGUILayout.EndScrollView();
             HandleModuleDrop(GUILayoutUtility.GetLastRect());
+        }
+
+        /// <summary>親のカードの後ろに並べる子 Module か。</summary>
+        bool NestedChild(AvatarModule m) =>
+            !cardQuery.IsFiltering && m.parent != null && _cardInfos.Any(i => i.module == m.parent);
+
+        /// <summary>開いている親のカードの後ろに、子 Module のカードを足す。</summary>
+        List<AvmpModuleInfo> Nest(List<AvmpModuleInfo> infos)
+        {
+            if (cardQuery.IsFiltering) return infos;
+            var list = new List<AvmpModuleInfo>();
+            foreach (var info in infos)
+            {
+                list.Add(info);
+                if (partsOpen.Contains(info.module)) list.AddRange(_cardInfos.Where(i => i.module.parent == info.module));
+            }
+            return list;
+        }
+
+        /// <summary>子 Module の数(カードの情報から)。</summary>
+        int ChildCount(AvatarModule m) => _cardInfos.Count(i => i.module.parent == m);
+
+        /// <summary>テスト用: いま右ペインにカードを並べている Module(見出しを開いている分)。</summary>
+        public List<AvatarModule> ShownCardModules()
+        {
+            var list = new List<AvatarModule>();
+            if (commonSectionOpen) list.AddRange(Nest(_shownInfos.Where(i => LayoutState(i.module).common && !NestedChild(i.module)).ToList()).Select(i => i.module));
+            if (sceneSectionOpen) list.AddRange(Nest(_shownInfos.Where(i => !LayoutState(i.module).common && !NestedChild(i.module)).ToList()).Select(i => i.module));
+            return list;
         }
 
         /// <summary>「既存の Module アセットを追加…」で選んだもの(ライブラリに入れる。入れ外しはカードで)。</summary>
@@ -511,17 +543,21 @@ namespace MonakaLabo.AVMP.Editor.Windows
         }
 
         float ModuleCardHeight(AvmpModuleInfo info) =>
-            8 + LineH * 6 + (_refsOpen.Contains(info.module) ? LineH * Mathf.Max(1, info.references.Count) : 0);
+            8 + LineH * 6 + (_refsOpen.Contains(info.module) ? LineH * Mathf.Max(1, info.references.Count) : 0)
+            + (ChildCount(info.module) > 0 ? LineH : 0);
 
         void DrawModuleCard(Rect r, AvmpModuleInfo info, AvmpVariant target)
         {
             var m = info.module;
             var included = AvmpEdit.IsIncluded(family, target, m);
             var fromCommon = included && (target == null || info.isCommon); // 共通部分に入っている = オレンジ
+            var parentOff = AvmpEdit.ParentDisabled(family, target, m);
             if (Event.current.type == EventType.Repaint)
             {
                 EditorGUI.DrawRect(r, fromCommon ? FromCommonCard : included ? IncludedCard : CardBg);
                 if (included) DrawBorder(r, fromCommon ? FromCommonBorder : IncludedBorder);
+                // 子 Module は左端に印
+                if (m.IsChild) EditorGUI.DrawRect(new Rect(r.x, r.y, 3, r.height), Divider);
             }
 
             var x = r.x + 8;
@@ -531,17 +567,31 @@ namespace MonakaLabo.AVMP.Editor.Windows
             // 名前(共通の Module には印)
             // scene で無効化した共通の Module は「無効」(灰色だけだと、共通かどうか分からないので)
             var badge = info.isCommon && target != null ? (included ? "共通" : "無効") : null;
-            var nameW = badge != null ? w - 34 : w;
+            var badgeTip = included ? "全 scene で有効になる共通の Module。除去すると個別で無効化します" : "共通の Module を個別で無効化しています。";
+            if (parentOff && included)
+            {
+                badge = "親が無効";
+                badgeTip = $"親の Module「{m.parent.name}」が無効なので、この子 Module も働きません。";
+            }
+            var badgeW = badge != null ? EditorStyles.miniBoldLabel.CalcSize(new GUIContent(badge)).x + 2 : 0;
+            var nameW = badge != null ? w - badgeW - 2 : w;
             var nameStyle = new GUIStyle(EditorStyles.boldLabel);
             if (info.duplicateName) nameStyle.normal.textColor = Red;
-            GUI.Label(new Rect(x, y, nameW, LineH), new GUIContent(info.name,
+            GUI.Label(new Rect(x, y, nameW, LineH), new GUIContent(CardName(info),
                 info.duplicateName ? "同じ名前の Module が他にもあります" : m.description), nameStyle);
-            if (badge != null) GUI.Label(new Rect(x + w - 32, y, 32, LineH), new GUIContent(badge, included ? "全 scene で有効になる共通の Module。除去すると個別で無効化します" : "共通の Module を個別で無効化しています。"), EditorStyles.miniBoldLabel);
+            if (badge != null) GUI.Label(new Rect(x + w - badgeW, y, badgeW, LineH), new GUIContent(badge, badgeTip), EditorStyles.miniBoldLabel);
             y += LineH;
 
-            var prefab = m.prefab != null ? EditorGUIUtility.ObjectContent(m.prefab, typeof(GameObject)) : new GUIContent("-");
-            prefab.tooltip = m.prefab != null ? AssetDatabase.GetAssetPath(m.prefab) : "Prefab 無し";
-            Field(new Rect(x, y, w, LineH), "prefab", prefab);
+            if (m.IsChild)
+            {
+                Field(new Rect(x, y, w, LineH), "part", new GUIContent(m.partPath, $"親「{m.parent.name}」の Prefab の中の GameObject"));
+            }
+            else
+            {
+                var prefab = m.prefab != null ? EditorGUIUtility.ObjectContent(m.prefab, typeof(GameObject)) : new GUIContent("-");
+                prefab.tooltip = m.prefab != null ? AssetDatabase.GetAssetPath(m.prefab) : "Prefab 無し";
+                Field(new Rect(x, y, w, LineH), "prefab", prefab);
+            }
             y += LineH;
             Field(new Rect(x, y, w, LineH), "parameters", new GUIContent(info.BitsLabel));
             y += LineH;
@@ -549,6 +599,24 @@ namespace MonakaLabo.AVMP.Editor.Windows
             y += LineH;
             Field(new Rect(x, y, w, LineH), "FX", new GUIContent($"{info.layerCount} Layers"));
             y += LineH;
+
+            // 子 Module(折りたたみ。開くと親のカードの後ろに子のカードが並ぶ。ここのクリックでは入れ外ししない)
+            var partsRect = Rect.zero;
+            var children = ChildCount(m);
+            if (children > 0)
+            {
+                partsRect = new Rect(x, y, w, LineH);
+                var po = partsOpen.Contains(m);
+                var pn = EditorGUI.Foldout(partsRect, po, $"子 Module({children})", true);
+                y += LineH;
+                if (pn != po)
+                {
+                    if (pn) partsOpen.Add(m);
+                    else partsOpen.Remove(m);
+                    // 並ぶカードの数が変わるので、この回の描画は打ち切って描き直す
+                    GUIUtility.ExitGUI();
+                }
+            }
 
             // 参照先一覧(折りたたみ。ここのクリックでは入れ外ししない)
             var refsRect = new Rect(x, y, w, LineH);
@@ -574,7 +642,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
 
             // クリック: 1回目で入れ外し、ダブルクリックは1回目の切り替えを戻して詳細へ
             var e = Event.current;
-            if (e.type == EventType.MouseDown && e.button == 0 && r.Contains(e.mousePosition) && !refsRect.Contains(e.mousePosition))
+            if (e.type == EventType.MouseDown && e.button == 0 && r.Contains(e.mousePosition) && !refsRect.Contains(e.mousePosition) && !partsRect.Contains(e.mousePosition))
             {
                 AvmpEdit.ToggleIncluded(family, target, m);
                 if (e.clickCount == 2) OpenModuleDetail(m);
@@ -586,6 +654,32 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 ModuleCardMenu(m);
                 e.Use();
             }
+        }
+
+        /// <summary>カードに出す名前。子 Module は「親の名前_」を省く。</summary>
+        static string CardName(AvmpModuleInfo info)
+        {
+            var m = info.module;
+            if (!m.IsChild) return info.name;
+            var prefix = m.parent.name + "_";
+            return "└ " + (info.name.StartsWith(prefix) && info.name.Length > prefix.Length ? info.name.Substring(prefix.Length) : info.name);
+        }
+
+        /// <summary>親の Prefab の直下で、メッシュのある GameObject を子 Module にする(確認してから)。</summary>
+        void CreatePartsDialog(AvatarModule parent)
+        {
+            var existing = new HashSet<string>(family.Children(parent).Select(c => c.partPath));
+            var candidates = AvmpEdit.PartCandidates(parent.prefab).Where(p => !existing.Contains(p)).ToList();
+            if (candidates.Count == 0)
+            {
+                EditorUtility.DisplayDialog("AVMP", $"「{parent.name}」の Prefab の直下に、子 Module にできる部分(メッシュのある GameObject)がありません。", "OK");
+                return;
+            }
+            var msg = $"「{parent.name}」の Prefab の中の、次の部分を子 Module にします。\n\n  {string.Join("\n  ", candidates)}\n\n子 Module は親と同じ scene で有効になります。無効にした部分は、編集用 scene では非表示になり、アップロード時は取り除かれます。";
+            if (!EditorUtility.DisplayDialog("AVMP", msg, "作成", "キャンセル")) return;
+            AvmpEdit.CreateChildModules(family, parent, candidates);
+            partsOpen.Add(parent);
+            Repaint();
         }
 
         static void Field(Rect r, string label, GUIContent value)
@@ -601,6 +695,10 @@ namespace MonakaLabo.AVMP.Editor.Windows
             menu.AddItem(new GUIContent("詳細を開く"), false, () => OpenModuleDetail(m));
             menu.AddItem(new GUIContent("Project で表示"), false, () => EditorGUIUtility.PingObject(m));
             if (m.prefab != null) menu.AddItem(new GUIContent("Prefab を Project で表示"), false, () => EditorGUIUtility.PingObject(m.prefab));
+            if (m.prefab != null && !m.IsChild)
+            {
+                menu.AddItem(new GUIContent("Prefab の中の部分を子 Module にする…"), false, () => CreatePartsDialog(m));
+            }
             menu.AddSeparator("");
             menu.AddItem(new GUIContent("Family から除去(アセットは残す)…"), false, () =>
             {

@@ -424,19 +424,26 @@ namespace MonakaLabo.AVMP.Editor.Windows
         public static void RemoveFromLibrary(AvatarFamily family, AvatarModule m)
         {
             Undo.RecordObject(family, "AVMP: Module をライブラリから除去");
-            family.modules.RemoveAll(x => x == m);
-            family.commonModules.RemoveAll(x => x == m);
+            // 子 Module も一緒に外す(親がいないと働かないため)
+            var targets = new HashSet<AvatarModule>(family.Children(m)) { m };
+            family.modules.RemoveAll(targets.Contains);
+            family.commonModules.RemoveAll(targets.Contains);
             foreach (var v in family.variants)
             {
-                v.modules.RemoveAll(x => x == m);
-                v.excludedCommon.RemoveAll(x => x == m);
+                v.modules.RemoveAll(targets.Contains);
+                v.excludedCommon.RemoveAll(targets.Contains);
             }
             EditorUtility.SetDirty(family);
         }
 
         /// <summary>カードが青か。variant が null なら共通部分のカード。</summary>
+        /// 子 Module は、親が無効でも自分の有効・無効を返す(<see cref="ParentDisabled"/> で別に調べる)。
         public static bool IsIncluded(AvatarFamily family, AvmpVariant variant, AvatarModule m) =>
-            variant == null ? family.commonModules.Contains(m) : family.ResolveModules(variant).Contains(m);
+            variant == null ? family.commonModules.Contains(m) : family.ListedModules(variant).Contains(m);
+
+        /// <summary>子 Module で、親が無効になっているか(子だけ有効にしても働かない)。</summary>
+        public static bool ParentDisabled(AvatarFamily family, AvmpVariant variant, AvatarModule m) =>
+            m != null && m.parent != null && !IsIncluded(family, variant, m.parent);
 
         /// <summary>
         /// カードの入れ外し。共通部分なら共通 Module に、scene なら共通 Module は除外の切り替え、それ以外は個別 Module に入れる / 外す。
@@ -458,6 +465,12 @@ namespace MonakaLabo.AVMP.Editor.Windows
             }
             else if (included) AddVariantModule(family, variant, m);
             else RemoveVariantModule(family, variant, m);
+
+            // 親を有効にしたら、子も全部有効にする(子だけ外すのは、その後でカードから)
+            if (included)
+            {
+                foreach (var c in family.Children(m).ToList()) SetIncluded(family, variant, c, true);
+            }
         }
 
         public static void ToggleIncluded(AvatarFamily family, AvmpVariant variant, AvatarModule m) =>
@@ -495,6 +508,44 @@ namespace MonakaLabo.AVMP.Editor.Windows
         }
 
         /// <summary>この Module を使っているバリアント(共通なら除外していないもの)。</summary>
+        /// <summary>
+        /// 子 Module にできそうな、Prefab の直下の GameObject(メッシュのあるもの。Armature は除く)の名前。
+        /// </summary>
+        public static List<string> PartCandidates(GameObject prefab)
+        {
+            var list = new List<string>();
+            if (prefab == null) return list;
+            foreach (Transform t in prefab.transform)
+            {
+                if (t.name.ToLowerInvariant().Contains("armature")) continue;
+                if (t.GetComponent<nadena.dev.modular_avatar.core.ModularAvatarMergeArmature>() != null) continue;
+                if (t.GetComponentsInChildren<Renderer>(true).Length == 0) continue;
+                list.Add(t.name);
+            }
+            return list;
+        }
+
+        /// <summary>
+        /// 親の Prefab の中の GameObject(partPaths)を子 Module にする。親と同じ所(共通部分・各 scene)で有効にする。
+        /// 既に子 Module がある部分は作らない。作った子 Module を返す。
+        /// </summary>
+        public static List<AvatarModule> CreateChildModules(AvatarFamily family, AvatarModule parent, IEnumerable<string> partPaths)
+        {
+            var made = new List<AvatarModule>();
+            var existing = new HashSet<string>(family.Children(parent).Select(c => c.partPath));
+            foreach (var path in partPaths.Where(p => !string.IsNullOrEmpty(p) && !existing.Contains(p)).Distinct())
+            {
+                var child = CreateModule(family, $"{parent.name}_{path.Split('/').Last()}");
+                child.parent = parent;
+                child.partPath = path;
+                EditorUtility.SetDirty(child);
+                if (family.commonModules.Contains(parent)) AddCommonModule(family, child);
+                foreach (var v in family.variants.Where(v => v.modules.Contains(parent))) AddVariantModule(family, v, child);
+                made.Add(child);
+            }
+            return made;
+        }
+
         public static AvmpVariant[] UsedBy(AvatarFamily family, AvatarModule m) =>
             family.variants.Where(v => family.ResolveModules(v).Contains(m)).ToArray();
     }

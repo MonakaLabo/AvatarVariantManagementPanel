@@ -15,7 +15,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
         public readonly List<AvmpModuleInstance> toRemove = new List<AvmpModuleInstance>();
         /// <summary>同じ Module のインスタンスが2つ以上あるもの(2つ目以降。触らずに知らせる)。</summary>
         public readonly List<AvmpModuleInstance> duplicates = new List<AvmpModuleInstance>();
-        /// <summary>Prefab がないので置けない Module(Parameter / Menu / FX だけの Module。ビルドで合成されるので問題ない)。</summary>
+        /// <summary>Prefab がないので置けない Module(Parameter / Menu / FX だけの Module。ビルドで合成されるので問題ない)。子 Module は含まない。</summary>
         public readonly List<AvatarModule> withoutPrefab = new List<AvatarModule>();
 
         public bool HasChanges => toPlace.Count > 0 || toRemove.Count > 0;
@@ -46,7 +46,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
         {
             var plan = new AvmpSyncPlan { variant = variant };
             var wanted = family.ResolveModules(variant).Distinct().ToList();
-            plan.withoutPrefab.AddRange(wanted.Where(m => m.prefab == null));
+            plan.withoutPrefab.AddRange(wanted.Where(m => m.prefab == null && !m.IsChild));
             var seen = new HashSet<AvatarModule>();
             foreach (var inst in Instances(avatar))
             {
@@ -91,10 +91,18 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                 ops.placed.Add(AvmpInstanceRecorder.Capture(go, avatar.transform));
             }
 
+            // 子 Module: 親のインスタンスの中の部分を、有効・無効に合わせて表示・非表示にする
+            var wanted = family.ResolveModules(variant).ToList();
+            foreach (var inst in Instances(avatar).Where(i => i.module != null))
+            {
+                AvmpParts.Apply(family, inst.gameObject, inst.module, wanted, ops.partsHidden, ops.partsShown, result.messages);
+            }
+
             // 操作の後の、すべてのインスタンスの状態
             foreach (var inst in Instances(avatar))
             {
                 ops.instances.Add(AvmpInstanceRecorder.Capture(inst.gameObject, avatar.transform));
+                ops.hiddenParts.AddRange(AvmpParts.Hidden(inst.gameObject));
             }
 
             // Module ではない物(ヒント。戻さない)

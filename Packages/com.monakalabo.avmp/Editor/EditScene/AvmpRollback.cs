@@ -254,9 +254,17 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                 ops.placed.Add(AvmpInstanceRecorder.Capture(go, root));
             }
 
+            // 子 Module: 戻した有効化設定に合わせて、部分を表示・非表示にする
+            var wanted = family.ResolveModules(v).ToList();
+            foreach (var inst in AvmpSceneSync.Instances(avatar).Where(i => i.module != null))
+            {
+                AvmpParts.Apply(family, inst.gameObject, inst.module, wanted, ops.partsHidden, ops.partsShown, messages);
+            }
+
             foreach (var inst in AvmpSceneSync.Instances(avatar))
             {
                 ops.instances.Add(AvmpInstanceRecorder.Capture(inst.gameObject, root));
+                ops.hiddenParts.AddRange(AvmpParts.Hidden(inst.gameObject));
             }
             var previous = AvmpEditSceneGenerator.LastOps(family, v);
             ops.nonModulePaths = AvmpSceneSync.NonModulePaths(avatar);
@@ -430,6 +438,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                 foreach (var inst in AvmpSceneSync.Instances(avatar.gameObject))
                 {
                     ops.instances.Add(AvmpInstanceRecorder.Capture(inst.gameObject, avatar.transform));
+                    ops.hiddenParts.AddRange(AvmpParts.Hidden(inst.gameObject));
                 }
                 ops.nonModulePaths = AvmpSceneSync.NonModulePaths(avatar.gameObject);
                 entry.scenes.Add(ops);

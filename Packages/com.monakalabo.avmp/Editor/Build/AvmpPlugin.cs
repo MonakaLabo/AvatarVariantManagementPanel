@@ -105,8 +105,10 @@ namespace MonakaLabo.AVMP.Editor.Build
                 AddLayers(go, module);
                 AddMenus(go, module, family, avatarRoot.GetComponent<VRCAvatarDescriptor>());
 
+                GameObject instance = null;
                 if (placed.TryGetValue(module, out var placedInstance))
                 {
+                    instance = placedInstance;
                     Retarget(placedInstance, module, avatarRoot.GetComponent<VRCAvatarDescriptor>());
                 }
                 else if (module.prefab != null)
@@ -117,10 +119,13 @@ namespace MonakaLabo.AVMP.Editor.Build
                     {
                         Debug.LogWarning($"[AVMP] Module '{module.name}' の生成先 '{module.prefabParentPath}' が見つからない為、この Module をアバター直下に配置します");
                     }
-                    var instance = Object.Instantiate(module.prefab, parent != null ? parent : avatarRoot.transform);
+                    instance = Object.Instantiate(module.prefab, parent != null ? parent : avatarRoot.transform);
                     instance.name = string.IsNullOrEmpty(module.prefabObjectName) ? module.prefab.name : module.prefabObjectName;
                     Retarget(instance, module, avatarRoot.GetComponent<VRCAvatarDescriptor>());
                 }
+
+                // 子 Module: 無効な部分を取り除く
+                if (instance != null) EditScene.AvmpParts.ApplyForBuild(family, instance, module, wanted);
             }
 
             Object.DestroyImmediate(binding);

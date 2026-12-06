@@ -202,8 +202,20 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 EditorStyles.wordWrappedLabel);
             Text(new GUIContent("ここでの変更は、この Module を使う全ての scene に適用されます。", "scene 毎の値は、scene のカードの詳細で変更します。"), EditorStyles.wordWrappedLabel);
 
-            Section("Prefab", "ビルド時にアバターへ生成する GameObject(MA 対応の外部ギミックなど)。");
-            DrawPrefabFields(m);
+            if (m.IsChild)
+            {
+                Section("子 Module", "親の Module の Prefab の中の部分。無効にすると、編集用 scene では非表示になり、アップロード時は取り除かれます。");
+                using (new EditorGUI.DisabledScope(true))
+                {
+                    EditorGUILayout.ObjectField("親", m.parent, typeof(AvatarModule), false);
+                    EditorGUILayout.TextField("部分", m.partPath);
+                }
+            }
+            else
+            {
+                Section("Prefab", "ビルド時にアバターへ生成する GameObject(MA 対応の外部ギミックなど)。");
+                DrawPrefabFields(m);
+            }
             if (m.menuRetargets.Count > 0)
             {
                 Text(new GUIContent("Prefab 内の Menu Installer の配置先", "scene 毎の Menu から名前で検索します"), EditorStyles.miniBoldLabel);
