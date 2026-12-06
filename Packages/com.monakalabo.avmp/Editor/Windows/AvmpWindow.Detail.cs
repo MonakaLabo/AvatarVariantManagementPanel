@@ -190,7 +190,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 if (tags.Contains("/"))
                 {
                     tags = tags.Replace("/", "");
-                    EditorWindow.focusedWindow?.ShowNotification(new GUIContent("タグに「/」は使えない為、取り除きました"));
+                    EditorUtility.DisplayDialog("AVMP", "タグに「/」は使えない為、取り除きました", "OK");
                 }
                 AvmpEdit.SetDescription(m, desc, tags.Split(',').Select(t => t.Trim()).Where(t => t.Length > 0).ToList());
             }
@@ -316,7 +316,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             if (dropped != null)
             {
                 var desc = dropped.GetComponent<VRCAvatarDescriptor>();
-                ShowNotification(new GUIContent(desc == null ? $"「{dropped.name}」には VRC Avatar Descriptor がありません。" : AvmpEdit.LoadBaseFromAvatar(family, desc)));
+                EditorUtility.DisplayDialog("AVMP", desc == null ? $"「{dropped.name}」には VRC Avatar Descriptor がありません。" : AvmpEdit.LoadBaseFromAvatar(family, desc), "OK");
                 GUIUtility.ExitGUI();
             }
 
@@ -332,7 +332,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 Text(new GUIContent($"元のアバター「{_baseCandidate.name}」から読み込めます。", AssetDatabase.GetAssetPath(_baseCandidate)), EditorStyles.wordWrappedLabel);
                 if (GUILayout.Button("読み込む", GUILayout.Width(80)))
                 {
-                    ShowNotification(new GUIContent(AvmpEdit.LoadBaseFromAvatar(family, _baseCandidate)));
+                    EditorUtility.DisplayDialog("AVMP", AvmpEdit.LoadBaseFromAvatar(family, _baseCandidate), "OK");
                     GUIUtility.ExitGUI();
                 }
             }
