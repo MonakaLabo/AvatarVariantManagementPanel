@@ -47,7 +47,7 @@ sceneのアバターにAVMP VariantのComponentが追加されます。確認し
 ### 4. Moduleを適用する
 
 左ペインで共通部分若しくはsceneを選択し、右ペインのライブラリから適用するModuleを選択します。
-→[用語とメイン画面](Terms.md#右のカードの色)
+→[用語とメイン画面](Terms.md#右ペインmoduleカード)
 
 ### 5. 編集用sceneを生成する
 
