@@ -217,7 +217,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
         public static void SetExcluded(AvatarFamily family, AvmpVariant v, AvatarModule m, bool excluded)
         {
             if (IsExcluded(v, m) == excluded) return;
-            Undo.RecordObject(family, excluded ? "AVMP: scene で共通 Module を無効化" : "AVMP: scene で共通 Module を有効化");
+            Undo.RecordObject(family, excluded ? "AVMP: 共通 Module を個別で無効化" : "AVMP: 共通 Module を個別で有効化");
             if (excluded) v.excludedCommon.Add(m);
             else v.excludedCommon.RemoveAll(x => x == m);
             EditorUtility.SetDirty(family);
