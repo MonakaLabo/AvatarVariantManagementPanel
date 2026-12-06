@@ -282,7 +282,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             if (EditorGUI.EndChangeCheck()) AvmpEdit.SetBase(family, mode, fx, gesture, action, menu, parameters);
             if (family.baseMode == AvmpBaseMode.UseDescriptor)
             {
-                Text("「Descriptor のまま」では、上の FX / Gesture / Action / Menu / Parameters はビルドに使用しません。", EditorStyles.wordWrappedLabel);
+                AvmpGui.Callout(AvmpCalloutKind.Warning, "「Descriptor のまま」では、上の FX / Gesture / Action / Menu / Parameters はビルドに使用しません。");
             }
 
             Section("Base の Parameters", manual: AvmpManual.Base);
