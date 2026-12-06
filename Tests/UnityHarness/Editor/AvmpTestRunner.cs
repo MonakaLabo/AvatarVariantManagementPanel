@@ -690,7 +690,7 @@ static class AvmpTestRunner
                 // 古い記録: 復元もロールバックとして残っていて、戻した先は要約にだけある
                 gf.history.entries.Add(new AvmpHistoryEntry { at = "2099-01-01 00:00:00", kind = AvmpHistoryKind.Rollback, summary = $"{gf.history.entries[0].at} の状態にロールバックした: GenScene: 変更無し" });
                 gf.history.entries.Add(new AvmpHistoryEntry { at = "2099-01-01 00:00:01", kind = AvmpHistoryKind.Rollback, summary = "GenScene: バックアップ x.zip から復元した" });
-                Check(AvmpRollback.TargetIndex(gf.history, 4) == 0 && AvmpRollback.KindOf(gf.history.entries[4]) == AvmpHistoryKind.Rollback && AvmpRollback.KindOf(gf.history.entries[5]) == AvmpHistoryKind.Restore,
+                Check(AvmpRollback.TargetIndex(gf.history, 4) is var oldT && oldT >= 0 && gf.history.entries[oldT].at == gf.history.entries[0].at && AvmpRollback.KindOf(gf.history.entries[4]) == AvmpHistoryKind.Rollback && AvmpRollback.KindOf(gf.history.entries[5]) == AvmpHistoryKind.Restore,
                     "v0.9 history: old entries are read from the summary");
                 {
                     var hErrors = new List<string>();
