@@ -75,7 +75,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                 EditorGUILayout.LabelField($"{family.name} の履歴", new GUIStyle(EditorStyles.boldLabel) { fontSize = 14 }, GUILayout.Height(20));
                 AvmpManual.Button(AvmpManual.EditScene, "履歴");
             }
-            EditorGUILayout.LabelField("生成・再生成・ロールバック・復元の記録です。項目を開くと中身が見られ、scene 毎にその時点まで戻すことができます(適・不適用の設定と Module のインスタンス。Module の中身や、Module ではない物は戻せません)。", EditorStyles.wordWrappedLabel);
+            EditorGUILayout.LabelField("生成・再生成・ロールバック・復元の記録です。項目を開くと中身が見られ、scene 毎にその時点まで戻すことができます(有効化設定と Module のインスタンス。Module の中身や、Module ではない物は戻せません)。", EditorStyles.wordWrappedLabel);
             var entries = family.history != null ? family.history.entries : new List<AvmpHistoryEntry>();
             using (new EditorGUILayout.HorizontalScope())
             {
@@ -366,7 +366,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
         {
             var choice = EditorUtility.DisplayDialogComplex("AVMP: バックアップに戻す",
                     $"「{name}」の編集用 scene を、{Path.GetFileName(b.zipPath)}({b.at})の内容で上書きします。\n\n" +
-                    "・この scene の適・不適用の設定も、バックアップしたときの設定に戻します(共通 Module は変更しません)。\n" +
+                    "・この scene の有効化設定も、バックアップしたときの設定に戻します(共通 Module は変更しません)。\n" +
                     "・今の scene の内容は消えてしまいます。\n\n" +
                     $"上書きする前に、今の scene をバックアップしますか？zip 圧縮で保存します。({AvmpRollback.BackupFolder}/)",
                     "バックアップして実行", "キャンセル", "バックアップせず実行");
@@ -452,7 +452,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             var names = string.Join("、", ids.Select(SceneName));
             var choice = EditorUtility.DisplayDialogComplex("AVMP: この時点に戻す",
                 $"{names} を {e.at} の状態にロールバックします。\n\n" +
-                "・scene 毎の適・不適用の設定と、編集用 scene の Module のインスタンス(配置・除去・位置などの変更)を戻します。\n" +
+                "・scene 毎の有効化設定と、編集用 scene の Module のインスタンス(配置・除去・位置などの変更)を戻します。\n" +
                 "・共通 Module の一覧は戻しません(他の scene にも効く為)。\n" +
                 "・Module の中身(Prefab 本体・FX・Menu)と、Module ではない物は戻せません。\n" +
                 "・戻すと履歴に 1 件追加します(この操作自体も後から戻せます)。\n\n" +

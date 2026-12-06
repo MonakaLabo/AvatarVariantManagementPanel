@@ -49,7 +49,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             if (AvmpEditSceneGenerator.NeedsRegenerate(family, v))
             {
                 issues.Add(new AvmpIssue(AvmpSeverity.Warning,
-                    $"{Label(v)}: Module の適・不適用が編集用 scene に反映されていません。「再生成…」で反映できます(アップロード時に自動で Module の指定を反映します)。", family));
+                    $"{Label(v)}: Module の有効化設定が編集用 scene に反映されていません。「再生成…」で反映できます(アップロード時に自動で Module の指定を反映します)。", family));
             }
         }
 
@@ -64,7 +64,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             {
                 var names = string.Join(", ", extra.Select(i => i.module != null ? i.module.name : $"(削除済み){i.name}"));
                 issues.Add(new AvmpIssue(AvmpSeverity.Warning,
-                    $"{Label(v)}: 未適用の Module のインスタンスが編集用 scene に入っています: {names}。アップロード時に除外されます。「再生成…」で除外できます(変更は記録します)。",
+                    $"{Label(v)}: 無効な Module のインスタンスが編集用 scene に入っています: {names}。アップロード時に除外されます。「再生成…」で除外できます(変更は記録します)。",
                     extra[0].gameObject));
             }
 

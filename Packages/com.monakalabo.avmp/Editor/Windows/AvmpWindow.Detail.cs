@@ -197,7 +197,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             // どこに入っているか
             var where = info.isCommon ? "共通部分(全 scene)" : "個別";
             var excluded = family.variants.Where(v => AvmpEdit.IsExcluded(v, m)).Select(SceneName).ToArray();
-            Text($"適用されている scene: {(info.references.Count == 0 ? "なし" : string.Join(", ", info.references.Select(SceneName)))}({where}{(excluded.Length > 0 ? $"、除外: {string.Join(", ", excluded)}" : "")})",
+            Text($"有効な scene: {(info.references.Count == 0 ? "なし" : string.Join(", ", info.references.Select(SceneName)))}({where}{(excluded.Length > 0 ? $"、除外: {string.Join(", ", excluded)}" : "")})",
                 EditorStyles.wordWrappedLabel);
             Text(new GUIContent("ここでの変更は、この Module を使う全ての scene に適用されます。", "scene 毎の値は、scene のカードの詳細で変更します。"), EditorStyles.wordWrappedLabel);
 

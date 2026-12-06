@@ -109,7 +109,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             Heading(first ? "ステップ 1 / 2  編集用 scene を生成" : "ステップ 1 / 2  再生成",
                 first
                     ? $"scene をコピーして {AvmpEditSceneGenerator.Folder}/ に編集用 scene を作り、入っている Module の Prefab を配置します。これからは編集用 scene を開いて作業することになります(元の scene はそのまま残りますが、使用しません)。"
-                    : "Module の適・不適用を、編集用 scene に反映します。新しく適用された Module は配置し、不適用の Module は除去します(位置などの変更は記録して、再適用時に適用します)。");
+                    : "Module の有効化設定を、編集用 scene に反映します。新しく有効化された Module は配置し、無効化された Module は除去します(位置などの変更は記録して、再び有効化したときに適用します)。");
 
             foreach (var p in _previews) DrawPreview(p);
 

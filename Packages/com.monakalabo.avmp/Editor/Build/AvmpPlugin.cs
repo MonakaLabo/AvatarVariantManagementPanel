@@ -89,7 +89,7 @@ namespace MonakaLabo.AVMP.Editor.Build
                 var go = inst.gameObject;
                 if (inst.module == null || !wanted.Contains(inst.module) || placed.ContainsKey(inst.module))
                 {
-                    Debug.LogWarning($"[AVMP] '{go.name}' は未適用 Module のインスタンスなので、ビルドでは除外します。AVMP ウィンドウで scene を再生成してください。");
+                    Debug.LogWarning($"[AVMP] '{go.name}' は無効な Module のインスタンスなので、ビルドでは除外します。AVMP ウィンドウで scene を再生成してください。");
                     Object.DestroyImmediate(go);
                     continue;
                 }
