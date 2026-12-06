@@ -99,7 +99,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                     if (GUILayout.Button(new GUIContent("レポートをコピー", "スキャン結果をテキストでコピーします(不具合報告用)"), EditorStyles.toolbarButton, GUILayout.Width(100)))
                     {
                         EditorGUIUtility.systemCopyBuffer = AvmpScanReport.Build(result);
-                        ShowNotification(new GUIContent("クリップボードにコピーしました"));
+                        EditorUtility.DisplayDialog("AVMP", "クリップボードにコピーしました", "OK");
                     }
                 }
             }
@@ -252,7 +252,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             if (scene == null) return;
             if (family.variants.Any(v => v.sceneHint == scene))
             {
-                ShowNotification(new GUIContent($"scene「{scene.name}」は既に追加されています。"));
+                EditorUtility.DisplayDialog("AVMP", $"scene「{scene.name}」は既に追加されています。", "OK");
             }
             else
             {
