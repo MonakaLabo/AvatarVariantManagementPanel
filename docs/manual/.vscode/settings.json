@@ -1,0 +1,4 @@
+{
+  // 相対パスのコピーを / 区切りにする(マニュアルの画像やリンクのパスにそのまま使える)
+  "explorer.copyRelativePathSeparator": "/"
+}
