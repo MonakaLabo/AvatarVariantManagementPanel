@@ -1,0 +1,6 @@
+# マニュアルの画像の撮影リスト(doc_shots.sh が読む)。1 行 1 枚、書式は AvmpWindowShot.cs の先頭を参照
+# 名前,幅,高さ,(空),(空),variantId,(空),詳細(Module/Common/Scene),Module名,検索文字,並べ替え
+# メイン画面は幅 1220 で Module のカードが横に 4 枚並ぶ
+main_common,1220,640
+main_casual,1220,640,,,casual
+main_pajamas,1220,640,,,pajamas

@@ -185,6 +185,17 @@ static class AvmpWindowShot
             var px = t.GetPixels32();
             var flipped = new Color32[px.Length];
             for (var y = 0; y < height; y++) Array.Copy(px, y * width, flipped, (height - 1 - y) * width, width);
+            // Linear のプロジェクトでは、取り込んだ色が sRGB に変換されて白っぽくなるので戻す
+            if (QualitySettings.activeColorSpace == ColorSpace.Linear)
+            {
+                var lut = new byte[256];
+                for (var i = 0; i < 256; i++) lut[i] = (byte)Mathf.RoundToInt(Mathf.GammaToLinearSpace(i / 255f) * 255f);
+                for (var i = 0; i < flipped.Length; i++)
+                {
+                    var c = flipped[i];
+                    flipped[i] = new Color32(lut[c.r], lut[c.g], lut[c.b], c.a);
+                }
+            }
             t.SetPixels32(flipped);
             t.Apply();
             RenderTexture.active = prev;
