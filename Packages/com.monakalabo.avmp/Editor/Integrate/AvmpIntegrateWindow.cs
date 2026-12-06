@@ -229,14 +229,14 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 AvmpGui.Callout(AvmpCalloutKind.Warning, "scene を 2 つ以上追加してください。");
             }
 
-            AvmpGui.SubHeading("アバター標準の FX(Base FX)");
+            AvmpGui.SubHeading("基準となる FX");
             AvmpGui.Paragraph("どこまでを「アバター標準」としてアバターに残すかの基準です。この FX に入っている Layer(表情・AFK(・けものみみ)など)は、全 scene でアバターにそのまま残します。" +
                       "入っていないもの(衣装の切替や追加したギミック)は、Module に切り出して scene 毎に管理します。");
             AvmpGui.Paragraph("アバターのパッケージに、衣装の切替を含まない「改変ベース用」の FX(FX_Kisekae など)があれば、それを選択してください。");
             AvmpGui.Callout(AvmpCalloutKind.Important, "衣装の切替を含む FX を選ぶと、切替もアバター標準扱いになり、scene 毎の衣装の違いを Module システムで管理しにくくなります。" +
                             "改変済みの FX は選ばないでください。");
 
-            var fx = (RuntimeAnimatorController)EditorGUILayout.ObjectField("Base FX", family.baseFx, typeof(RuntimeAnimatorController), false);
+            var fx = (RuntimeAnimatorController)EditorGUILayout.ObjectField("基準となる FX", family.baseFx, typeof(RuntimeAnimatorController), false);
             if (fx != family.baseFx) SetBaseFx(fx);
             if (family.baseFx == null)
             {
@@ -269,7 +269,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
 
         void SetBaseFx(RuntimeAnimatorController fx)
         {
-            Undo.RecordObject(family, "AVMP: Base FX を設定");
+            Undo.RecordObject(family, "AVMP: 基準となる FX を設定");
             family.baseFx = fx;
             EditorUtility.SetDirty(family);
         }
@@ -357,7 +357,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 foreach (var n in result.notes) AvmpGui.Paragraph(n);
             }
             if (result.unverifiedBaseFx != null &&
-                GUILayout.Button($"「{result.unverifiedBaseFx.name}」は未改変なので、Base FX に設定して再スキャン"))
+                GUILayout.Button($"「{result.unverifiedBaseFx.name}」は未改変なので、基準となる FX に設定して再スキャン"))
             {
                 SetBaseFx(result.unverifiedBaseFx);
                 RunScan();

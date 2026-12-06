@@ -60,7 +60,7 @@ namespace MonakaLabo.AVMP.Editor.Inspector
             {
                 using (new EditorGUI.DisabledScope(p.propertyPath == "m_Script"))
                 {
-                    if (p.propertyPath == nameof(AvatarFamily.baseFx)) EditorGUILayout.PropertyField(p, new GUIContent("Base FX"), true);
+                    if (p.propertyPath == nameof(AvatarFamily.baseFx)) EditorGUILayout.PropertyField(p, new GUIContent("基準となる FX"), true);
                     else EditorGUILayout.PropertyField(p, true);
                 }
             }
