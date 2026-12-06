@@ -119,7 +119,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             report.lines.Add($"Module を {report.modules.Count} 個作成しました({report.folder}/Modules)。");
 
             // ---- 各 scene のアバターから取り除く ----
-            foreach (var ctx in scenes) TrimScene(family, ctx, chosen, scenesDir, report);
+            foreach (var ctx in scenes) TrimScene(family, ctx, chosen, report.modules, scenesDir, report);
 
             AssetDatabase.SaveAssets();
             Undo.CollapseUndoOperations(undoGroup);
@@ -218,9 +218,10 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 case AvmpGimmickKind.SceneObject:
                     var ctx = scenes.First(s => s.scan.variantId == rep.variantId);
                     var go = ctx.desc.transform.Find(rep.prefabInstancePath).gameObject;
-                    module.prefab = rep.kind == AvmpGimmickKind.Prefab && !rep.prefabHasOverrides
+                    // Prefab は元の Prefab をそのまま使う(scene 毎のオーバーライドは scene のインスタンスに残る)。
+                    // シーン内のオブジェクトは新しい Prefab として保存する(別の scene で有効化したときに置く用)
+                    module.prefab = rep.kind == AvmpGimmickKind.Prefab
                         ? rep.prefabAsset
-                        // オーバーライドがある Prefab は Variant として、シーン内のオブジェクトは新しい Prefab として保存する
                         : PrefabUtility.SaveAsPrefabAsset(go, AssetDatabase.GenerateUniqueAssetPath($"{dir}/{file}.prefab"));
                     module.prefabObjectName = go.name;
                     var slash = rep.prefabInstancePath.LastIndexOf('/');
@@ -382,15 +383,17 @@ namespace MonakaLabo.AVMP.Editor.Integrate
 
         // ---------------- scene 側の変更 ----------------
 
-        static void TrimScene(AvatarFamily family, SceneCtx ctx, List<IntegrationCandidate> chosen, string scenesDir, Report report)
+        static void TrimScene(AvatarFamily family, SceneCtx ctx, List<IntegrationCandidate> chosen, List<AvatarModule> modules, string scenesDir, Report report)
         {
             var desc = ctx.desc;
             var layers = new HashSet<int>();
             var parameters = new HashSet<string>();
             var menuItems = new HashSet<(VRCExpressionsMenu, int)>();
-            var objects = new List<GameObject>();
-            foreach (var c in chosen)
+            // GameObject は消さずに scene に残し、Module のインスタンスの印を付ける(scene 毎の変更を残す為)
+            var objects = new List<(GameObject go, AvatarModule module)>();
+            for (var ci = 0; ci < chosen.Count; ci++)
             {
+                var c = chosen[ci];
                 if (!c.members.TryGetValue(ctx.scan.variantId, out var g)) continue;
                 if (g.kind == AvmpGimmickKind.Descriptor)
                 {
@@ -400,7 +403,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 }
                 else
                 {
-                    objects.Add(desc.transform.Find(g.prefabInstancePath).gameObject);
+                    objects.Add((desc.transform.Find(g.prefabInstancePath).gameObject, modules[ci]));
                 }
             }
 
@@ -460,11 +463,10 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             EditorUtility.SetDirty(desc);
 
             // scene に残る MA Menu Installer の入れ先が、コピーして差し替えたメニューなら、コピーの方に付け替える
-            var removed = new HashSet<Transform>(objects.SelectMany(o => o.GetComponentsInChildren<Transform>(true)));
             var retargeted = 0;
             foreach (var installer in desc.GetComponentsInChildren<nadena.dev.modular_avatar.core.ModularAvatarMenuInstaller>(true))
             {
-                if (removed.Contains(installer.transform) || installer.installTargetMenu == null) continue;
+                if (installer.installTargetMenu == null) continue;
                 if (!menuCopies.TryGetValue(installer.installTargetMenu, out var copy) || copy == installer.installTargetMenu) continue;
                 Undo.RecordObject(installer, "AVMP: 統合の適用");
                 installer.installTargetMenu = copy;
@@ -472,7 +474,14 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 retargeted++;
             }
 
-            foreach (var go in objects) Undo.DestroyObjectImmediate(go);
+            foreach (var (go, module) in objects)
+            {
+                var mark = go.GetComponent<AvmpModuleInstance>();
+                if (mark == null) mark = Undo.AddComponent<AvmpModuleInstance>(go);
+                Undo.RecordObject(mark, "AVMP: 統合の適用");
+                mark.module = module;
+                EditorUtility.SetDirty(mark);
+            }
             if (objects.Count > 0) done.Add($"GameObject {objects.Count} 個");
 
             var binding = desc.GetComponent<AvmpVariantBinding>();

@@ -96,7 +96,9 @@ static class AvmpIntegrationTest
             "integrate: unused parameter is reported as a note, not a candidate");
         var report = AvmpScanReport.Build(result);
         check(report.Contains("CONFLICT") && report.Contains("animation の対象が異なる(") && !report.Contains("こちら"), "integrate: report describes conflict differences");
-        check(result.scenes.First(s => s.variantId == "c").notes.Any(n => n.Contains("Costume_C")), "integrate: costume prefab reported as out of scope");
+        var costume = Find("Costume_C", "c");
+        check(costume?.verdict == AvmpVerdict.Individual && costume.kind == AvmpGimmickKind.Prefab && costume.Representative.blockReasons.Count == 0,
+            "integrate: costume prefab (Merge Armature) is a Prefab candidate like any other");
 
         // 提案画面の描画
         var errors = new List<string>();
@@ -123,11 +125,11 @@ static class AvmpIntegrationTest
             w.Close();
         }
 
-        Apply(family, result, gimmickPrefab, $"{sub}/FX_A.controller", check);
+        Apply(family, result, gimmickPrefab, costumePrefab, $"{sub}/FX_A.controller", check);
     }
 
     /// <summary>適用(第2段階)のテスト。</summary>
-    static void Apply(AvatarFamily family, IntegrationResult result, GameObject gimmickPrefab, string fxAPath, Action<bool, string> check)
+    static void Apply(AvatarFamily family, IntegrationResult result, GameObject gimmickPrefab, GameObject costumePrefab, string fxAPath, Action<bool, string> check)
     {
         var selection = AvmpIntegrationApplier.DefaultSelection(result);
         check(selection.All(c => c.verdict != AvmpVerdict.Base) && selection.Count == result.candidates.Count(c => c.verdict != AvmpVerdict.Base),
@@ -158,6 +160,8 @@ static class AvmpIntegrationTest
             var sparkle = M("Sparkle");
             check(sparkle != null && sparkle.prefab == gimmickPrefab && sparkle.prefabObjectName == "Sparkle" && sparkle.prefabParentPath == ""
                 && V("a").modules.Contains(sparkle) && V("b").modules.Contains(sparkle), "apply: Sparkle prefab module in a and b");
+            var costume = M("Costume_C");
+            check(costume != null && costume.prefab == costumePrefab && V("c").modules.Contains(costume), "apply: costume prefab module in c, using the original prefab");
 
             var descA = SceneManager.GetSceneByPath(family.variants[0].sceneHint != null ? AssetDatabase.GetAssetPath(family.variants[0].sceneHint) : "")
                 .GetRootGameObjects().SelectMany(g => g.GetComponentsInChildren<VRCAvatarDescriptor>(true)).First();
@@ -166,16 +170,17 @@ static class AvmpIntegrationTest
             check(newFxA != fxA && newFxA.layers.Select(l => l.name).SequenceEqual(new[] { "Base Layer", "Base_Face" }), "apply: scene A FX replaced by trimmed copy");
             check(fxA.layers.Length == 5, "apply: original FX untouched");
             check(descA.expressionParameters.parameters.Length == 0 && descA.expressionsMenu.controls.Count == 0, "apply: scene A params and menu trimmed");
-            check(descA.transform.Find("Sparkle") == null, "apply: Sparkle instance removed from scene A");
+            AvatarModule Mark() => descA.transform.Find("Sparkle")?.GetComponent<AvmpModuleInstance>()?.module;
+            check(descA.transform.Find("Sparkle") != null && Mark() == sparkle, "apply: Sparkle instance stays in scene A, marked as the module's instance");
             var binding = descA.GetComponent<AvmpVariantBinding>();
             check(binding != null && binding.family == family && binding.variantId == "a", "apply: AVMP Variant attached");
 
             // Undo / Redo
             Undo.PerformUndo();
-            check(family.commonModules.Count == 0 && Fx(descA) == fxA && descA.transform.Find("Sparkle") != null && descA.GetComponent<AvmpVariantBinding>() == null,
-                $"apply: one Undo restores family and scene (common={family.commonModules.Count} fx={Fx(descA)?.name} sparkle={descA.transform.Find("Sparkle") != null} binding={descA.GetComponent<AvmpVariantBinding>() != null})");
+            check(family.commonModules.Count == 0 && Fx(descA) == fxA && descA.transform.Find("Sparkle") != null && Mark() == null && descA.GetComponent<AvmpVariantBinding>() == null,
+                $"apply: one Undo restores family and scene (common={family.commonModules.Count} fx={Fx(descA)?.name} mark={Mark() != null} binding={descA.GetComponent<AvmpVariantBinding>() != null})");
             Undo.PerformRedo();
-            check(family.commonModules.Count == 1 && Fx(descA) == newFxA && descA.transform.Find("Sparkle") == null, "apply: Redo re-applies");
+            check(family.commonModules.Count == 1 && Fx(descA) == newFxA && Mark() == sparkle, "apply: Redo re-applies");
 
             // ビルドして、元と同じ中身になるか
             var clone = Object.Instantiate(descA.gameObject);
