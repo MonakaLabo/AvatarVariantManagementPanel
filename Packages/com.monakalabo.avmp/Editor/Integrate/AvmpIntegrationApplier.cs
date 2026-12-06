@@ -25,6 +25,8 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             public bool applied;
             public string folder;
             public readonly List<AvatarModule> modules = new List<AvatarModule>();
+            /// <summary>作った子 Module(親の Module の部分)</summary>
+            public readonly List<AvatarModule> children = new List<AvatarModule>();
             public readonly List<string> lines = new List<string>();
             public readonly List<string> errors = new List<string>();
             public readonly List<string> openedScenes = new List<string>();
@@ -112,11 +114,25 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             // アセットの作成は Undo の記録を途中で区切るので、先に全部作ってから Family を記録して変更する
             var usedNames = new HashSet<string>();
             foreach (var c in chosen) report.modules.Add(CreateModule(c, scenes, modulesDir, ModuleName(c, result, usedNames)));
+            var children = new List<(AvatarModule child, ScannedPart part, int parent)>();
+            for (var i = 0; i < chosen.Count; i++)
+            {
+                foreach (var part in chosen[i].parts.Where(p => p.create))
+                {
+                    children.Add((CreateChild(report.modules[i], part.path, modulesDir), part, i));
+                }
+            }
             AssetDatabase.SaveAssets();
             Undo.RecordObject(family, "AVMP: 統合の適用");
             for (var i = 0; i < chosen.Count; i++) Register(family, result, chosen[i], report.modules[i]);
+            foreach (var (child, part, i) in children)
+            {
+                RegisterChild(family, result, chosen[i], report.modules[i], child, part);
+                report.children.Add(child);
+            }
             EditorUtility.SetDirty(family);
             report.lines.Add($"Module を {report.modules.Count} 個作成しました({report.folder}/Modules)。");
+            if (report.children.Count > 0) report.lines.Add($"子 Module を {report.children.Count} 個作成しました。");
 
             // ---- 各 scene のアバターから取り除く ----
             foreach (var ctx in scenes) TrimScene(family, ctx, chosen, report.modules, scenesDir, report);
@@ -337,7 +353,33 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             return c;
         }
 
+        /// <summary>親の Module の部分を指す子 Module のアセットを作る。</summary>
+        static AvatarModule CreateChild(AvatarModule parent, string path, string dir)
+        {
+            var child = ScriptableObject.CreateInstance<AvatarModule>();
+            child.parent = parent;
+            child.partPath = path;
+            var name = $"{parent.name}_{path.Split('/').Last()}";
+            AssetDatabase.CreateAsset(child, AssetDatabase.GenerateUniqueAssetPath($"{dir}/{Safe(name)}.asset"));
+            return child;
+        }
+
         // ---------------- Family への登録 ----------------
+
+        /// <summary>子 Module を、部分を表示している scene で有効にする(親が共通なら共通にして、隠している scene で無効化)。</summary>
+        static void RegisterChild(AvatarFamily family, IntegrationResult result, IntegrationCandidate c, AvatarModule parent, AvatarModule child, ScannedPart part)
+        {
+            if (!family.modules.Contains(child)) family.modules.Add(child);
+            if (family.commonModules.Contains(parent))
+            {
+                family.commonModules.Add(child);
+                foreach (var kv in part.shown.Where(kv => !kv.Value)) family.FindVariant(kv.Key)?.excludedCommon.Add(child);
+            }
+            else
+            {
+                foreach (var kv in part.shown.Where(kv => kv.Value)) family.FindVariant(kv.Key)?.modules.Add(child);
+            }
+        }
 
         static void Register(AvatarFamily family, IntegrationResult result, IntegrationCandidate c, AvatarModule module)
         {
@@ -474,6 +516,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 retargeted++;
             }
 
+            var resolved = new HashSet<AvatarModule>(family.ResolveModules(ctx.variant));
             foreach (var (go, module) in objects)
             {
                 var mark = go.GetComponent<AvmpModuleInstance>();
@@ -481,6 +524,16 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 Undo.RecordObject(mark, "AVMP: 統合の適用");
                 mark.module = module;
                 EditorUtility.SetDirty(mark);
+
+                // この scene で隠していた部分は、子 Module を無効にした状態にする(有効に戻すと Prefab と同じ表示に戻る)
+                var asset = PrefabUtility.GetCorrespondingObjectFromSource(go);
+                foreach (var child in family.Children(module).Where(ch => !resolved.Contains(ch)))
+                {
+                    var t = EditScene.AvmpParts.Find(go, child);
+                    var a = asset != null ? EditScene.AvmpParts.Find(asset, child) : null;
+                    if (t == null) continue;
+                    EditScene.AvmpParts.Hide(t.gameObject, child, a == null || a.gameObject.activeSelf, a != null ? a.tag : t.tag);
+                }
             }
             if (objects.Count > 0) done.Add($"GameObject {objects.Count} 個");
 

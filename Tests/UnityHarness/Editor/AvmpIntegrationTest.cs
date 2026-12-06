@@ -48,6 +48,14 @@ static class AvmpIntegrationTest
         Object.DestroyImmediate(gimmickGo);
         var costumeGo = new GameObject("Costume_C");
         costumeGo.AddComponent<ModularAvatarMergeArmature>();
+        // 部分: Coat / Hood(Prefab で非表示 = 衣装のメニューで切り替える物) / Belt(scene C で非表示にする)
+        foreach (var part in new[] { "Coat", "Hood", "Belt" })
+        {
+            var pgo = new GameObject(part);
+            pgo.transform.SetParent(costumeGo.transform, false);
+            pgo.AddComponent<MeshRenderer>();
+            if (part == "Hood") pgo.SetActive(false);
+        }
         var costumePrefab = PrefabUtility.SaveAsPrefabAsset(costumeGo, $"{sub}/Costume_C.prefab");
         Object.DestroyImmediate(costumeGo);
 
@@ -99,6 +107,9 @@ static class AvmpIntegrationTest
         var costume = Find("Costume_C", "c");
         check(costume?.verdict == AvmpVerdict.Individual && costume.kind == AvmpGimmickKind.Prefab && costume.Representative.blockReasons.Count == 0,
             "integrate: costume prefab (Merge Armature) is a Prefab candidate like any other");
+        check(costume != null && costume.parts.Select(x => x.path).SequenceEqual(new[] { "Coat", "Hood", "Belt" })
+            && costume.parts[0].shown["c"] && costume.parts[1].shown["c"] && !costume.parts[2].shown["c"] && costume.parts.All(x => x.create),
+            $"integrate: costume parts are proposed as children; only the part hidden in the scene counts as hidden ({string.Join(",", costume?.parts.Select(x => $"{x.path}={x.shown["c"]}") ?? new string[0])})");
 
         // 提案画面の描画
         var errors = new List<string>();
@@ -162,6 +173,17 @@ static class AvmpIntegrationTest
                 && V("a").modules.Contains(sparkle) && V("b").modules.Contains(sparkle), "apply: Sparkle prefab module in a and b");
             var costume = M("Costume_C");
             check(costume != null && costume.prefab == costumePrefab && V("c").modules.Contains(costume), "apply: costume prefab module in c, using the original prefab");
+            var kids = family.Children(costume).ToList();
+            AvatarModule Kid(string path) => kids.FirstOrDefault(k => k.partPath == path);
+            check(kids.Count == 3 && V("c").modules.Contains(Kid("Coat")) && V("c").modules.Contains(Kid("Hood")) && !V("c").modules.Contains(Kid("Belt")),
+                "apply: costume parts become children, enabled where shown");
+            var descC = SceneManager.GetSceneByPath(AssetDatabase.GetAssetPath(family.variants[2].sceneHint))
+                .GetRootGameObjects().SelectMany(g => g.GetComponentsInChildren<VRCAvatarDescriptor>(true)).First();
+            var beltC = descC.transform.Find("Costume_C/Belt");
+            var beltMark = beltC != null ? beltC.GetComponent<AvmpDisabledPart>() : null;
+            check(beltMark != null && beltMark.module == Kid("Belt") && beltMark.wasActive && !beltC.gameObject.activeSelf && beltC.CompareTag("EditorOnly")
+                && descC.transform.Find("Costume_C/Hood").GetComponent<AvmpDisabledPart>() == null,
+                "apply: the part hidden in the scene is marked as a disabled child (shown again when enabled)");
 
             var descA = SceneManager.GetSceneByPath(family.variants[0].sceneHint != null ? AssetDatabase.GetAssetPath(family.variants[0].sceneHint) : "")
                 .GetRootGameObjects().SelectMany(g => g.GetComponentsInChildren<VRCAvatarDescriptor>(true)).First();
@@ -270,6 +292,8 @@ static class AvmpIntegrationTest
         {
             var inst = (GameObject)PrefabUtility.InstantiatePrefab(p, scene);
             inst.transform.SetParent(avatar.transform, false);
+            var belt = inst.transform.Find("Belt");
+            if (belt != null) belt.gameObject.SetActive(false);
         }
 
         EditorSceneManager.SaveScene(scene);
