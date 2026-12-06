@@ -108,7 +108,8 @@ static class AvmpDocSample
         {
             var v = new AvmpVariant { id = id, displayName = label };
             foreach (var n in modules) v.modules.Add(byName[n]);
-            v.knownBlueprintId = $"avtr_00000000-0000-0000-0000-00000000000{bp}";
+            // 見えるところは x で伏せる(末尾だけ変えて、重複の警告が出ないようにする)
+            v.knownBlueprintId = $"avtr_xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxx{bp}";
             v.blueprintCheckedAt = "2026-12-01 12:00:00";
             family.variants.Add(v);
             return v;
