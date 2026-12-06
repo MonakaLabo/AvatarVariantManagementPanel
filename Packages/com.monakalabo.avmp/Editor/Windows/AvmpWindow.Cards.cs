@@ -566,8 +566,12 @@ namespace MonakaLabo.AVMP.Editor.Windows
         }
 
         float ModuleCardHeight(AvmpModuleInfo info) =>
-            8 + LineH * 6 + (_refsOpen.Contains(info.module) ? LineH * Mathf.Max(1, info.references.Count) : 0)
+            8 + LineH * (3 + InfoLines(info)) + (_refsOpen.Contains(info.module) ? LineH * Mathf.Max(1, info.references.Count) : 0)
             + (ChildCount(info.module) > 0 ? LineH : 0);
+
+        /// <summary>parameters・menu・FX の行の数。子 Module のカードは中身のある行だけ出す(小さくする)。</summary>
+        static int InfoLines(AvmpModuleInfo info) => !info.module.IsChild ? 3
+            : (info.totalBits > 0 ? 1 : 0) + (info.menuParents.Count > 0 ? 1 : 0) + (info.layerCount > 0 ? 1 : 0);
 
         void DrawModuleCard(Rect r, AvmpModuleInfo info, AvmpVariant target)
         {
@@ -616,12 +620,22 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 Field(new Rect(x, y, w, LineH), "prefab", prefab);
             }
             y += LineH;
-            Field(new Rect(x, y, w, LineH), "parameters", new GUIContent(info.BitsLabel));
-            y += LineH;
-            Field(new Rect(x, y, w, LineH), "menu", new GUIContent(info.MenuLabel, "Menu の配置先(親 Menu)"));
-            y += LineH;
-            Field(new Rect(x, y, w, LineH), "FX", new GUIContent($"{info.layerCount} Layers"));
-            y += LineH;
+            // 子 Module のカードは中身のある行だけ
+            if (!m.IsChild || info.totalBits > 0)
+            {
+                Field(new Rect(x, y, w, LineH), "parameters", new GUIContent(info.BitsLabel));
+                y += LineH;
+            }
+            if (!m.IsChild || info.menuParents.Count > 0)
+            {
+                Field(new Rect(x, y, w, LineH), "menu", new GUIContent(info.MenuLabel, "Menu の配置先(親 Menu)"));
+                y += LineH;
+            }
+            if (!m.IsChild || info.layerCount > 0)
+            {
+                Field(new Rect(x, y, w, LineH), "FX", new GUIContent($"{info.layerCount} Layers"));
+                y += LineH;
+            }
 
             // 子 Module(折りたたみ。開くと親のカードの後ろに子のカードが並ぶ。ここのクリックでは入れ外ししない)
             var partsRect = Rect.zero;
