@@ -361,7 +361,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
 
         /// <summary>
         /// アバターから読み込んだ時の Base(FX / Gesture / Action / Menu / Parameters)。
-        /// Descriptor で未設定の項目は今の値のまま。FX は、既に設定されていれば変えない(統合で選んだ改変ベース用の FX を残す為)。
+        /// Descriptor で未設定の項目は今の値のまま。FX は読み込まない(元のアバターの FX は衣装の切替を含むことが多く、改変ベース用の FX は手で選ぶ為)。
         /// </summary>
         public static (RuntimeAnimatorController fx, RuntimeAnimatorController gesture, RuntimeAnimatorController action,
             VRCExpressionsMenu menu, VRCExpressionParameters parameters) BaseFromAvatar(AvatarFamily family, VRCAvatarDescriptor desc)
@@ -369,7 +369,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             // Unity の Object は ?? だと「参照切れ」を null と見なさないので、!= null で選ぶ
             T Or<T>(T a, T b) where T : Object => a != null ? a : b;
             var custom = desc.customExpressions;
-            return (Or(family.baseFx, LayerOf(desc, VRCAvatarDescriptor.AnimLayerType.FX)),
+            return (family.baseFx,
                 Or(LayerOf(desc, VRCAvatarDescriptor.AnimLayerType.Gesture), family.baseGesture),
                 Or(LayerOf(desc, VRCAvatarDescriptor.AnimLayerType.Action), family.baseAction),
                 Or(custom ? desc.expressionsMenu : null, family.baseMenu),
@@ -391,20 +391,13 @@ namespace MonakaLabo.AVMP.Editor.Windows
         public static string LoadBaseFromAvatar(AvatarFamily family, VRCAvatarDescriptor desc)
         {
             var b = BaseFromAvatar(family, desc);
-            var avatarFx = LayerOf(desc, VRCAvatarDescriptor.AnimLayerType.FX);
             var changed = new List<string>();
-            if (b.fx != family.baseFx) changed.Add("FX");
             if (b.gesture != family.baseGesture) changed.Add("Gesture");
             if (b.action != family.baseAction) changed.Add("Action");
             if (b.menu != family.baseMenu) changed.Add("Menu");
             if (b.parameters != family.baseParameters) changed.Add("Parameters");
             if (changed.Count > 0) SetBase(family, family.baseMode, b.fx, b.gesture, b.action, b.menu, b.parameters);
-            var msg = changed.Count > 0 ? $"「{desc.name}」から {string.Join(" / ", changed)} を読み込みました。" : $"「{desc.name}」と同じ設定です。";
-            if (avatarFx != null && avatarFx != family.baseFx)
-            {
-                msg += $"FX は「{family.baseFx.name}」のままにしました(置き換えるなら FX の欄で選び直してください)。";
-            }
-            return msg;
+            return changed.Count > 0 ? "FX以外をアバターから読み込みました。FXを手動で設定してください。" : $"「{desc.name}」と同じ設定です。";
         }
 
         // ---------- ライブラリと入れ外し(カード画面) ----------
