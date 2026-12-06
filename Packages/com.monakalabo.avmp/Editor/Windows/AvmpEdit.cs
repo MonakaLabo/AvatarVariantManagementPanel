@@ -217,7 +217,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
         public static void SetExcluded(AvatarFamily family, AvmpVariant v, AvatarModule m, bool excluded)
         {
             if (IsExcluded(v, m) == excluded) return;
-            Undo.RecordObject(family, excluded ? "AVMP: 共通 Module を除外" : "AVMP: 除外を解除");
+            Undo.RecordObject(family, excluded ? "AVMP: scene で共通 Module を無効化" : "AVMP: scene で共通 Module を有効化");
             if (excluded) v.excludedCommon.Add(m);
             else v.excludedCommon.RemoveAll(x => x == m);
             EditorUtility.SetDirty(family);
@@ -407,14 +407,14 @@ namespace MonakaLabo.AVMP.Editor.Windows
         public static void AddCommonModule(AvatarFamily family, AvatarModule m)
         {
             if (m == null || family.commonModules.Contains(m)) return;
-            Undo.RecordObject(family, "AVMP: 共通 Module を適用");
+            Undo.RecordObject(family, "AVMP: 共通 Module を有効化");
             family.commonModules.Add(m);
             EditorUtility.SetDirty(family);
         }
 
         public static void RemoveCommonModule(AvatarFamily family, AvatarModule m)
         {
-            Undo.RecordObject(family, "AVMP: 共通 Module を不適用");
+            Undo.RecordObject(family, "AVMP: 共通 Module を無効化");
             family.commonModules.Remove(m);
             foreach (var v in family.variants) v.excludedCommon.RemoveAll(x => x == m);
             EditorUtility.SetDirty(family);
@@ -423,14 +423,14 @@ namespace MonakaLabo.AVMP.Editor.Windows
         public static void AddVariantModule(AvatarFamily family, AvmpVariant v, AvatarModule m)
         {
             if (m == null || v.modules.Contains(m)) return;
-            Undo.RecordObject(family, "AVMP: 個別 Module を適用");
+            Undo.RecordObject(family, "AVMP: 個別 Module を有効化");
             v.modules.Add(m);
             EditorUtility.SetDirty(family);
         }
 
         public static void RemoveVariantModule(AvatarFamily family, AvmpVariant v, AvatarModule m)
         {
-            Undo.RecordObject(family, "AVMP: 個別 Module を不適用");
+            Undo.RecordObject(family, "AVMP: 個別 Module を無効化");
             v.modules.Remove(m);
             EditorUtility.SetDirty(family);
         }

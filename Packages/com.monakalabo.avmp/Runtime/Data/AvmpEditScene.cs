@@ -111,7 +111,7 @@ namespace MonakaLabo.AVMP
         public int targetIndex = -1;
         [Tooltip("要約(scene 名: +object - object)")]
         public string summary;
-        [Tooltip("操作の後の、適・不適用の設定")]
+        [Tooltip("操作の後の、有効化設定")]
         public AvmpSettingsSnapshot settings = new AvmpSettingsSnapshot();
         public List<AvmpSceneOps> scenes = new List<AvmpSceneOps>();
     }

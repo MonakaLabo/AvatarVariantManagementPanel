@@ -27,7 +27,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
         readonly Dictionary<AvatarModule, (bool common, bool included)> _layoutState = new Dictionary<AvatarModule, (bool, bool)>();
         string _layoutKey;
 
-        static readonly string[] SortLabels = { "並び: 登録順", "並び: 名前", "並び: bits", "並び: 参照数", "並び: 適用順" };
+        static readonly string[] SortLabels = { "並び: 登録順", "並び: 名前", "並び: bits", "並び: 参照数", "並び: 有効順" };
 
         static readonly Color IncludedCard = new Color(0.22f, 0.48f, 0.92f, 0.55f);
         static readonly Color IncludedBorder = new Color(0.35f, 0.6f, 1f, 0.95f);
@@ -139,7 +139,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 var esStyle = new GUIStyle(EditorStyles.miniLabel);
                 if (regen) esStyle.normal.textColor = EditSceneStale;
                 var es = !v.HasEditScene ? new GUIContent("編集用 scene: 未生成", "左下の「編集用 scene を生成…」で生成します")
-                    : regen ? new GUIContent("⟳ 再生成が必要です", "Module の適・不適用を変更したので、編集用 scene に反映してください(左下の「再生成…」)")
+                    : regen ? new GUIContent("⟳ 再生成が必要です", "Module の有効化設定を変更したので、編集用 scene に反映してください(左下の「再生成…」)")
                     : new GUIContent($"編集用 scene: {v.generatedAt}", "編集用 scene を最後に(再)生成した日時");
                 GUI.Label(new Rect(x, r.y + 4 + LineH * 3, w, LineH), es, esStyle);
 
@@ -170,8 +170,8 @@ namespace MonakaLabo.AVMP.Editor.Windows
             if (family.variants.Count == 0) return;
             EditorGUILayout.Space(4);
             var notYet = family.variants.Count(v => !v.HasEditScene);
-            var label = notYet > 0 ? new GUIContent($"編集用 scene を生成…({notYet})", "scene をコピーして編集用 scene を作成し、適用されている Module を配置します")
-                : _needsRegenerate.Count > 0 ? new GUIContent($"再生成…({_needsRegenerate.Count})", "Module の適・不適用を、編集用 scene に反映します")
+            var label = notYet > 0 ? new GUIContent($"編集用 scene を生成…({notYet})", "scene をコピーして編集用 scene を作成し、有効な Module を配置します")
+                : _needsRegenerate.Count > 0 ? new GUIContent($"再生成…({_needsRegenerate.Count})", "Module の有効化設定を、編集用 scene に反映します")
                 : new GUIContent("再生成…", "編集用 scene は設定通りです。押すと内容を確認できます。");
             using (new EditorGUILayout.HorizontalScope())
             {
@@ -287,12 +287,12 @@ namespace MonakaLabo.AVMP.Editor.Windows
             var target = CardTarget;
             using (new EditorGUILayout.HorizontalScope())
             {
-                Text(target == null ? "共通部分に適用する Module(全 scene に適用されます)" : $"「{SceneName(target)}」に適用する Module", EditorStyles.boldLabel);
+                Text(target == null ? "共通部分で有効化する Module(全 scene で有効になります)" : $"「{SceneName(target)}」で有効化する Module", EditorStyles.boldLabel);
                 AvmpManual.Button(AvmpManual.Terms);
             }
             Text(target == null
-                ? "クリックで 適用 / 不適用 を切替。ダブルクリックで詳細を表示します。"
-                : "橙 / 青 = 共通部分 / scene 個別で適用中の Module、灰色 = 不適用の Module。クリックで切替、ダブルクリックで詳細を表示します。", EditorStyles.miniLabel);
+                ? "クリックで 有効 / 無効 を切替。ダブルクリックで詳細を表示します。"
+                : "橙 / 青 = 共通部分 / scene 個別で有効な Module、灰色 = 無効な Module。クリックで切替、ダブルクリックで詳細を表示します。", EditorStyles.miniLabel);
 
             DrawCardToolbar(target);
             HandleModulePicker();
@@ -319,7 +319,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             {
                 var label = target == null ? $"共通 Module({commons.Count})"
                     : $"共通 Module({commons.Count(i => AvmpEdit.IsIncluded(family, target, i.module))}/{commons.Count})";
-                if (SectionHeader(ref commonSectionOpen, label, "共通部分に適用されている Module。標準で全 scene に適用され、scene 毎に個別で除外できます"))
+                if (SectionHeader(ref commonSectionOpen, label, "共通部分で有効な Module。標準で全 scene で有効になり、scene 毎に無効化できます"))
                 {
                     DrawCardGrid(commons, width, target);
                 }
@@ -328,7 +328,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             {
                 var label = target == null ? $"scene 別 Module({others.Count})"
                     : $"scene 別 Module({others.Count(i => AvmpEdit.IsIncluded(family, target, i.module))}/{others.Count})";
-                if (SectionHeader(ref sceneSectionOpen, label, "共通部分に適用されていない Module。scene 毎に適用します"))
+                if (SectionHeader(ref sceneSectionOpen, label, "共通部分で有効ではない Module。scene 毎に有効化します"))
                 {
                     DrawCardGrid(others, width, target);
                 }
@@ -373,8 +373,8 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 AvmpEdit.AddToLibrary(family, m);
                 added.Add(m.name);
             }
-            _message = added.Count == 0 ? "その Module は既に適用されています。"
-                : $"Module {string.Join(", ", added)} を追加しました。まだどの scene にも適用されていません。";
+            _message = added.Count == 0 ? "その Module は既に追加されています。"
+                : $"Module {string.Join(", ", added)} を追加しました。まだどの scene でも有効になっていません。";
             Repaint();
         }
 
@@ -425,7 +425,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 if (GUI.Button(ar, new GUIContent("+ Module", "新規作成するか、既存の Module アセットを追加します(Module アセットをここへドラッグしても追加できます)"), EditorStyles.toolbarDropDown))
                 {
                     var menu = new GenericMenu();
-                    menu.AddItem(new GUIContent(target == null ? "新規作成(共通部分に適用)" : $"新規作成(「{SceneName(target)}」に適用)"), false, () =>
+                    menu.AddItem(new GUIContent(target == null ? "新規作成(共通部分で有効化)" : $"新規作成(「{SceneName(target)}」で有効化)"), false, () =>
                     {
                         var m = AvmpEdit.CreateModule(family, "NewModule");
                         AvmpEdit.SetIncluded(family, target, m, true);
@@ -455,8 +455,8 @@ namespace MonakaLabo.AVMP.Editor.Windows
             var q = cardQuery;
             var menu = new GenericMenu();
             menu.AddItem(new GUIContent("表示/全て"), q.inclusion == AvmpCardInclusion.All, () => q.inclusion = AvmpCardInclusion.All);
-            menu.AddItem(new GUIContent("表示/適用中のみ"), q.inclusion == AvmpCardInclusion.Included, () => q.inclusion = AvmpCardInclusion.Included);
-            menu.AddItem(new GUIContent("表示/未適用のみ"), q.inclusion == AvmpCardInclusion.NotIncluded, () => q.inclusion = AvmpCardInclusion.NotIncluded);
+            menu.AddItem(new GUIContent("表示/有効のみ"), q.inclusion == AvmpCardInclusion.Included, () => q.inclusion = AvmpCardInclusion.Included);
+            menu.AddItem(new GUIContent("表示/無効のみ"), q.inclusion == AvmpCardInclusion.NotIncluded, () => q.inclusion = AvmpCardInclusion.NotIncluded);
             menu.AddItem(new GUIContent("中身/Prefab がある"), q.needPrefab, () => q.needPrefab = !q.needPrefab);
             menu.AddItem(new GUIContent("中身/Menu がある"), q.needMenu, () => q.needMenu = !q.needMenu);
             menu.AddItem(new GUIContent("中身/FX がある"), q.needFx, () => q.needFx = !q.needFx);
@@ -529,14 +529,14 @@ namespace MonakaLabo.AVMP.Editor.Windows
             var y = r.y + 4;
 
             // 名前(共通の Module には印)
-            // scene で外した共通の Module は「除外」(灰色だけだと、共通かどうか分からないので)
-            var badge = info.isCommon && target != null ? (included ? "共通" : "除外") : null;
+            // scene で無効化した共通の Module は「無効」(灰色だけだと、共通かどうか分からないので)
+            var badge = info.isCommon && target != null ? (included ? "共通" : "無効") : null;
             var nameW = badge != null ? w - 34 : w;
             var nameStyle = new GUIStyle(EditorStyles.boldLabel);
             if (info.duplicateName) nameStyle.normal.textColor = Red;
             GUI.Label(new Rect(x, y, nameW, LineH), new GUIContent(info.name,
                 info.duplicateName ? "同じ名前の Module が他にもあります" : m.description), nameStyle);
-            if (badge != null) GUI.Label(new Rect(x + w - 32, y, 32, LineH), new GUIContent(badge, included ? "全 scene に適用される共通の Module。除去するとこの scene で除外します" : "共通の Module を、この scene だけ除外しています。"), EditorStyles.miniBoldLabel);
+            if (badge != null) GUI.Label(new Rect(x + w - 32, y, 32, LineH), new GUIContent(badge, included ? "全 scene で有効になる共通の Module。除去するとこの scene で無効化します" : "共通の Module を、この scene だけ無効化しています。"), EditorStyles.miniBoldLabel);
             y += LineH;
 
             var prefab = m.prefab != null ? EditorGUIUtility.ObjectContent(m.prefab, typeof(GameObject)) : new GUIContent("-");
@@ -563,7 +563,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             y += LineH;
             if (nowOpen)
             {
-                if (info.references.Count == 0) GUI.Label(new Rect(x + 14, y, w - 14, LineH), "(どの scene にも適用されていません)", EditorStyles.miniLabel);
+                if (info.references.Count == 0) GUI.Label(new Rect(x + 14, y, w - 14, LineH), "(どの scene でも有効になっていません)", EditorStyles.miniLabel);
                 foreach (var v in info.references)
                 {
                     GUI.Label(new Rect(x + 14, y, w - 14, LineH), EditorGUIUtility.IconContent("SceneAsset Icon") is GUIContent icon

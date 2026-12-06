@@ -15,7 +15,7 @@ namespace MonakaLabo.AVMP
         public string displayName;
 
         public List<AvatarModule> modules = new List<AvatarModule>();
-        [Tooltip("共通 Module のうち、この Variant では除外するもの")]
+        [Tooltip("共通 Module のうち、この Variant では無効化するもの")]
         public List<AvatarModule> excludedCommon = new List<AvatarModule>();
         public List<AvmpParameterOverride> parameterOverrides = new List<AvmpParameterOverride>();
 
@@ -95,7 +95,7 @@ namespace MonakaLabo.AVMP
         public List<AvmpMenuOrder> menuOrders = new List<AvmpMenuOrder>();
 
         [Header("Modules")]
-        [Tooltip("この Family の Module の一覧(ライブラリ)。どの scene にも適用されていない Module もここに残る")]
+        [Tooltip("この Family の Module の一覧(ライブラリ)。どの scene でも有効になっていない Module もここに残る")]
         public List<AvatarModule> modules = new List<AvatarModule>();
         public List<AvatarModule> commonModules = new List<AvatarModule>();
         public List<AvmpVariant> variants = new List<AvmpVariant>();

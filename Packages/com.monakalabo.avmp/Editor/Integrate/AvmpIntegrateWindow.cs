@@ -379,7 +379,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             AvmpGui.SubHeading("まとめ");
             AvmpGui.Paragraph(
                 $"共通 Module にするもの: {common} 個 — 全 scene で使用します\n" +
-                $"scene 毎の Module にするもの: {perScene} 個 — 特定の scene にのみ適用します\n" +
+                $"scene 毎の Module にするもの: {perScene} 個 — 特定の scene でのみ有効化します\n" +
                 $"そのまま残すもの(Base): {keep} 個 — アバターに最初から入っている為、残します\n" +
                 $"移行不可のもの: {blocked} 個 — 今のまま scene に残ります\n" +
                 "AVMP 対象外(衣装 Prefab、VRCFury など): 今のまま scene に残します");
@@ -438,7 +438,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             if (!IsSelectable(c, out var reason) && c.verdict != AvmpVerdict.Base) return "移行不可: " + reason;
             if (IsPartialBase(c))
             {
-                return $"アバターに最初からありますが、{string.Join(", ", Missing(c).Select(s => s.variantLabel))} では削除されています。共通 Module にして、その scene では不適用にします。";
+                return $"アバターに最初からありますが、{string.Join(", ", Missing(c).Select(s => s.variantLabel))} では削除されています。共通 Module にして、その scene では無効化します。";
             }
             var others = result.candidates.Where(o => o != c && o.cluster == c.cluster).ToList();
             return $"同じ名前で中身が違うものがあります({string.Join(" / ", others.Select(o => string.Join(",", o.members.Keys.Select(Label))))})。別々の Module になります。";
@@ -486,7 +486,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             var perScene = movable.Where(c => !IsCommonLike(c)).ToList();
             if (perScene.Count > 0)
             {
-                AvmpGui.SubHeading($"scene 毎の Module にするもの({perScene.Count})— ✔ の scene にだけ適用します");
+                AvmpGui.SubHeading($"scene 毎の Module にするもの({perScene.Count})— ✔ の scene でだけ有効化します");
                 DrawColumnsHeader(true);
                 foreach (var c in perScene) DrawCandidate(c, true);
             }
@@ -701,7 +701,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 if (IsPartialBase(c))
                 {
                     EditorGUILayout.LabelField($"{string.Join(", ", Missing(c).Select(s => s.variantLabel))} では FX から削除されています。" +
-                                            "Base は scene 毎に不適用にできない為、共通 Module にして、これらの scene では不適用にします。", EditorStyles.wordWrappedLabel);
+                                            "Base は scene 毎に無効化できない為、共通 Module にして、これらの scene では無効化します。", EditorStyles.wordWrappedLabel);
                 }
                 if (c.conflict)
                 {
