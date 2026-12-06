@@ -1161,12 +1161,12 @@ static class AvmpTestRunner
                     sd.expressionParameters = ScriptableObject.CreateInstance<VRCExpressionParameters>();
                     Check(!AvmpEdit.BaseMatchesAvatar(bf, sd), "base from avatar: an empty base differs from the avatar");
                     AvmpEdit.LoadBaseFromAvatar(bf, sd);
-                    Check(bf.baseFx == fxA && bf.baseGesture == ges && bf.baseAction == null && bf.baseMenu == sd.expressionsMenu && bf.baseParameters == sd.expressionParameters
+                    Check(bf.baseFx == null && bf.baseGesture == ges && bf.baseAction == null && bf.baseMenu == sd.expressionsMenu && bf.baseParameters == sd.expressionParameters
                           && bf.baseMode == AvmpBaseMode.UseDescriptor && AvmpEdit.BaseMatchesAvatar(bf, sd),
-                        "base from avatar: FX / Gesture / Menu / Parameters are loaded, default Action stays empty, mode unchanged");
+                        "base from avatar: Gesture / Menu / Parameters are loaded, FX is not, default Action stays empty, mode unchanged");
                     bf.baseFx = fxB;
                     var msg = AvmpEdit.LoadBaseFromAvatar(bf, sd);
-                    Check(bf.baseFx == fxB && msg.Contains("FX_B") && AvmpEdit.BaseMatchesAvatar(bf, sd), $"base from avatar: an already set FX is kept ({msg})");
+                    Check(bf.baseFx == fxB && AvmpEdit.BaseMatchesAvatar(bf, sd), $"base from avatar: a manually set FX is kept ({msg})");
                     Check(AvmpEdit.OriginalAvatar(sd) == sd, "base from avatar: a non-prefab avatar is its own original");
                     Object.DestroyImmediate(bf);
                 }

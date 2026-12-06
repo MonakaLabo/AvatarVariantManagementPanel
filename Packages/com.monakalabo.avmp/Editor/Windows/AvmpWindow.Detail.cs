@@ -265,18 +265,21 @@ namespace MonakaLabo.AVMP.Editor.Windows
             RuntimeAnimatorController fx, gesture, action;
             VRCExpressionsMenu menu;
             VRCExpressionParameters parameters;
-            using (new LabelWidthScope(90))
+            using (new LabelWidthScope(130))
             {
                 mode = (AvmpBaseMode)EditorGUILayout.Popup(new GUIContent("使い方"), (int)family.baseMode,
                     new[] { new GUIContent("Descriptor のまま"), new GUIContent("Base で差し替える") });
                 fx = (RuntimeAnimatorController)EditorGUILayout.ObjectField("FX", family.baseFx, typeof(RuntimeAnimatorController), false);
+                // FX 以外はアバターから読み込める。読み込む欄の下に字下げして並べ、読み込む範囲を見て分かるようにする
+                DrawLoadBaseFromAvatar();
+                EditorGUI.indentLevel++;
                 gesture = (RuntimeAnimatorController)EditorGUILayout.ObjectField("Gesture", family.baseGesture, typeof(RuntimeAnimatorController), false);
                 action = (RuntimeAnimatorController)EditorGUILayout.ObjectField("Action", family.baseAction, typeof(RuntimeAnimatorController), false);
                 menu = (VRCExpressionsMenu)EditorGUILayout.ObjectField("Menu", family.baseMenu, typeof(VRCExpressionsMenu), false);
                 parameters = (VRCExpressionParameters)EditorGUILayout.ObjectField("Parameters", family.baseParameters, typeof(VRCExpressionParameters), false);
+                EditorGUI.indentLevel--;
             }
             if (EditorGUI.EndChangeCheck()) AvmpEdit.SetBase(family, mode, fx, gesture, action, menu, parameters);
-            DrawLoadBaseFromAvatar();
             if (family.baseMode == AvmpBaseMode.UseDescriptor)
             {
                 Text("「Descriptor のまま」では、上の FX / Gesture / Action / Menu / Parameters はビルドに使用しません。", EditorStyles.wordWrappedLabel);
@@ -304,20 +307,17 @@ namespace MonakaLabo.AVMP.Editor.Windows
         VRCAvatarDescriptor _baseCandidate;
         double _baseCandidateAt;
 
-        /// <summary>アバター(元のアバターの Prefab など)を入れると、その Descriptor から Base を埋める欄と、候補の提案。</summary>
+        /// <summary>アバター(元のアバターの Prefab など)を入れると、その Descriptor から Base の FX 以外を埋める欄と、候補の提案。</summary>
         void DrawLoadBaseFromAvatar()
         {
-            using (new LabelWidthScope(130))
+            var dropped = (GameObject)EditorGUILayout.ObjectField(
+                new GUIContent("アバターから読み込む", "アバター(元のアバターの Prefab など)を入れると、その VRC Avatar Descriptor から、下の Gesture / Action / Menu / Parameters を読み込みます。FX は読み込みません。"),
+                null, typeof(GameObject), true);
+            if (dropped != null)
             {
-                var dropped = (GameObject)EditorGUILayout.ObjectField(
-                    new GUIContent("アバターから読み込む", "アバター(元のアバターの Prefab など)を入れると、その VRC Avatar Descriptor から FX / Gesture / Action / Menu / Parameters を読み込みます。FX が設定済みなら FX は変えません。"),
-                    null, typeof(GameObject), true);
-                if (dropped != null)
-                {
-                    var desc = dropped.GetComponent<VRCAvatarDescriptor>();
-                    ShowNotification(new GUIContent(desc == null ? $"「{dropped.name}」には VRC Avatar Descriptor がありません。" : AvmpEdit.LoadBaseFromAvatar(family, desc)));
-                    GUIUtility.ExitGUI();
-                }
+                var desc = dropped.GetComponent<VRCAvatarDescriptor>();
+                ShowNotification(new GUIContent(desc == null ? $"「{dropped.name}」には VRC Avatar Descriptor がありません。" : AvmpEdit.LoadBaseFromAvatar(family, desc)));
+                GUIUtility.ExitGUI();
             }
 
             if (Event.current.type == EventType.Layout && EditorApplication.timeSinceStartup >= _baseCandidateAt)
