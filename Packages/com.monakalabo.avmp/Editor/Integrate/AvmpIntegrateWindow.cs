@@ -382,7 +382,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 $"scene 毎の Module にするもの: {perScene} 個 — 特定の scene でのみ有効化します\n" +
                 $"そのまま残すもの(Base): {keep} 個 — アバターに最初から入っている為、残します\n" +
                 $"移行不可のもの: {blocked} 個 — 今のまま scene に残ります\n" +
-                "AVMP 対象外(衣装 Prefab、VRCFury など): 今のまま scene に残します");
+                "AVMP 対象外(VRCFury など): 今のまま scene に残します");
 
             var attention = result.candidates.Where(NeedsAttention).ToList();
             if (attention.Count > 0)

@@ -363,13 +363,8 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 var go = t.gameObject;
                 if (go != desc.gameObject && PrefabUtility.IsAnyPrefabInstanceRoot(go))
                 {
-                    if (go.GetComponentsInChildren<ModularAvatarMergeArmature>(true).Length > 0)
-                    {
-                        scan.notes.Add($"衣装 Prefab(AVMP 対象外・scene に残す): {go.name}");
-                        claimed.Add(go);
-                        return;
-                    }
-                    if (HasGimmickComponents(go))
+                    // 衣装(Merge Armature)・アクセサリー(Bone Proxy)・ギミックを区別せず、Prefab 単位で 1 つの Module にする
+                    if (HasGimmickComponents(go) || HasAttachComponents(go))
                     {
                         scan.gimmicks.Add(PrefabGimmick(go, scan.variantId, desc.transform));
                         claimed.Add(go);
@@ -380,6 +375,11 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             }
             Walk(desc.transform);
         }
+
+        /// <summary>アバターに着せる・付ける為の MA コンポーネント(衣装の Merge Armature、アクセサリーの Bone Proxy)。</summary>
+        static bool HasAttachComponents(GameObject go) =>
+            go.GetComponentsInChildren<ModularAvatarMergeArmature>(true).Length > 0
+            || go.GetComponentsInChildren<ModularAvatarBoneProxy>(true).Length > 0;
 
         static bool HasGimmickComponents(GameObject go) =>
             go.GetComponentsInChildren<ModularAvatarMergeAnimator>(true).Length > 0
@@ -400,9 +400,9 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 prefabAsset = asset,
                 prefabInstancePath = AnimationUtility.CalculateTransformPath(go.transform, avatarRoot),
             };
-            var overrides = OverrideSignature(go);
-            g.prefabHasOverrides = overrides.Length > 0;
-            g.fingerprint = "prefab:" + guid + (overrides.Length > 0 ? ":" + AvmpFingerprint.Sha(overrides) : "");
+            // scene 毎のオーバーライド(BlendShape など)はインスタンスと一緒に scene に残すので、同じ Prefab なら同じ Module にする
+            g.prefabHasOverrides = OverrideSignature(go).Length > 0;
+            g.fingerprint = "prefab:" + guid;
             g.keys.Add("prefab:" + guid);
             AddMaParameters(g, go);
             return g;
@@ -431,8 +431,8 @@ namespace MonakaLabo.AVMP.Editor.Integrate
         // ---------------- Prefab 化されていないシーン内の MA ギミック ----------------
 
         /// <summary>
-        /// アバター直下の子オブジェクトのうち、MA の Merge Animator / Parameters / Menu Installer / Menu Item を含むもの
-        /// (Prefab・衣装 Prefab として扱ったものを除く)を、子オブジェクト単位で候補にする。
+        /// アバター直下の子オブジェクトのうち、MA の Merge Animator / Parameters / Menu Installer / Menu Item / Merge Armature / Bone Proxy を含むもの
+        /// (Prefab として扱ったものを除く)を、子オブジェクト単位で候補にする。
         /// </summary>
         void ScanSceneObjects(VRCAvatarDescriptor desc, SceneScan scan, HashSet<GameObject> claimed)
         {
@@ -444,8 +444,9 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 var prms = go.GetComponentsInChildren<ModularAvatarParameters>(true).Where(Free).ToArray();
                 var installers = go.GetComponentsInChildren<ModularAvatarMenuInstaller>(true).Where(Free).ToArray();
                 var items = go.GetComponentsInChildren<ModularAvatarMenuItem>(true).Where(Free).ToArray();
-                if (merges.Length + prms.Length + installers.Length + items.Length == 0) continue;
-                if (go.GetComponentsInChildren<ModularAvatarMergeArmature>(true).Any(Free)) continue; // 衣装は ScanNotes で扱う
+                var attaches = go.GetComponentsInChildren<ModularAvatarMergeArmature>(true).Where(Free).Count()
+                               + go.GetComponentsInChildren<ModularAvatarBoneProxy>(true).Where(Free).Count();
+                if (merges.Length + prms.Length + installers.Length + items.Length + attaches == 0) continue;
 
                 var g = new ScannedGimmick
                 {
@@ -550,6 +551,8 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 g.blockReasons.Add("別の Prefab の中に存在します");
                 return;
             }
+            // Prefab のインスタンスは scene にそのまま残して Module の印を付けるので、参照は切れない
+            if (g.kind == AvmpGimmickKind.Prefab) return;
             string P(Transform t) => AnimationUtility.CalculateTransformPath(t, desc.transform);
             var outbound = refs.Where(r => r.from.transform.IsChildOf(root) && !r.to.IsChildOf(root))
                 .Select(r => $"{P(r.from.transform)} の {r.from.GetType().Name} → {P(r.to)}");

@@ -83,7 +83,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
         public AnimatorController originalFx;
         public VRCExpressionParameters originalParams;
         public readonly List<ScannedGimmick> gimmicks = new List<ScannedGimmick>();
-        /// <summary>検出したが対象外のもの(VRCFury、衣装 Prefab など)</summary>
+        /// <summary>検出したが対象外のもの(VRCFury など)</summary>
         public readonly List<string> notes = new List<string>();
         /// <summary>適用の前に知っておくべき注意(Animator Layer Control など)。結果の確認で目立つように出す</summary>
         public readonly List<string> warnings = new List<string>();
