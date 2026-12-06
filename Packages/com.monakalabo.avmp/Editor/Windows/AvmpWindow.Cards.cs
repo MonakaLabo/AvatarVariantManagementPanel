@@ -319,7 +319,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             {
                 var label = target == null ? $"共通 Module({commons.Count})"
                     : $"共通 Module({commons.Count(i => AvmpEdit.IsIncluded(family, target, i.module))}/{commons.Count})";
-                if (SectionHeader(ref commonSectionOpen, label, "共通部分で有効な Module。標準で全 scene で有効になり、scene 毎に無効化できます"))
+                if (SectionHeader(ref commonSectionOpen, label, "共通部分で有効な Module。標準で全 scene で有効になり、個別で無効化できます"))
                 {
                     DrawCardGrid(commons, width, target);
                 }
@@ -536,7 +536,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             if (info.duplicateName) nameStyle.normal.textColor = Red;
             GUI.Label(new Rect(x, y, nameW, LineH), new GUIContent(info.name,
                 info.duplicateName ? "同じ名前の Module が他にもあります" : m.description), nameStyle);
-            if (badge != null) GUI.Label(new Rect(x + w - 32, y, 32, LineH), new GUIContent(badge, included ? "全 scene で有効になる共通の Module。除去するとこの scene で無効化します" : "共通の Module を、この scene だけ無効化しています。"), EditorStyles.miniBoldLabel);
+            if (badge != null) GUI.Label(new Rect(x + w - 32, y, 32, LineH), new GUIContent(badge, included ? "全 scene で有効になる共通の Module。除去すると個別で無効化します" : "共通の Module を個別で無効化しています。"), EditorStyles.miniBoldLabel);
             y += LineH;
 
             var prefab = m.prefab != null ? EditorGUIUtility.ObjectContent(m.prefab, typeof(GameObject)) : new GUIContent("-");
