@@ -207,7 +207,7 @@ namespace MonakaLabo.AVMP.Editor.Validation
 
             foreach (var m in variant.excludedCommon.Where(m => m != null && !family.commonModules.Contains(m)))
             {
-                issues.Add(new AvmpIssue(AvmpSeverity.Warning, $"{variant.id}: '{m.name}' は共通 Module ではない為、無効化の指定は効きません", m));
+                issues.Add(new AvmpIssue(AvmpSeverity.Warning, $"{variant.id}: '{m.name}' は共通 Module ではない為、無効化指定は無効です", m));
             }
 
             var names = new HashSet<string>(family.ResolveModules(variant).SelectMany(m => m.parameters).Select(p => p.name));

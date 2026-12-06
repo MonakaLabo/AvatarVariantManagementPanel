@@ -373,7 +373,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 AvmpEdit.AddToLibrary(family, m);
                 added.Add(m.name);
             }
-            _message = added.Count == 0 ? "その Module は既に追加されています。"
+            _message = added.Count == 0 ? "その Module は既に有効です。"
                 : $"Module {string.Join(", ", added)} を追加しました。まだどの scene でも有効になっていません。";
             Repaint();
         }
