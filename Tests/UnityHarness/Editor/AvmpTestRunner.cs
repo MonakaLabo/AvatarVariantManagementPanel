@@ -696,6 +696,35 @@ static class AvmpTestRunner
 
                 gv.modules.Remove(gmB);
                 Check(AvmpEditSceneGenerator.NeedsRegenerate(gf, gv) && AvmpEditSceneGenerator.Preview(gf).Single().remove.SequenceEqual(new[] { gmB }), "v0.9 generate: removing a module needs a regeneration");
+                {
+                    // 取り除く Module に記録では戻せない変更(追加した子)があれば、再生成の前に聞く
+                    var sc = UnityEditor.SceneManagement.EditorSceneManager.OpenScene($"{Dir}/AVMPscenes/GenSrc.unity", UnityEditor.SceneManagement.OpenSceneMode.Additive);
+                    var instB = sc.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<AvmpModuleInstance>(true)).First(i => i.module == gmB);
+                    new GameObject("HandAdded").transform.SetParent(instB.transform, false);
+                    UnityEditor.SceneManagement.EditorSceneManager.SaveScene(sc);
+                    UnityEditor.SceneManagement.EditorSceneManager.CloseScene(sc, true);
+                }
+                List<string> asked = null;
+                var repCancel = AvmpEditSceneGenerator.Run(gf, null, (v, lost) => { asked = lost; return AvmpBackupChoice.Cancel; });
+                Check(asked != null && asked.Any(l => l.Contains("GenOutfit") && l.Contains("追加した子 GameObject: HandAdded")),
+                    $"v0.9 regenerate: asks before removing an instance with changes it cannot record ({string.Join(" / ", asked ?? new List<string>())})");
+                Check(repCancel.entry == null && gf.history.entries.Count == 1 && CountInstances($"{Dir}/AVMPscenes/GenSrc.unity") == 2,
+                    "v0.9 regenerate: cancel leaves the scene and the history as they are");
+                var repBackup = AvmpEditSceneGenerator.Run(gf, null, (v, lost) => AvmpBackupChoice.Backup);
+                var regenBackups = AvmpRollback.Backups(gf).Where(b => b.zipPath.StartsWith($"{Dir}/AVMPscenes/backup/GenSrc_regenerate_")).ToList();
+                Check(repBackup.errors.Count == 0 && regenBackups.Count == 1 && AvmpRollback.EntryOf(gf, regenBackups[0]) == 1
+                      && repBackup.scenes.Any(s => s.lines.Any(l => l.Contains("バックアップしました"))),
+                    $"v0.9 regenerate: backs up first and the backup belongs to the regeneration ({string.Join(" / ", repBackup.errors)})");
+                // 以降のテストのために、この再生成とバックアップを無かったことにする
+                foreach (var rb in regenBackups) AssetDatabase.DeleteAsset(rb.zipPath);
+                {
+                    var restore = AvmpRollback.Run(gf, 0, false, new[] { "g" });
+                    gf.history.entries.RemoveRange(1, gf.history.entries.Count - 1);
+                    gv.modules.Remove(gmB);
+                    gv.removedRecords.Clear();
+                    Check(restore.errors.Count == 0 && CountInstances($"{Dir}/AVMPscenes/GenSrc.unity") == 2,
+                        $"v0.9 regenerate: test reset ({string.Join(" / ", restore.errors)})");
+                }
                 var rep2 = AvmpEditSceneGenerator.Run(gf);
                 Check(rep2.errors.Count == 0 && gf.history.entries.Count == 2 && gf.history.entries[1].kind == AvmpHistoryKind.Regenerate && gf.history.entries[1].summary.Contains("−GenOutfit"),
                     $"v0.9 generate: regeneration is recorded ({rep2.entry?.summary})");
