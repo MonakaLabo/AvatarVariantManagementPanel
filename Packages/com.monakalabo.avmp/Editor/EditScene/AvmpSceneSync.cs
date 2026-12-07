@@ -144,7 +144,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             if (record.siblingIndex >= 0) go.transform.SetSiblingIndex(Mathf.Min(record.siblingIndex, parent.childCount - 1));
             if (record.hints.Count > 0)
             {
-                messages.Add($"{m.name}: 前に除外したときは、次の変更もありました(まだ復元していません)\n  " + string.Join("\n  ", record.hints));
+                messages.Add($"{m.name}: 前に無効化したときは、次の変更もありました(まだ復元していません)\n  " + string.Join("\n  ", record.hints));
             }
             return go;
         }
