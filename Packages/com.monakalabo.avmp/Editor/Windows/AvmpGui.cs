@@ -32,6 +32,18 @@ namespace MonakaLabo.AVMP.Editor.Windows
         /// <summary>説明の文(普通の大きさ・折り返しあり)</summary>
         public static void Paragraph(string text) => EditorGUILayout.LabelField(text, ParagraphStyle);
 
+        /// <summary>折り返す長い文のチェックボックス(ToggleLeft は折り返さないため、チェックと文を分けて置く)。</summary>
+        public static bool WrappedToggle(bool value, string text)
+        {
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                value = EditorGUILayout.Toggle(value, GUILayout.Width(16));
+                var style = new GUIStyle(EditorStyles.wordWrappedLabel);
+                if (GUILayout.Button(text, style)) value = !value;
+            }
+            return value;
+        }
+
         /// <summary>画面の中の小見出し(太字。上に少し間を空ける)</summary>
         public static void SubHeading(string text)
         {

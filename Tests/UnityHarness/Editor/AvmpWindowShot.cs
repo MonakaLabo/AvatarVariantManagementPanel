@@ -86,6 +86,12 @@ static class AvmpWindowShot
             PlanGenerate(family, a);
             return;
         }
+        // 4列目が "Export" / "Upload" なら、書き出し・一括アップロードのウィザードを撮る(5列目: ステップ、6列目: Module 名)
+        if (a.Length > 3 && (a[3] == "Export" || a[3] == "Upload"))
+        {
+            PlanShare(family, a);
+            return;
+        }
         // 4列目が "History" なら履歴のウィンドウを撮る(5列目: 開く件の番号)
         if (a.Length > 3 && a[3] == "History")
         {
@@ -127,6 +133,38 @@ static class AvmpWindowShot
             File.AppendAllText($"{OutDir}/log.txt", $"{name}: {pos}\n");
             try { w.Close(); }
             catch { UnityEngine.Object.DestroyImmediate(w); }
+        });
+    }
+
+    static void PlanShare(AvatarFamily family, string[] a)
+    {
+        EditorWindow g = null;
+        var name = a[0];
+        Steps.Enqueue(() =>
+        {
+            if (a[3] == "Export")
+            {
+                var e = MonakaLabo.AVMP.Editor.Share.AvmpExportWindow.Open(family, a.Length > 5 ? family.AllModules().FirstOrDefault(m => m.name == a[5]) : null);
+                if (a.Length > 4) e.ShowStep((MonakaLabo.AVMP.Editor.Share.AvmpExportWindow.Step)Enum.Parse(typeof(MonakaLabo.AVMP.Editor.Share.AvmpExportWindow.Step), a[4]));
+                g = e;
+            }
+            else
+            {
+                var u = MonakaLabo.AVMP.Editor.Upload.AvmpUploadWindow.Open(family);
+                if (a.Length > 4) u.step = (MonakaLabo.AVMP.Editor.Upload.AvmpUploadWindow.Step)Enum.Parse(typeof(MonakaLabo.AVMP.Editor.Upload.AvmpUploadWindow.Step), a[4]);
+                g = u;
+            }
+            g.position = new Rect(60, 60, float.Parse(a[1]), float.Parse(a[2]));
+            g.Repaint();
+        });
+        Steps.Enqueue(() => g.Repaint());
+        Steps.Enqueue(() =>
+        {
+            var tex = Grab(g, g.position);
+            Save(name, tex, a);
+            UnityEngine.Object.DestroyImmediate(tex);
+            File.AppendAllText($"{OutDir}/log.txt", $"{name}: {g.position}\n");
+            g.Close();
         });
     }
 
