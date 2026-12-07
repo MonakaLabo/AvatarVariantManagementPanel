@@ -29,6 +29,9 @@ namespace MonakaLabo.AVMP.Editor.EditScene
     }
 
     /// <summary>生成・再生成の結果。</summary>
+    /// <summary>再生成の前にバックアップを取るか(記録では戻せない変更があるときに聞く)。</summary>
+    public enum AvmpBackupChoice { Backup, Cancel, NoBackup }
+
     public class AvmpGenerateReport
     {
         public AvmpHistoryEntry entry;
@@ -101,9 +104,15 @@ namespace MonakaLabo.AVMP.Editor.EditScene
         /// 生成・再生成する。targets を省くと全 scene。
         /// 開いている scene に保存していない変更があるときは、呼ぶ前に保存を確認しておくこと(ここでは聞かない)。
         /// </summary>
-        public static AvmpGenerateReport Run(AvatarFamily family, IEnumerable<AvmpVariant> targets = null)
+        /// <remarks>
+        /// askBackup: 再生成で取り除くインスタンスに、記録では戻せない変更(ヒントになるもの)があるときに呼ぶ。
+        /// 渡すのは scene と、その変更の説明。null なら聞かずに進める(テスト用)。
+        /// </remarks>
+        public static AvmpGenerateReport Run(AvatarFamily family, IEnumerable<AvmpVariant> targets = null,
+            Func<AvmpVariant, List<string>, AvmpBackupChoice> askBackup = null)
         {
             var report = new AvmpGenerateReport();
+            var stamp = AvmpInstanceRecorder.FileStamp(DateTime.Now);
             var previews = Preview(family).Where(p => targets == null || targets.Contains(p.variant)).ToList();
             var entry = new AvmpHistoryEntry
             {
@@ -147,6 +156,32 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                         report.errors.Add($"{label}: {p.destPath} にアバターが見つかりません");
                         continue;
                     }
+                    string backupPath = null;
+                    if (!p.firstTime && askBackup != null)
+                    {
+                        var lost = UnrecordedChanges(family, v, avatar.gameObject);
+                        if (lost.Count > 0)
+                        {
+                            var choice = askBackup(v, lost);
+                            if (choice == AvmpBackupChoice.Cancel)
+                            {
+                                report.errors.Add($"{label}: キャンセルしました(scene は変更していません)");
+                                continue;
+                            }
+                            if (choice == AvmpBackupChoice.Backup)
+                            {
+                                try
+                                {
+                                    backupPath = AvmpRollback.Backup(family, v, stamp, "regenerate");
+                                }
+                                catch (Exception e)
+                                {
+                                    report.errors.Add($"{label}: バックアップできませんでした({e.Message})。この scene の再生成を中止しました。");
+                                    continue;
+                                }
+                            }
+                        }
+                    }
                     var result = AvmpSceneSync.Sync(family, v, avatar.gameObject, LastOps(family, v));
                     EditorSceneManager.SaveScene(scene);
                     if (p.firstTime)
@@ -159,6 +194,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
 
                     var lines = new List<string>();
                     if (p.firstTime) lines.Add($"{p.sourcePath} をコピーして作成しました");
+                    if (backupPath != null) lines.Add($"再生成の前にバックアップしました: {backupPath}");
                     lines.Add(Describe(result.ops));
                     lines.AddRange(result.messages);
                     report.scenes.Add(($"{label}({p.destPath})", lines));
@@ -186,6 +222,15 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             AvmpOriginalSceneWarning.Invalidate();
             return report;
         }
+
+        /// <summary>
+        /// 再生成で取り除く Module のインスタンスにある、記録では戻せない変更(追加した子 GameObject など)。何も変えない。
+        /// </summary>
+        public static List<string> UnrecordedChanges(AvatarFamily family, AvmpVariant v, GameObject avatar) =>
+            AvmpSceneSync.Plan(family, v, avatar).toRemove
+                .Where(i => i.module != null)
+                .SelectMany(i => AvmpInstanceRecorder.Capture(i.gameObject, avatar.transform).hints.Select(h => $"{i.module.name}: {h}"))
+                .ToList();
 
         /// <summary>Family の履歴のアセット(なければ Assets/AVMPscenes/{Family 名}_History.asset を作る)。</summary>
         public static AvmpHistory EnsureHistory(AvatarFamily family)
