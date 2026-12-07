@@ -640,6 +640,92 @@ static class AvmpTestRunner
                 Check(!pf.AllModules().Any(), "parts: removing the parent removes its children");
             }
 
+            // --- Module の書き出し・一括アップロードの対象 ---
+            {
+                var ef = ScriptableObject.CreateInstance<AvatarFamily>();
+                var eGo = new GameObject("ExpPrefab");
+                created.Add(eGo);
+                var eMat = new Material(Shader.Find("Standard"));
+                AssetDatabase.CreateAsset(eMat, $"{Dir}/ExpMat.mat");
+                eGo.AddComponent<MeshRenderer>().sharedMaterial = eMat;
+                var ePrefab = PrefabUtility.SaveAsPrefabAsset(eGo, $"{Dir}/ExpPrefab.prefab");
+                var eParent = ScriptableObject.CreateInstance<AvatarModule>();
+                eParent.prefab = ePrefab;
+                AssetDatabase.CreateAsset(eParent, $"{Dir}/ExpParent.asset");
+                var eChild = ScriptableObject.CreateInstance<AvatarModule>();
+                eChild.parent = eParent;
+                eChild.partPath = "Part";
+                AssetDatabase.CreateAsset(eChild, $"{Dir}/ExpChild.asset");
+                var eOther = ScriptableObject.CreateInstance<AvatarModule>();
+                AssetDatabase.CreateAsset(eOther, $"{Dir}/ExpOther.asset");
+                ef.modules.AddRange(new[] { eParent, eChild, eOther });
+
+                var closure = MonakaLabo.AVMP.Editor.Share.AvmpModuleExport.Closure(ef, new[] { eChild });
+                Check(closure.Count == 2 && closure.Contains(eParent) && closure.Contains(eChild), "export: a child brings its parent");
+                Check(MonakaLabo.AVMP.Editor.Share.AvmpModuleExport.Closure(ef, new[] { eParent }).Contains(eChild), "export: a parent brings its children");
+                var items = MonakaLabo.AVMP.Editor.Share.AvmpModuleExport.Collect(closure);
+                var kinds = items.ToDictionary(i => i.path, i => i.kind);
+                Check(kinds.TryGetValue($"{Dir}/ExpParent.asset", out var k1) && k1 == MonakaLabo.AVMP.Editor.Share.AvmpExportKind.Module
+                      && kinds.TryGetValue($"{Dir}/ExpPrefab.prefab", out var k2) && k2 == MonakaLabo.AVMP.Editor.Share.AvmpExportKind.Asset
+                      && kinds.TryGetValue($"{Dir}/ExpMat.mat", out var k3) && k3 == MonakaLabo.AVMP.Editor.Share.AvmpExportKind.Asset
+                      && !kinds.ContainsKey($"{Dir}/ExpOther.asset"),
+                    $"export: modules and their dependencies are listed ({string.Join(", ", items.Select(i => $"{i.path}:{i.kind}"))})");
+                Check(items.Where(i => i.kind == MonakaLabo.AVMP.Editor.Share.AvmpExportKind.Asset).All(i => i.include)
+                      && MonakaLabo.AVMP.Editor.Share.AvmpModuleExport.KindOf("Assets/X/a.cs") == MonakaLabo.AVMP.Editor.Share.AvmpExportKind.Code
+                      && MonakaLabo.AVMP.Editor.Share.AvmpModuleExport.KindOf("Assets/X/s.shader") == MonakaLabo.AVMP.Editor.Share.AvmpExportKind.Code
+                      && MonakaLabo.AVMP.Editor.Share.AvmpModuleExport.KindOf("Packages/x/a.prefab") == MonakaLabo.AVMP.Editor.Share.AvmpExportKind.Package
+                      && MonakaLabo.AVMP.Editor.Share.AvmpModuleExport.Group("Assets/Shop/Item/a.prefab") == "Assets/Shop",
+                    "export: assets start included; scripts, shaders and packages are told apart");
+                var pkg = Path.Combine(Application.temporaryCachePath, "avmp_export_test.unitypackage");
+                if (File.Exists(pkg)) File.Delete(pkg);
+                items.First(i => i.path == $"{Dir}/ExpMat.mat").include = false;
+                var exported = MonakaLabo.AVMP.Editor.Share.AvmpModuleExport.Export(items, pkg);
+                Check(File.Exists(pkg) && new FileInfo(pkg).Length > 0 && exported == items.Count(i => i.include && i.kind != MonakaLabo.AVMP.Editor.Share.AvmpExportKind.Package),
+                    $"export: writes a unitypackage with the chosen files ({exported})");
+                if (File.Exists(pkg)) File.Delete(pkg);
+
+                var exportWin = MonakaLabo.AVMP.Editor.Share.AvmpExportWindow.Open(ef, eChild);
+                try
+                {
+                    var eRepaint = typeof(EditorWindow).GetMethod("RepaintImmediately", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                    foreach (var st in new[] { MonakaLabo.AVMP.Editor.Share.AvmpExportWindow.Step.Modules, MonakaLabo.AVMP.Editor.Share.AvmpExportWindow.Step.Files, MonakaLabo.AVMP.Editor.Share.AvmpExportWindow.Step.Confirm })
+                    {
+                        exportWin.ShowStep(st);
+                        var before = MonakaLabo.AVMP.Editor.Share.AvmpExportWindow.CompletedGuiCount;
+                        eRepaint?.Invoke(exportWin, null);
+                        Check(MonakaLabo.AVMP.Editor.Share.AvmpExportWindow.CompletedGuiCount > before, $"export window: draws step {st}");
+                    }
+                }
+                finally { exportWin.Close(); }
+
+                // 一括アップロードの対象: 編集用 scene と Blueprint ID があり、ID が重ならない物だけ
+                var upScene = UnityEditor.SceneManagement.EditorSceneManager.NewScene(UnityEditor.SceneManagement.NewSceneSetup.EmptyScene, UnityEditor.SceneManagement.NewSceneMode.Additive);
+                UnityEditor.SceneManagement.EditorSceneManager.SaveScene(upScene, $"{Dir}/UpTest.unity");
+                UnityEditor.SceneManagement.EditorSceneManager.CloseScene(upScene, true);
+                var upAsset = AssetDatabase.LoadAssetAtPath<SceneAsset>($"{Dir}/UpTest.unity");
+                AvmpVariant UpVariant(string id, bool edit, string bp) => new AvmpVariant { id = id, sceneHint = upAsset, originalScene = edit ? upAsset : null, knownBlueprintId = bp };
+                ef.variants.AddRange(new[] { UpVariant("noEdit", false, "avtr_1"), UpVariant("noId", true, ""), UpVariant("dupA", true, "avtr_d"), UpVariant("dupB", true, "avtr_d"), UpVariant("ok", true, "avtr_ok") });
+                var targets = MonakaLabo.AVMP.Editor.Upload.AvmpBatchUpload.Targets(ef).ToDictionary(t => t.variant.id);
+                Check(targets["noEdit"].problem.Contains("編集用 scene") && targets["noId"].problem.Contains("Blueprint ID がありません")
+                      && targets["dupA"].problem.Contains("dupB") && targets["dupB"].problem.Contains("dupA")
+                      && string.IsNullOrEmpty(targets["ok"].problem) && targets["ok"].selected && !targets["dupA"].selected,
+                    $"upload: only scenes with an edit scene and a unique Blueprint ID are chosen ({string.Join(" / ", targets.Values.Select(t => $"{t.variant.id}:{t.problem}"))})");
+                var upWin = MonakaLabo.AVMP.Editor.Upload.AvmpUploadWindow.Open(ef);
+                try
+                {
+                    var uRepaint = typeof(EditorWindow).GetMethod("RepaintImmediately", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                    foreach (var st in new[] { MonakaLabo.AVMP.Editor.Upload.AvmpUploadWindow.Step.Targets, MonakaLabo.AVMP.Editor.Upload.AvmpUploadWindow.Step.Agreement, MonakaLabo.AVMP.Editor.Upload.AvmpUploadWindow.Step.Upload })
+                    {
+                        upWin.step = st;
+                        var before = MonakaLabo.AVMP.Editor.Upload.AvmpUploadWindow.CompletedGuiCount;
+                        uRepaint?.Invoke(upWin, null);
+                        Check(MonakaLabo.AVMP.Editor.Upload.AvmpUploadWindow.CompletedGuiCount > before, $"upload window: draws step {st}");
+                    }
+                }
+                finally { upWin.Close(); }
+                Object.DestroyImmediate(ef);
+            }
+
             // --- v0.9: 編集用 scene の生成・再生成(scene ファイルを使う) ---
             AvmpEditSceneGenerator.Folder = $"{Dir}/AVMPscenes";
             try

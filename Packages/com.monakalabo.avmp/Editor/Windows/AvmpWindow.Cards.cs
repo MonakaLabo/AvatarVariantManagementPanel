@@ -193,6 +193,14 @@ namespace MonakaLabo.AVMP.Editor.Windows
                     }
                 }
             }
+            using (new EditorGUI.DisabledScope(!family.variants.Any(v => v.HasEditScene)))
+            {
+                if (GUILayout.Button(new GUIContent("全ての scene をアップロード…", "編集用 scene のアバターを、順にビルドしてアップロードする"), GUILayout.Height(24)))
+                {
+                    Upload.AvmpUploadWindow.Open(family);
+                    GUIUtility.ExitGUI();
+                }
+            }
         }
 
         /// <summary>scene を Family に追加する欄(scene ファイルを入れると追加)。</summary>
@@ -736,6 +744,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             {
                 menu.AddItem(new GUIContent("Prefab の中の部分を子 Module にする…"), false, () => CreatePartsDialog(m));
             }
+            menu.AddItem(new GUIContent("書き出し…"), false, () => Share.AvmpExportWindow.Open(family, m));
             menu.AddSeparator("");
             menu.AddItem(new GUIContent("Family から除去(アセットは残す)…"), false, () =>
             {
