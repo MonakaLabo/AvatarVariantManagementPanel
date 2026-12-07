@@ -121,10 +121,4 @@ namespace MonakaLabo.AVMP
         public AvmpSettingsSnapshot settings = new AvmpSettingsSnapshot();
         public List<AvmpSceneOps> scenes = new List<AvmpSceneOps>();
     }
-
-    /// <summary>編集用 scene の生成・再生成の履歴(Family ごと)。scene のファイルはコピーせず、操作の記録だけを持つ。</summary>
-    public class AvmpHistory : ScriptableObject
-    {
-        public List<AvmpHistoryEntry> entries = new List<AvmpHistoryEntry>();
-    }
 }
