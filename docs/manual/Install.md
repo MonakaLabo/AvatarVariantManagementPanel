@@ -40,9 +40,9 @@ sceneのアバターにAVMP VariantのComponentが追加されます。確認し
 
 ### 3. Moduleを用意する
 
-- 既に改変済みのsceneを複数追加した場合: AVMPウィンドウ内のツールバー「統合…」をクリックし、統合ウィザードにて各sceneからModuleを作成します。
+- 既に改変済みのsceneを複数追加した場合：AVMPウィンドウ内のツールバー「統合…」をクリックし、統合ウィザードにて各sceneからModuleを作成します。
 →[統合ウィザード](Integrate.md)
-- 未改変のsceneを追加して、これから改変する場合: 「+ Module」でModuleを新規作成し、Prefab, Parameter, FX, Menuを設定します。
+- 未改変のsceneを追加して、これから改変する場合：「+ Module」でModuleを新規作成し、Prefab, Parameter, FX, Menuを設定します。
 
 ### 4. Moduleを適用する
 

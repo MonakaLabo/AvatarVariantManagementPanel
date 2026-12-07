@@ -9,7 +9,7 @@ AVMP, Avatar Variant Management Panelのマニュアルです。Unity側の説�
 - [用語とメイン画面](Terms.md)
 - [統合ウィザード](Integrate.md)
 - [編集用sceneと履歴](EditScene.md)
-- [Base FX](Base.md)
+- [基準となるFXについて](Base.md)
 - [Synced Parameterのbit数](SyncedBits.md)
 - [Menuの配置と並び順](Menu.md)
 - [Blueprint ID](BlueprintId.md)

@@ -25,9 +25,9 @@ Familyが持っているModule一覧のことです。AVMPウィンドウでは�
 
 ### 共通部分・共通Module
 
-共通部分とは、全てのsceneに適用されるBase FXとModule群です。
+共通部分とは、全てのsceneに適用される「基準となるFX」とModule群です。
 
-→[Base FX](Base.md)
+→[基準となるFXについて](Base.md)
 
 共通Moduleはデフォルトで全てのsceneに適用されます。特定のsceneで除外や位置調整をすることができます。他のsceneの共通部分に手を加えないまま、特定のsceneだけを変更することができます。
 

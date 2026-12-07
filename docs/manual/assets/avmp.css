@@ -107,3 +107,9 @@
   vertical-align: 0.12em;
   background: var(--avmp-head);
 }
+
+/* 図: 背景が透明で線が黒い図に白い下地を敷く(ダークモードで線が消えない為)。使い方: ![説明](images/xxx.webp){ .diagram } */
+.md-typeset img.diagram {
+  background: #fff;
+  padding: 0.8rem;
+}
