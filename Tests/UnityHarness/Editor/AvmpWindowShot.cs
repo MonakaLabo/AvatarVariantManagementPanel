@@ -118,6 +118,12 @@ static class AvmpWindowShot
             // 10列目: カードの検索文字、11列目: 並べ替え
             if (a.Length > 9) w.cardQuery.search = a[9];
             if (a.Length > 10 && a[10].Length > 0) w.cardQuery.sort = (AvmpCardSort)Enum.Parse(typeof(AvmpCardSort), a[10]);
+            // 12列目: 子 Module を開く親の Module の名前(; 区切り)
+            if (a.Length > 11) foreach (var pn in a[11].Split(';').Where(x => x.Length > 0))
+            {
+                var pm = family.AllModules().FirstOrDefault(m => m.name == pn);
+                if (pm != null) w.partsOpen.Add(pm);
+            }
             w.minSize = new Vector2(100, 100);
             w.Show();
             w.position = new Rect(60, 60, float.Parse(a[1]), float.Parse(a[2]));

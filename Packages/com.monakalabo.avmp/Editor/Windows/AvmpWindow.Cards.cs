@@ -560,6 +560,12 @@ namespace MonakaLabo.AVMP.Editor.Windows
             }
             foreach (var group in groups)
             {
+                // 開いた親: 親を左の列に置き、子はその右の列にまとめて並べる(親から線でつなぐ)
+                if (columns >= 2 && group.Count > 1 && group[1].module.parent == group[0].module)
+                {
+                    DrawNestedGroup(group, columns, cardW, target);
+                    continue;
+                }
                 for (var i = 0; i < group.Count; i += columns)
                 {
                     var row = group.Skip(i).Take(columns).ToList();
@@ -571,6 +577,43 @@ namespace MonakaLabo.AVMP.Editor.Windows
                         DrawModuleCard(r, row[c], target);
                     }
                 }
+            }
+        }
+
+        /// <summary>親のカードを左の列に、子のカードを右の列に並べる。親の下から最後の行まで線を引き、子とつなぐ。</summary>
+        void DrawNestedGroup(List<AvmpModuleInfo> group, int columns, float cardW, AvmpVariant target)
+        {
+            var parent = group[0];
+            var kids = group.Skip(1).ToList();
+            var kidCols = columns - 1;
+            var rows = new List<List<AvmpModuleInfo>>();
+            for (var i = 0; i < kids.Count; i += kidCols) rows.Add(kids.Skip(i).Take(kidCols).ToList());
+            var rowHeights = rows.Select(row => row.Max(ModuleCardHeight)).ToList();
+            var parentH = ModuleCardHeight(parent);
+            var total = Mathf.Max(parentH, rowHeights.Sum() + CardGap * (rows.Count - 1));
+            var rect = GUILayoutUtility.GetRect(0, total + CardGap, GUILayout.ExpandWidth(true));
+
+            var kidX = rect.x + cardW + CardGap;
+            var y = rect.y;
+            var lastMid = y;
+            for (var ri = 0; ri < rows.Count; ri++)
+            {
+                for (var c = 0; c < rows[ri].Count; c++)
+                {
+                    DrawModuleCard(new Rect(kidX + c * (cardW + CardGap), y, cardW, ModuleCardHeight(rows[ri][c])), rows[ri][c], target);
+                }
+                lastMid = y + Mathf.Min(rowHeights[ri], LineH * 2) / 2;
+                y += rowHeights[ri] + CardGap;
+            }
+            var parentRect = new Rect(rect.x, rect.y, cardW, parentH);
+            DrawModuleCard(parentRect, parent, target);
+
+            // 線: 親の下から、最後の行の高さまで下ろして、子の列へ
+            if (Event.current.type == EventType.Repaint && lastMid > parentRect.yMax)
+            {
+                var lineX = rect.x + 16;
+                EditorGUI.DrawRect(new Rect(lineX, parentRect.yMax, 2, lastMid - parentRect.yMax + 1), ChildLine);
+                EditorGUI.DrawRect(new Rect(lineX, lastMid, kidX - lineX - 2, 2), ChildLine);
             }
         }
 
