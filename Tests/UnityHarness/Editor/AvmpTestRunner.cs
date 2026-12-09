@@ -51,6 +51,8 @@ static class AvmpTestRunner
         }
 
         var created = new List<GameObject>();
+        // テストで開く Family で、本物の「前に開いた Family」を上書きしないように、終わったら戻す
+        var lastFamily = EditorUserSettings.GetConfigValue("AVMP.LastFamily");
         try
         {
             if (AssetDatabase.IsValidFolder(Dir)) AssetDatabase.DeleteAsset(Dir);
@@ -1606,6 +1608,7 @@ static class AvmpTestRunner
                 Check(dc == dm && ds == dm && ds.detail == AvmpWindow.DetailKind.Scene && ds.selectedVariantId == "b", "detail: common and scene details use the same single window");
                 Check(Resources.FindObjectsOfTypeAll<AvmpWindow>().Count(x => x.detailOnly) == 1, "detail: only one detail window is ever open");
                 Check(AvmpWindow.Open() == w, "detail: Tools/MonakaLabo/AVMP/Panel still finds the list window, not a detail window");
+                Check(AvmpWindow.RememberedFamily() == family, "window: the opened family is remembered for the next time");
                 dm.detail = AvmpWindow.DetailKind.Module; dm.detailModule = null;
                 DrawDetail(dm, "detail window / deleted module shows a notice");
                 // 旧タブで描いていた場面(上書き・除外・Prefab・Slot)を詳細ウィンドウで
@@ -1664,6 +1667,7 @@ static class AvmpTestRunner
         finally
         {
             foreach (var go in created) if (go != null) Object.DestroyImmediate(go);
+            EditorUserSettings.SetConfigValue("AVMP.LastFamily", lastFamily);
         }
 
         log.Insert(0, $"RESULT {(failed == 0 ? "OK" : $"{failed} FAILED")}\n");

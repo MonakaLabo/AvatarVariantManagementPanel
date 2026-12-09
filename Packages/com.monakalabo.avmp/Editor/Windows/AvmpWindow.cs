@@ -52,6 +52,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             w.Focus();
             w.titleContent = new GUIContent("AVMP", EditorGUIUtility.IconContent("SceneAsset Icon").image);
             w.minSize = new Vector2(720, 400);
+            if (w.family == null) w.family = RememberedFamily();
             return w;
         }
 
@@ -59,7 +60,32 @@ namespace MonakaLabo.AVMP.Editor.Windows
         {
             var w = Open();
             w.family = family;
+            Remember(family);
             return w;
+        }
+
+        const string LastFamilyKey = "AVMP.LastFamily";
+
+        /// <summary>
+        /// 前に開いた Family(このプロジェクトの Library に GUID を覚えておく)。
+        /// 覚えていなければ、プロジェクトに Family が 1 つだけならそれ。
+        /// </summary>
+        public static AvatarFamily RememberedFamily()
+        {
+            var guid = EditorUserSettings.GetConfigValue(LastFamilyKey);
+            var path = string.IsNullOrEmpty(guid) ? null : AssetDatabase.GUIDToAssetPath(guid);
+            var f = string.IsNullOrEmpty(path) ? null : AssetDatabase.LoadAssetAtPath<AvatarFamily>(path);
+            if (f != null) return f;
+            var all = AssetDatabase.FindAssets("t:" + nameof(AvatarFamily));
+            return all.Length == 1 ? AssetDatabase.LoadAssetAtPath<AvatarFamily>(AssetDatabase.GUIDToAssetPath(all[0])) : null;
+        }
+
+        /// <summary>開いた Family を覚えておく(次に AVMP ウィンドウを開いた時に選んだ状態にする)。</summary>
+        public static void Remember(AvatarFamily family)
+        {
+            if (family == null) return;
+            var guid = AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(family));
+            if (!string.IsNullOrEmpty(guid)) EditorUserSettings.SetConfigValue(LastFamilyKey, guid);
         }
 
         /// <summary>Family を開いて、その scene のカードを選んだ状態にする(AVMP Variant のインスペクターから)。</summary>
@@ -119,7 +145,12 @@ namespace MonakaLabo.AVMP.Editor.Windows
             using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
             {
                 EditorGUILayout.LabelField("Family", GUILayout.Width(44));
-                family = (AvatarFamily)EditorGUILayout.ObjectField(family, typeof(AvatarFamily), false, GUILayout.Width(260));
+                var picked = (AvatarFamily)EditorGUILayout.ObjectField(family, typeof(AvatarFamily), false, GUILayout.Width(260));
+                if (picked != family)
+                {
+                    family = picked;
+                    Remember(picked);
+                }
                 GUILayout.FlexibleSpace();
                 if (GUILayout.Button(new GUIContent("マニュアル", "使い方と用語の説明(ブラウザで開きます)"), EditorStyles.toolbarButton)) AvmpManual.Open(AvmpManual.Index);
             }
