@@ -161,7 +161,9 @@ static class AvmpWindowShot
             else if (a[3] == "AvatarParts")
             {
                 // 5列目: アバターの Prefab のパス、6列目: チェックを付ける部分(; 区切り)
-                var ap = MonakaLabo.AVMP.Editor.Windows.AvmpAvatarPartsWindow.Open(family);
+                // 7列目: 部分を足す親の Module の名前(衣装の Module なら、その Prefab の部分を選ぶ)
+                var apParent = a.Length > 6 && a[6].Length > 0 ? family.AllModules().FirstOrDefault(m => m.name == a[6]) : null;
+                var ap = MonakaLabo.AVMP.Editor.Windows.AvmpAvatarPartsWindow.Open(family, apParent);
                 if (a.Length > 4 && a[4].Length > 0) ap.avatarPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(a[4]);
                 if (ap.avatarPrefab != null && ap.moduleName.Length == 0) ap.moduleName = ap.avatarPrefab.name;
                 if (a.Length > 5) foreach (var part in a[5].Split(';').Where(x => x.Length > 0)) ap.selected.Add(part);

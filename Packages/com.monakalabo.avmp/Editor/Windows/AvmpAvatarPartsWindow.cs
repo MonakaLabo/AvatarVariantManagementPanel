@@ -9,8 +9,9 @@ using UnityEngine.SceneManagement;
 namespace MonakaLabo.AVMP.Editor.Windows
 {
     /// <summary>
-    /// アバター本体の部分(最初から付いている服など)を子 Module にする。
-    /// アバターの Prefab の直下から選ぶ。部分をまとめる親 Module(アバターの Prefab を参照する)を作るか、既にある親に足す。
+    /// Prefab の中の部分を選んで子 Module にする。
+    /// アバター本体の部分(最初から付いている服など): アバターの Prefab の直下から選ぶ。部分をまとめる親 Module(アバターの Prefab を参照する)を作るか、既にある親に足す。
+    /// 衣装: 衣装の Module の Prefab の直下から選び、その Module の子 Module にする。
     /// </summary>
     public class AvmpAvatarPartsWindow : EditorWindow
     {
@@ -24,17 +25,21 @@ namespace MonakaLabo.AVMP.Editor.Windows
         /// <summary>テスト用: OnGUI が例外なく最後まで描画された回数。</summary>
         public static int CompletedGuiCount;
 
+        /// <summary>衣装(Prefab のある Module)の部分を選んでいるか。</summary>
+        public bool CostumeMode => parent != null && parent.prefab != null && !parent.IsChild;
+
         Vector2 _scroll;
         string _message;
 
         public static AvmpAvatarPartsWindow Open(AvatarFamily family, AvatarModule parent = null)
         {
             var w = GetWindow<AvmpAvatarPartsWindow>();
-            w.titleContent = new GUIContent("AVMP アバター本体の部分");
+            w.titleContent = new GUIContent(parent != null && parent.prefab != null ? "AVMP 衣装の部分" : "AVMP アバター本体の部分");
             w.minSize = new Vector2(480, 360);
             w.family = family;
             w.parent = parent;
-            w.avatarPrefab = parent != null && parent.avatarPrefab != null ? parent.avatarPrefab : FindAvatarPrefab(family);
+            w.avatarPrefab = parent != null && parent.prefab != null ? parent.prefab
+                : parent != null && parent.avatarPrefab != null ? parent.avatarPrefab : FindAvatarPrefab(family);
             w.moduleName = parent != null ? parent.name : w.avatarPrefab != null ? w.avatarPrefab.name : "";
             w.selected.Clear();
             w._message = null;
@@ -62,6 +67,11 @@ namespace MonakaLabo.AVMP.Editor.Windows
         public List<string> Candidates()
         {
             if (avatarPrefab == null) return new List<string>();
+            if (CostumeMode)
+            {
+                var existing = new HashSet<string>(family.Children(parent).Select(c => c.partPath));
+                return AvmpEdit.PartCandidates(parent.prefab).Where(p => !existing.Contains(p)).ToList();
+            }
             var parents = parent != null ? new List<AvatarModule> { parent }
                 : AvmpParts.AvatarParents(family).Where(p => p.avatarPrefab == avatarPrefab).ToList();
             var used = new HashSet<string>(parents.SelectMany(family.Children).Select(c => c.partPath));
@@ -72,6 +82,11 @@ namespace MonakaLabo.AVMP.Editor.Windows
         public AvatarModule Create()
         {
             if (selected.Count == 0 || avatarPrefab == null) return null;
+            if (CostumeMode)
+            {
+                AvmpEdit.CreateChildModules(family, parent, selected);
+                return parent;
+            }
             if (parent != null)
             {
                 if (parent.avatarPrefab == null) AvmpEdit.SetAvatarPrefab(parent, avatarPrefab);
@@ -90,12 +105,14 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 return;
             }
             // 英単語の後の空白で改行されないように、空白を改行しない空白にする
-            AvmpGui.Paragraph("アバターに最初から付いている服など、アバターの Prefab の中の部分を子 Module にします。子 Module は scene ごとに有効・無効を切り替えられます。無効にした部分は、編集用 scene では非表示になり、アップロード時は取り除かれます。".Replace(' ', ' '));
+            AvmpGui.JapaneseParagraph((CostumeMode
+                ? $"衣装「{parent.name}」の Prefab の中の部分(上着・靴など)を子 Module にします。子 Module は「{parent.name}」と同じ所で有効になり、scene ごとに有効・無効を切り替えられます。無効にした部分は、編集用 scene では非表示になり、アップロード時は取り除かれます。"
+                : "アバターに最初から付いている服など、アバターの Prefab の中の部分を子 Module にします。子 Module は scene ごとに有効・無効を切り替えられます。無効にした部分は、編集用 scene では非表示になり、アップロード時は取り除かれます。"));
             EditorGUILayout.Space(4);
 
-            using (new EditorGUI.DisabledScope(parent != null && parent.avatarPrefab != null))
+            using (new EditorGUI.DisabledScope(CostumeMode || (parent != null && parent.avatarPrefab != null)))
             {
-                var p = (GameObject)EditorGUILayout.ObjectField("アバターの Prefab", avatarPrefab, typeof(GameObject), false);
+                var p = (GameObject)EditorGUILayout.ObjectField(CostumeMode ? "衣装の Prefab" : "アバターの Prefab", avatarPrefab, typeof(GameObject), false);
                 if (p != avatarPrefab)
                 {
                     if (parent == null && (string.IsNullOrEmpty(moduleName) || (avatarPrefab != null && moduleName == avatarPrefab.name))) moduleName = p != null ? p.name : "";
@@ -115,10 +132,14 @@ namespace MonakaLabo.AVMP.Editor.Windows
 
             EditorGUILayout.Space(4);
             AvmpGui.SubHeading($"{avatarPrefab.name} の直下");
-            AvmpGui.Paragraph("子 Module にする部分(服など)にチェックを付けてください。チェックしない部分(素体、ギミックなど)は、今のままアバターに残ります。".Replace(' ', ' '));
+            AvmpGui.JapaneseParagraph((CostumeMode
+                ? "子 Module にする部分にチェックを付けてください。チェックしない部分は、今のまま衣装と一緒に入ります。"
+                : "子 Module にする部分(服など)にチェックを付けてください。チェックしない部分(素体、ギミックなど)は、今のままアバターに残ります。"));
             var candidates = Candidates();
             _scroll = EditorGUILayout.BeginScrollView(_scroll);
-            if (candidates.Count == 0) AvmpGui.Paragraph("子 Module にできる部分がありません(Armature は選べません)。");
+            if (candidates.Count == 0) AvmpGui.Paragraph(CostumeMode
+                ? "子 Module にできる部分がありません(メッシュのある、直下の GameObject を選べます。Armature は選べません)。"
+                : "子 Module にできる部分がありません(Armature は選べません)。");
             foreach (var path in candidates)
             {
                 var on = selected.Contains(path);
@@ -145,7 +166,16 @@ namespace MonakaLabo.AVMP.Editor.Windows
                         {
                             parent = made;
                             moduleName = made.name;
-                            _message = $"「{made.name}」に子 Module を {count} 個作りました。共通部分で有効にしています。";
+                            _message = CostumeMode
+                                ? $"「{made.name}」に子 Module を {count} 個作りました。「{made.name}」と同じ所で有効にしています。"
+                                : $"「{made.name}」に子 Module を {count} 個作りました。共通部分で有効にしています。";
+                            // AVMP ウィンドウで、作った子 Module を開いて見せる
+                            foreach (var aw in Resources.FindObjectsOfTypeAll<AvmpWindow>())
+                            {
+                                aw.partsOpen.Add(made);
+                                aw.RefreshCardLayout();
+                                aw.Repaint();
+                            }
                         }
                     }
                 }

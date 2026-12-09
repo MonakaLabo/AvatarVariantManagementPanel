@@ -862,23 +862,6 @@ namespace MonakaLabo.AVMP.Editor.Windows
             Repaint();
         }
 
-        /// <summary>親の Prefab の直下で、メッシュのある GameObject を子 Module にする(確認してから)。</summary>
-        void CreatePartsDialog(AvatarModule parent)
-        {
-            var existing = new HashSet<string>(family.Children(parent).Select(c => c.partPath));
-            var candidates = AvmpEdit.PartCandidates(parent.prefab).Where(p => !existing.Contains(p)).ToList();
-            if (candidates.Count == 0)
-            {
-                EditorUtility.DisplayDialog("AVMP", $"「{parent.name}」の Prefab の直下に、子 Module にできる部分(メッシュのある GameObject)がありません。", "OK");
-                return;
-            }
-            var msg = $"「{parent.name}」の Prefab の中の、次の部分を子 Module にします。\n\n  {string.Join("\n  ", candidates)}\n\n子 Module は親と同じ scene で有効になります。無効にした部分は、編集用 scene では非表示になり、アップロード時は取り除かれます。";
-            if (!EditorUtility.DisplayDialog("AVMP", msg, "作成", "キャンセル")) return;
-            AvmpEdit.CreateChildModules(family, parent, candidates);
-            partsOpen.Add(parent);
-            Repaint();
-        }
-
         static void Field(Rect r, string label, GUIContent value)
         {
             const float lw = 72;
@@ -894,7 +877,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             if (m.prefab != null) menu.AddItem(new GUIContent("Prefab を Project で表示"), false, () => EditorGUIUtility.PingObject(m.prefab));
             if (m.prefab != null && !m.IsChild)
             {
-                menu.AddItem(new GUIContent("Prefab の中の部分を子 Module にする…"), false, () => CreatePartsDialog(m));
+                menu.AddItem(new GUIContent("Prefab の中の部分を子 Module にする…"), false, () => AvmpAvatarPartsWindow.Open(family, m));
                 var src = CardTarget;
                 if (src == null) menu.AddDisabledItem(new GUIContent("この scene の状態を全 scene に反映…(左で scene を選んでください)"));
                 else menu.AddItem(new GUIContent($"「{SceneName(src)}」の状態を全 scene に反映…"), false, () => ShareStateDialog(m, src));

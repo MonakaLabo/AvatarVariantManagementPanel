@@ -555,7 +555,25 @@ static class AvmpTestRunner
                 pf.variants.Add(pv2);
                 AvmpEdit.SetIncluded(pf, pv, mP, true);
 
-                var kids = AvmpEdit.CreateChildModules(pf, mP, AvmpEdit.PartCandidates(costumePrefab));
+                // 衣装の部分も、選ぶ画面で子 Module にする
+                List<AvatarModule> kids;
+                var cw = AvmpAvatarPartsWindow.Open(pf, mP);
+                try
+                {
+                    Check(cw.CostumeMode && cw.avatarPrefab == costumePrefab && cw.Candidates().SequenceEqual(AvmpEdit.PartCandidates(costumePrefab)),
+                        $"parts window: a costume module lists its prefab's parts ({string.Join(", ", cw.Candidates())})");
+                    var beforeCw = AvmpAvatarPartsWindow.CompletedGuiCount;
+                    cw.Repaint();
+                    cw.SendEvent(new Event { type = EventType.Repaint });
+                    Check(AvmpAvatarPartsWindow.CompletedGuiCount > beforeCw, "parts window: draws for a costume");
+                    cw.selected.Add("Jacket");
+                    Check(cw.Create() == mP && pf.Children(mP).Select(k => k.partPath).SequenceEqual(new[] { "Jacket" }) && cw.Candidates().SequenceEqual(new[] { "Shirt" }),
+                        "parts window: only the checked part becomes a child; it is not offered again");
+                    cw.selected.Add("Shirt");
+                    cw.Create();
+                    kids = pf.Children(mP).ToList();
+                }
+                finally { cw.Close(); }
                 var cJ = kids.FirstOrDefault(k => k.partPath == "Jacket");
                 var cS = kids.FirstOrDefault(k => k.partPath == "Shirt");
                 Check(kids.Count == 2 && cJ != null && cS != null && cJ.parent == mP && pf.Children(mP).SequenceEqual(kids), "parts: child modules point at the parent and its parts");

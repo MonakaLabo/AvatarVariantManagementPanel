@@ -86,8 +86,8 @@ namespace MonakaLabo.AVMP.Editor.Upload
         {
             EditorGUILayout.Space(4);
             EditorGUILayout.LabelField(title, new GUIStyle(EditorStyles.boldLabel) { fontSize = 14 }, GUILayout.Height(20));
-            // 英単語の後のスペースで改行されて行が途切れないよう、改行しないスペースにする(日本語の文字の間で折り返す)
-            EditorGUILayout.LabelField(instruction.Replace(' ', ' '), EditorStyles.wordWrappedLabel);
+            // 日本語の文字の間で折り返す(英単語の後の空白で行が途切れないように)
+            AvmpGui.JapaneseText(instruction, EditorStyles.wordWrappedLabel);
             EditorGUILayout.Space(6);
         }
 
