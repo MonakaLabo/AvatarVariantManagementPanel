@@ -30,6 +30,8 @@ namespace MonakaLabo.AVMP.Editor.Windows
 
         Vector2 _scroll;
         string _message;
+        /// <summary>最初のチェックを付けた Prefab(Prefab が変わったら付け直す)</summary>
+        GameObject _defaultsFor;
 
         public static AvmpAvatarPartsWindow Open(AvatarFamily family, AvatarModule parent = null)
         {
@@ -41,8 +43,8 @@ namespace MonakaLabo.AVMP.Editor.Windows
             w.avatarPrefab = parent != null && parent.prefab != null ? parent.prefab
                 : parent != null && parent.avatarPrefab != null ? parent.avatarPrefab : FindAvatarPrefab(family);
             w.moduleName = parent != null ? parent.name : w.avatarPrefab != null ? w.avatarPrefab.name : "";
-            w.selected.Clear();
             w._message = null;
+            w.SelectDefaults();
             return w;
         }
 
@@ -76,6 +78,21 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 : AvmpParts.AvatarParents(family).Where(p => p.avatarPrefab == avatarPrefab).ToList();
             var used = new HashSet<string>(parents.SelectMany(family.Children).Select(c => c.partPath));
             return AvmpEdit.AvatarPartCandidates(avatarPrefab).Where(p => !used.Contains(p)).ToList();
+        }
+
+        /// <summary>部分にメッシュ(Renderer)があるか。</summary>
+        public bool HasMesh(string path)
+        {
+            var t = avatarPrefab != null ? avatarPrefab.transform.Find(path) : null;
+            return t != null && t.GetComponentsInChildren<Renderer>(true).Length > 0;
+        }
+
+        /// <summary>最初のチェック: メッシュのある部分に付ける。</summary>
+        public void SelectDefaults()
+        {
+            selected.Clear();
+            foreach (var p in Candidates().Where(HasMesh)) selected.Add(p);
+            _defaultsFor = avatarPrefab;
         }
 
         /// <summary>選んだ部分で作る(テストからも呼ぶ)。作った・足した親を返す。</summary>
@@ -117,7 +134,6 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 {
                     if (parent == null && (string.IsNullOrEmpty(moduleName) || (avatarPrefab != null && moduleName == avatarPrefab.name))) moduleName = p != null ? p.name : "";
                     avatarPrefab = p;
-                    selected.Clear();
                 }
             }
             if (avatarPrefab == null)
@@ -135,6 +151,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             AvmpGui.JapaneseParagraph((CostumeMode
                 ? "子 Module にする部分にチェックを付けてください。チェックしない部分は、今のまま衣装と一緒に入ります。"
                 : "子 Module にする部分(服など)にチェックを付けてください。チェックしない部分(素体、ギミックなど)は、今のままアバターに残ります。"));
+            if (_defaultsFor != avatarPrefab) SelectDefaults();
             var candidates = Candidates();
             _scroll = EditorGUILayout.BeginScrollView(_scroll);
             if (candidates.Count == 0) AvmpGui.Paragraph(CostumeMode
