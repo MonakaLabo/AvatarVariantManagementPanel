@@ -87,11 +87,27 @@ namespace MonakaLabo.AVMP.Editor.Windows
             return t != null && t.GetComponentsInChildren<Renderer>(true).Length > 0;
         }
 
-        /// <summary>最初のチェック: メッシュのある部分に付ける。</summary>
+        /// <summary>
+        /// アバターの素体か(アバター本体の部分のときだけ)。VRC Avatar Descriptor が口パク・まぶたに使うメッシュを含む部分と、
+        /// 名前に body を含む部分(Body、Body_base など)。
+        /// </summary>
+        public bool IsBody(string path)
+        {
+            if (CostumeMode || avatarPrefab == null) return false;
+            var t = avatarPrefab.transform.Find(path);
+            if (t == null) return false;
+            if (t.name.ToLowerInvariant().Contains("body")) return true;
+            var desc = avatarPrefab.GetComponent<VRC.SDK3.Avatars.Components.VRCAvatarDescriptor>();
+            if (desc == null) return false;
+            var face = new[] { desc.VisemeSkinnedMesh, desc.customEyeLookSettings.eyelidsSkinnedMesh };
+            return face.Any(f => f != null && f.transform.IsChildOf(t));
+        }
+
+        /// <summary>最初のチェック: メッシュのある部分に付ける(素体は除く)。</summary>
         public void SelectDefaults()
         {
             selected.Clear();
-            foreach (var p in Candidates().Where(HasMesh)) selected.Add(p);
+            foreach (var p in Candidates().Where(p => HasMesh(p) && !IsBody(p))) selected.Add(p);
             _defaultsFor = avatarPrefab;
         }
 
