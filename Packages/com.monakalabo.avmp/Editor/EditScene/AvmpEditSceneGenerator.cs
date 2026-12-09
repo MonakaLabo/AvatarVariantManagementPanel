@@ -243,7 +243,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             return h;
         }
 
-        static string FamilyFolder(AvatarFamily family) =>
+        internal static string FamilyFolder(AvatarFamily family) =>
             Path.GetDirectoryName(AssetDatabase.GetAssetPath(family))?.Replace('\\', '/') ?? "Assets";
 
         /// <summary>
@@ -267,7 +267,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             return to;
         }
 
-        static void EnsureFolder(string folder)
+        internal static void EnsureFolder(string folder)
         {
             if (AssetDatabase.IsValidFolder(folder)) return;
             var parent = Path.GetDirectoryName(folder)?.Replace('\\', '/');

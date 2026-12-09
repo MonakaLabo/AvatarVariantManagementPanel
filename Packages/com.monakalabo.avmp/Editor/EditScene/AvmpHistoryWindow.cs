@@ -368,7 +368,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                     $"「{name}」の編集用 scene を、{Path.GetFileName(b.zipPath)}({b.at})の内容で上書きします。\n\n" +
                     "・この scene の有効化設定も、バックアップしたときの設定に戻します(共通 Module は変更しません)。\n" +
                     "・今の scene の内容は消えてしまいます。\n\n" +
-                    $"上書きする前に、今の scene をバックアップしますか？zip 圧縮で保存します。({AvmpRollback.BackupFolder}/)",
+                    $"上書きする前に、今の scene をバックアップしますか？zip 圧縮で保存します。({AvmpRollback.BackupFolder(family)}/)",
                     "バックアップして実行", "キャンセル", "バックアップせず実行");
             if (choice == 1) return;
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
@@ -456,7 +456,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                 "・共通 Module の一覧は戻しません(他の scene にも効く為)。\n" +
                 "・Module の中身(Prefab 本体・FX・Menu)と、Module ではない物は戻せません。\n" +
                 "・戻すと履歴に 1 件追加します(この操作自体も後から戻せます)。\n\n" +
-                $"戻す前に、今の scene をバックアップしますか？zip 圧縮で保存します。({AvmpRollback.BackupFolder}/)",
+                $"戻す前に、今の scene をバックアップしますか？zip 圧縮で保存します。({AvmpRollback.BackupFolder(family)}/)",
                 "バックアップして実行", "キャンセル", "バックアップせず実行");
             if (choice == 1) return;
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;

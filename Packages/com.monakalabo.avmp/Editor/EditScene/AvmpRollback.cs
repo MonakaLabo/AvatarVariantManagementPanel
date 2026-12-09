@@ -54,7 +54,37 @@ namespace MonakaLabo.AVMP.Editor.EditScene
     {
         const string InfoEntry = "avmp_backup.json";
 
-        public static string BackupFolder => $"{AvmpEditSceneGenerator.Folder}/backup";
+        /// <summary>この Family のバックアップを置くフォルダ(Family の隣)。</summary>
+        public static string BackupFolder(AvatarFamily family) => $"{AvmpEditSceneGenerator.FamilyFolder(family)}/{family.name}_Backup";
+
+        /// <summary>前の版がバックアップを置いていたフォルダ(全 Family 共通)。</summary>
+        public static string OldBackupFolder => $"{AvmpEditSceneGenerator.Folder}/backup";
+
+        /// <summary>
+        /// 前の版のフォルダにあるこの Family のバックアップを、Family の隣のフォルダへ移す。移した数を返す。
+        /// 前のフォルダが空になったら消す。
+        /// </summary>
+        public static int MoveBackupsNextToFamily(AvatarFamily family)
+        {
+            if (family == null || !Directory.Exists(OldBackupFolder)) return 0;
+            var guid = AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(family));
+            var dir = BackupFolder(family);
+            var moved = 0;
+            foreach (var path in Directory.GetFiles(OldBackupFolder, "*.zip"))
+            {
+                var from = path.Replace('\\', '/');
+                var info = ReadInfo(from);
+                if (info == null || info.familyGuid != guid) continue;
+                AvmpEditSceneGenerator.EnsureFolder(dir);
+                var to = AssetDatabase.GenerateUniqueAssetPath($"{dir}/{Path.GetFileName(from)}");
+                var error = AssetDatabase.MoveAsset(from, to);
+                if (string.IsNullOrEmpty(error)) moved++;
+                else Debug.LogWarning($"[AVMP] バックアップを {to} に移せませんでした: {error}");
+            }
+            if (Directory.Exists(OldBackupFolder) && Directory.GetFileSystemEntries(OldBackupFolder).Length == 0)
+                AssetDatabase.DeleteAsset(OldBackupFolder);
+            return moved;
+        }
 
         /// <summary>index の件の時点に戻すと、何が起きるかを調べる(何も変えない)。</summary>
         public static List<AvmpRollbackPreview> Preview(AvatarFamily family, int index)
@@ -281,15 +311,16 @@ namespace MonakaLabo.AVMP.Editor.EditScene
 
         // ======================= バックアップ =======================
 
-        /// <summary>編集用 scene を zip にして backup/{scene 名}_{reason}_{日時}.zip に置く。置いたパスを返す。</summary>
+        /// <summary>編集用 scene を zip にして Family の隣の {Family 名}_Backup/{scene 名}_{reason}_{日時}.zip に置く。置いたパスを返す。</summary>
         public static string Backup(AvatarFamily family, AvmpVariant v, string stamp, string reason = "rollback")
         {
             var scenePath = AssetDatabase.GetAssetPath(v.sceneHint);
             if (string.IsNullOrEmpty(scenePath) || !File.Exists(scenePath)) throw new FileNotFoundException("編集用 scene が見つかりません", scenePath);
-            Directory.CreateDirectory(BackupFolder);
+            var folder = BackupFolder(family);
+            AvmpEditSceneGenerator.EnsureFolder(folder);
             var name = Path.GetFileNameWithoutExtension(scenePath);
-            var zipPath = $"{BackupFolder}/{name}_{reason}_{stamp}.zip";
-            for (var i = 2; File.Exists(zipPath); i++) zipPath = $"{BackupFolder}/{name}_{reason}_{stamp}_{i}.zip";
+            var zipPath = $"{folder}/{name}_{reason}_{stamp}.zip";
+            for (var i = 2; File.Exists(zipPath); i++) zipPath = $"{folder}/{name}_{reason}_{stamp}_{i}.zip";
 
             var info = new AvmpBackupInfo
             {
@@ -326,9 +357,9 @@ namespace MonakaLabo.AVMP.Editor.EditScene
         public static List<AvmpBackupInfo> Backups(AvatarFamily family)
         {
             var list = new List<AvmpBackupInfo>();
-            if (!Directory.Exists(BackupFolder)) return list;
             var guid = AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(family));
-            foreach (var path in Directory.GetFiles(BackupFolder, "*.zip"))
+            // まだ移していない前の版のバックアップも見る
+            foreach (var path in new[] { BackupFolder(family), OldBackupFolder }.Where(Directory.Exists).SelectMany(d => Directory.GetFiles(d, "*.zip")))
             {
                 var info = ReadInfo(path.Replace('\\', '/'));
                 if (info != null && info.familyGuid == guid) list.Add(info);

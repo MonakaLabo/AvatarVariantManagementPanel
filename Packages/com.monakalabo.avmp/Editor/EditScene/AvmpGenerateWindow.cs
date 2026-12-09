@@ -218,7 +218,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
         }
 
         /// <summary>取り除く Module に記録では戻せない変更があるとき、再生成の前にバックアップするか聞く。</summary>
-        static AvmpBackupChoice AskBackup(AvmpVariant v, List<string> lost)
+        AvmpBackupChoice AskBackup(AvmpVariant v, List<string> lost)
         {
             EditorUtility.ClearProgressBar();
             const int max = 8;
@@ -226,7 +226,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             var choice = EditorUtility.DisplayDialogComplex("AVMP: 再生成の前にバックアップ",
                 $"「{AvmpRollback.Label(v)}」で無効化した Module に、記録では戻せない変更があります。\n\n{list}\n\n" +
                 "再生成するとこれらは消え、あとで有効化やロールバックをしても戻りません(名前はヒントとして残ります)。\n\n" +
-                $"再生成の前に、今の scene をバックアップしますか？zip 圧縮で保存します。({AvmpRollback.BackupFolder}/)",
+                $"再生成の前に、今の scene をバックアップしますか？zip 圧縮で保存します。({AvmpRollback.BackupFolder(family)}/)",
                 "バックアップして実行", "キャンセル", "バックアップせず実行");
             EditorUtility.DisplayProgressBar("AVMP", "編集用 scene に反映しています…", 0.5f);
             return choice == 0 ? AvmpBackupChoice.Backup : choice == 2 ? AvmpBackupChoice.NoBackup : AvmpBackupChoice.Cancel;
