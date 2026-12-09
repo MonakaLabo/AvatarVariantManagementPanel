@@ -602,18 +602,21 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 {
                     DrawModuleCard(new Rect(kidX + c * (cardW + CardGap), y, cardW, ModuleCardHeight(rows[ri][c])), rows[ri][c], target);
                 }
-                lastMid = y + Mathf.Min(rowHeights[ri], LineH * 2) / 2;
+                // 線の高さ: 最後の行の、左端のカードの下端
+                lastMid = y + ModuleCardHeight(rows[ri][0]);
                 y += rowHeights[ri] + CardGap;
             }
             var parentRect = new Rect(rect.x, rect.y, cardW, parentH);
             DrawModuleCard(parentRect, parent, target);
 
-            // 線: 親の下から、最後の行の高さまで下ろして、子の列へ
+            // 線: 親の下の中央から、最後の行の左端のカードの下端まで下ろして、子の列の手前まで(線の下端をカードの下端にそろえる)
             if (Event.current.type == EventType.Repaint && lastMid > parentRect.yMax)
             {
-                var lineX = rect.x + 16;
-                EditorGUI.DrawRect(new Rect(lineX, parentRect.yMax, 2, lastMid - parentRect.yMax + 1), ChildLine);
-                EditorGUI.DrawRect(new Rect(lineX, lastMid, kidX - lineX - 2, 2), ChildLine);
+                const float t = 2;
+                var lineX = Mathf.Round(parentRect.center.x - t / 2);
+                var bottom = lastMid - t;
+                EditorGUI.DrawRect(new Rect(lineX, parentRect.yMax, t, bottom - parentRect.yMax + t), ChildLine);
+                EditorGUI.DrawRect(new Rect(lineX, bottom, kidX - CardGap - lineX, t), ChildLine);
             }
         }
 
