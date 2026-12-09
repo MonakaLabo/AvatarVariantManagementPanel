@@ -162,19 +162,17 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 _renameFor = m;
                 _renameText = m.name;
             }
-            using (new EditorGUILayout.HorizontalScope())
+            // Enter を押すか、欄から離れた時点で変更する
+            string newName;
+            using (new LabelWidthScope(40)) newName = EditorGUILayout.DelayedTextField("名前", _renameText, GUILayout.MinWidth(60));
+            if (newName != _renameText)
             {
-                using (new LabelWidthScope(40)) _renameText = EditorGUILayout.TextField("名前", _renameText, GUILayout.MinWidth(60));
-                using (new EditorGUI.DisabledScope(string.IsNullOrWhiteSpace(_renameText) || _renameText == m.name))
+                if (!string.IsNullOrWhiteSpace(newName) && newName != m.name)
                 {
-                    if (GUILayout.Button("変更", GUILayout.Width(48)))
-                    {
-                        var error = AvmpEdit.RenameModule(m, _renameText);
-                        _message = error ?? $"名前を「{m.name}」に変更しました。";
-                        _renameText = m.name;
-                        GUI.FocusControl(null);
-                    }
+                    var error = AvmpEdit.RenameModule(m, newName);
+                    _message = error ?? $"名前を「{m.name}」に変更しました。";
                 }
+                _renameText = m.name;
             }
             if (info.duplicateName) AvmpGui.Callout(AvmpCalloutKind.Warning, "同じ名前の Module が他にもあります。見分けられる名前にすることを推奨します(scene 名 + Module 名など)。");
             Text(new GUIContent(AssetDatabase.GetAssetPath(m)), EditorStyles.miniLabel);
