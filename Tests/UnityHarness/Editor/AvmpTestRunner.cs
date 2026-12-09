@@ -1136,12 +1136,13 @@ static class AvmpTestRunner
                             try
                             {
                                 Check(sw.diffs.Count == 2 && sw.diffs.All(d => d.path == "Body") && sw.diffs.Any(d => d.blendShape == "Eye" && Mathf.Approximately(d.value, 40))
-                                      && sw.diffs.Any(d => d.slot == 0 && d.material == matB && d.prefabMaterial == matA) && sw.selected.Count == 2,
+                                      && sw.diffs.Any(d => d.slot == 0 && d.material == matB && d.prefabMaterial == matA) && sw.selected.Count == 0,
                                     $"part state: the window lists what differs from the prefab ({string.Join(" / ", sw.diffs.Select(d => d.path + " " + d.Label))})");
                                 var beforeSw = AvmpPartStateWindow.CompletedGuiCount;
                                 sw.Repaint();
                                 sw.SendEvent(new Event { type = EventType.Repaint });
                                 Check(AvmpPartStateWindow.CompletedGuiCount > beforeSw, "part state: window draws");
+                                sw.selected.UnionWith(sw.diffs);
                                 var stModules = sw.Apply(out var stRep);
                                 stateM = stModules.SingleOrDefault();
                                 Check(stRep.errors.Count == 0 && stateM != null && stateM.IsState && stateM.parent == apParent && stateM.partPath == "Body" && gf.commonModules.Contains(stateM)
