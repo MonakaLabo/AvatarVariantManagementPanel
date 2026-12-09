@@ -200,7 +200,55 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 EditorStyles.wordWrappedLabel);
             Text(new GUIContent("ここでの変更は、この Module を使う全ての scene に適用されます。", "scene 毎の値は、scene のカードの詳細で変更します。"), EditorStyles.wordWrappedLabel);
 
-            if (m.IsChild)
+            if (m.IsState)
+            {
+                Section("状態の Module", "部分の BlendShape・マテリアルの値を書き込む Module。有効な scene では値を書き込み、無効にした scene では Prefab の値に戻します。部分は消しません。");
+                using (new EditorGUI.DisabledScope(true))
+                {
+                    EditorGUILayout.ObjectField("親", m.parent, typeof(AvatarModule), false);
+                    EditorGUILayout.TextField("部分", m.partPath);
+                }
+                foreach (var b in m.blendShapes.ToList())
+                {
+                    using (new EditorGUILayout.HorizontalScope())
+                    {
+                        var v = EditorGUILayout.Slider(b.name, b.value, 0, 100);
+                        if (!Mathf.Approximately(v, b.value))
+                        {
+                            Undo.RecordObject(m, "AVMP: BlendShape の値を変更");
+                            b.value = v;
+                            EditorUtility.SetDirty(m);
+                        }
+                        if (GUILayout.Button(new GUIContent("×", "この値を Module から外す(次の再生成で、scene の値は Prefab の値に戻りません)"), GUILayout.Width(22)))
+                        {
+                            Undo.RecordObject(m, "AVMP: BlendShape を外す");
+                            m.blendShapes.Remove(b);
+                            EditorUtility.SetDirty(m);
+                        }
+                    }
+                }
+                foreach (var s in m.materials.ToList())
+                {
+                    using (new EditorGUILayout.HorizontalScope())
+                    {
+                        var mat = (Material)EditorGUILayout.ObjectField($"マテリアル {s.index}", s.material, typeof(Material), false);
+                        if (mat != s.material)
+                        {
+                            Undo.RecordObject(m, "AVMP: マテリアルを変更");
+                            s.material = mat;
+                            EditorUtility.SetDirty(m);
+                        }
+                        if (GUILayout.Button(new GUIContent("×", "このスロットを Module から外す"), GUILayout.Width(22)))
+                        {
+                            Undo.RecordObject(m, "AVMP: マテリアルを外す");
+                            m.materials.Remove(s);
+                            EditorUtility.SetDirty(m);
+                        }
+                    }
+                }
+                Text("値を変えたら、「再生成…」で scene に書き込みます。", EditorStyles.wordWrappedLabel);
+            }
+            else if (m.IsChild)
             {
                 Section("子 Module", "親の Module の Prefab の中の部分。無効にすると、編集用 scene では非表示になり、アップロード時は取り除かれます。");
                 using (new EditorGUI.DisabledScope(true))

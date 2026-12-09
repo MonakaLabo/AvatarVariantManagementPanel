@@ -87,7 +87,7 @@ static class AvmpWindowShot
             return;
         }
         // 4列目が "Export" / "Upload" なら、書き出し・一括アップロードのウィザードを撮る(5列目: ステップ、6列目: Module 名)
-        if (a.Length > 3 && (a[3] == "Export" || a[3] == "Upload" || a[3] == "AvatarParts" || a[3] == "NewScene"))
+        if (a.Length > 3 && (a[3] == "Export" || a[3] == "Upload" || a[3] == "AvatarParts" || a[3] == "NewScene" || a[3] == "PartState"))
         {
             PlanShare(family, a);
             return;
@@ -168,6 +168,13 @@ static class AvmpWindowShot
                 if (ap.avatarPrefab != null && ap.moduleName.Length == 0) ap.moduleName = ap.avatarPrefab.name;
                 if (a.Length > 5) foreach (var part in a[5].Split(';').Where(x => x.Length > 0)) ap.selected.Add(part);
                 g = ap;
+            }
+            else if (a[3] == "PartState")
+            {
+                // 5列目: アバター本体の Module の名前、6列目: 元にする scene の名前(編集用 scene を開いておく)
+                var psParent = family.AllModules().FirstOrDefault(m => m.name == a[4]);
+                var psSource = family.variants.FirstOrDefault(v => v.displayName == a[5] || v.id == a[5]);
+                g = MonakaLabo.AVMP.Editor.Windows.AvmpPartStateWindow.Open(family, psParent, psSource);
             }
             else if (a[3] == "Export")
             {

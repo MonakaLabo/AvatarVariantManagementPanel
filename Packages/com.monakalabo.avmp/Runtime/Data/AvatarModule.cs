@@ -42,6 +42,19 @@ namespace MonakaLabo.AVMP
         [Tooltip("アバター本体の部分をまとめる親の時、元のアバターの Prefab(参照するだけで、配置はしない)")]
         public GameObject avatarPrefab;
 
+        [Header("状態の Module")]
+        [Tooltip("子 Module の時、部分を消すのではなく、BlendShape・マテリアルの値を書き込む Module か(無効にすると Prefab の値に戻す)")]
+        public bool stateOnly;
+
+        [Tooltip("状態の Module の時、書き込む BlendShape の値")]
+        public List<AvmpBlendShapeValue> blendShapes = new List<AvmpBlendShapeValue>();
+
+        [Tooltip("状態の Module の時、書き込むマテリアル(スロットごと)")]
+        public List<AvmpMaterialSlot> materials = new List<AvmpMaterialSlot>();
+
+        /// <summary>状態の Module(部分の値を書き込む子 Module)か。</summary>
+        public bool IsState => stateOnly && parent != null;
+
         /// <summary>子 Module(親の Prefab の中の 1 部分)か。</summary>
         public bool IsChild => parent != null;
 

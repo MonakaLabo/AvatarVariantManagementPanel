@@ -268,6 +268,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                 ops.hiddenParts.AddRange(AvmpParts.Hidden(inst.gameObject));
             }
             ops.hiddenParts.AddRange(AvmpParts.HiddenOnAvatar(avatar));
+            ops.hiddenParts.AddRange(AvmpPartStates.NotApplied(family, avatar));
             var previous = AvmpEditSceneGenerator.LastOps(family, v);
             ops.nonModulePaths = AvmpSceneSync.NonModulePaths(avatar);
             if (previous != null)
@@ -443,6 +444,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                     ops.hiddenParts.AddRange(AvmpParts.Hidden(inst.gameObject));
                 }
                 ops.hiddenParts.AddRange(AvmpParts.HiddenOnAvatar(avatar.gameObject));
+                ops.hiddenParts.AddRange(AvmpPartStates.NotApplied(family, avatar.gameObject));
                 ops.nonModulePaths = AvmpSceneSync.NonModulePaths(avatar.gameObject);
                 entry.scenes.Add(ops);
             }, report.errors, Label(v));
