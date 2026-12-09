@@ -1,18 +1,21 @@
-name: Release & VPM listing
+name: Release
 
-# Push a tag like v0.1.0 (must match package.json "version") to publish a release.
-# The VPM listing itself lives in MonakaLabo/vpm, which collects releases of all packages.
+# Push a tag like v0.9.0 (must match package.json "version") to publish a release.
+# Assets:
+#   com.monakalabo.avmp-<version>.zip  … VPM (ALCOM/VCC). The listing in MonakaLabo/vpm collects it.
+#   package.json                       … for the VPM listing
+#   AVMP_<version>.unitypackage        … import into Assets/MonakaLabo/AVMP (for people without ALCOM)
+# While the repository is private, only collaborators can download the assets (ALCOM cannot).
 on:
   push:
     tags: ["v*"]
-  workflow_dispatch:
 
 permissions:
   contents: write
 
 env:
-  PKG_ID: com.monakalabo.avatar-variant-composer
-  PKG_DIR: Packages/com.monakalabo.avatar-variant-composer
+  PKG_ID: com.monakalabo.avmp
+  PKG_DIR: Packages/com.monakalabo.avmp
 
 concurrency:
   group: release
@@ -20,7 +23,6 @@ concurrency:
 
 jobs:
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -41,11 +43,14 @@ jobs:
           V="${{ steps.ver.outputs.version }}"
           (cd "$PKG_DIR" && zip -r -q "$GITHUB_WORKSPACE/dist/$PKG_ID-$V.zip" .)
           cp "$PKG_DIR/package.json" dist/package.json
-          python3 .github/scripts/build_unitypackage.py "$PKG_DIR" "$PKG_DIR" "dist/AVMP-$V.unitypackage"
+          python3 Tools/UnityPackage/build_unitypackage.py "dist/AVMP_$V.unitypackage"
 
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          V="${{ steps.ver.outputs.version }}"
+          PRE=""
+          case "$V" in 0.*|*-*) PRE="--prerelease" ;; esac
           gh release create "$GITHUB_REF_NAME" dist/*.zip dist/*.unitypackage dist/package.json \
-            --title "AVMP ${{ steps.ver.outputs.version }}" --generate-notes
+            --title "AVMP $V" --generate-notes $PRE
