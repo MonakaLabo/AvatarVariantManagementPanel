@@ -986,18 +986,31 @@ static class AvmpTestRunner
                     Check(cands.Contains("BaseJacket") && !cands.Contains("Armature") && !cands.Any(c => av.transform.Find(c).GetComponentInChildren<AvmpModuleInstance>(true) != null),
                         $"avatar parts: candidates are the avatar's own children ({string.Join(", ", cands)})");
                     // アバターの Prefab(scene のアバターはそのインスタンスではないが、部分は名前で探す)
+                    // 素体(口パクのメッシュを含む部分)は、最初のチェックから外す
+                    var face = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    face.name = "Face";
+                    face.transform.SetParent(av.transform, false);
+                    var faceSmr = new GameObject("FaceMesh").AddComponent<SkinnedMeshRenderer>();
+                    faceSmr.transform.SetParent(face.transform, false);
+                    av.GetComponent<VRCAvatarDescriptor>().VisemeSkinnedMesh = faceSmr;
+                    var bodyPart = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    bodyPart.name = "Body_base";
+                    bodyPart.transform.SetParent(av.transform, false);
                     var avPrefabGo = Object.Instantiate(av);
                     foreach (var apInst in avPrefabGo.GetComponentsInChildren<AvmpModuleInstance>(true)) Object.DestroyImmediate(apInst.gameObject);
                     var avPrefab = PrefabUtility.SaveAsPrefabAsset(avPrefabGo, $"{Dir}/GenAvatarPrefab.prefab");
                     Object.DestroyImmediate(avPrefabGo);
+                    av.GetComponent<VRCAvatarDescriptor>().VisemeSkinnedMesh = null;
+                    Object.DestroyImmediate(face);
+                    Object.DestroyImmediate(bodyPart);
                     var apWin = AvmpAvatarPartsWindow.Open(gf);
                     try
                     {
                         Check(apWin.avatarPrefab == null && AvmpEdit.SourcePrefab(av) == null, "avatar parts: no prefab is filled in for an avatar that is not a prefab instance");
                         apWin.avatarPrefab = avPrefab;
                         apWin.SelectDefaults();
-                        Check(apWin.selected.SetEquals(new[] { "BaseJacket" }), $"avatar parts: parts with a mesh are checked at first ({string.Join(", ", apWin.selected)})");
-                        Check(apWin.Candidates().SequenceEqual(new[] { "BaseJacket" }), $"avatar parts: window lists the prefab's parts ({string.Join(", ", apWin.Candidates())})");
+                        Check(apWin.selected.SetEquals(new[] { "BaseJacket" }), $"avatar parts: parts with a mesh are checked at first, the body is not ({string.Join(", ", apWin.selected)})");
+                        Check(apWin.Candidates().SequenceEqual(new[] { "BaseJacket", "Face", "Body_base" }), $"avatar parts: window lists the prefab's parts ({string.Join(", ", apWin.Candidates())})");
                         var beforeGui = AvmpAvatarPartsWindow.CompletedGuiCount;
                         apWin.Repaint();
                         apWin.SendEvent(new Event { type = EventType.Repaint });
