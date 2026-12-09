@@ -31,6 +31,12 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                     messages?.Add($"{child.name}: {parent.name} の中に {child.partPath} が見つかりません。");
                     continue;
                 }
+                // 状態の Module: 部分は消さず、値を書き込む・戻す
+                if (child.IsState)
+                {
+                    AvmpPartStates.Apply(t.gameObject, child, wanted.Contains(child), true);
+                    continue;
+                }
                 var mark = t.GetComponent<AvmpDisabledPart>();
                 if (wanted.Contains(child))
                 {
@@ -105,6 +111,11 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                 if (t == null)
                 {
                     Debug.LogWarning($"[AVMP] 子 Module '{child.name}' の部分 '{child.partPath}' が '{parentInstance.name}' の中に見つかりません");
+                    continue;
+                }
+                if (child.IsState)
+                {
+                    AvmpPartStates.Apply(t.gameObject, child, wanted.Contains(child), false);
                     continue;
                 }
                 var mark = t.GetComponent<AvmpDisabledPart>();

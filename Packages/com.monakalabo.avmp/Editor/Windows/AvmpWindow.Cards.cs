@@ -743,7 +743,12 @@ namespace MonakaLabo.AVMP.Editor.Windows
             if (badge != null) GUI.Label(new Rect(x + w - badgeW, y, badgeW, LineH), new GUIContent(badge, badgeTip), EditorStyles.miniBoldLabel);
             y += LineH;
 
-            if (m.IsChild)
+            if (m.IsState)
+            {
+                Field(new Rect(x, y, w, LineH), "state", new GUIContent($"{m.partPath}(BlendShape {m.blendShapes.Count}・マテリアル {m.materials.Count})",
+                    $"「{m.partPath}」に書き込む値。無効にした scene では Prefab の値に戻ります"));
+            }
+            else if (m.IsChild)
             {
                 Field(new Rect(x, y, w, LineH), "part", new GUIContent(m.partPath, $"親「{m.parent.name}」の Prefab の中の GameObject"));
             }
@@ -885,6 +890,9 @@ namespace MonakaLabo.AVMP.Editor.Windows
             if (m.IsAvatarParts)
             {
                 menu.AddItem(new GUIContent("アバター本体の部分を子 Module に追加…"), false, () => AvmpAvatarPartsWindow.Open(family, m));
+                var src = CardTarget;
+                if (src == null) menu.AddDisabledItem(new GUIContent("この scene の状態を全 scene に反映…(左で scene を選んでください)"));
+                else menu.AddItem(new GUIContent($"「{SceneName(src)}」の状態(BlendShape・マテリアル)を全 scene に反映…"), false, () => AvmpPartStateWindow.Open(family, m, src));
             }
             menu.AddItem(new GUIContent("書き出し…"), false, () => Share.AvmpExportWindow.Open(family, m));
             menu.AddSeparator("");

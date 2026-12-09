@@ -532,7 +532,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
         public static List<AvatarModule> CreateChildModules(AvatarFamily family, AvatarModule parent, IEnumerable<string> partPaths)
         {
             var made = new List<AvatarModule>();
-            var existing = new HashSet<string>(family.Children(parent).Select(c => c.partPath));
+            var existing = new HashSet<string>(family.Children(parent).Where(c => !c.IsState).Select(c => c.partPath));
             foreach (var path in partPaths.Where(p => !string.IsNullOrEmpty(p) && !existing.Contains(p)).Distinct())
             {
                 var child = CreateModule(family, $"{parent.name}_{path.Split('/').Last()}");

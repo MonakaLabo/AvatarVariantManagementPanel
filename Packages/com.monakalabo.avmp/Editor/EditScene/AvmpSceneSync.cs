@@ -107,6 +107,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                 ops.hiddenParts.AddRange(AvmpParts.Hidden(inst.gameObject));
             }
             ops.hiddenParts.AddRange(AvmpParts.HiddenOnAvatar(avatar));
+            ops.hiddenParts.AddRange(AvmpPartStates.NotApplied(family, avatar));
 
             // Module ではない物(ヒント。戻さない)
             ops.nonModulePaths = NonModulePaths(avatar);

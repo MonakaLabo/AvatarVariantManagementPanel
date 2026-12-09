@@ -996,6 +996,18 @@ static class AvmpTestRunner
                     var bodyPart = GameObject.CreatePrimitive(PrimitiveType.Cube);
                     bodyPart.name = "Body_base";
                     bodyPart.transform.SetParent(av.transform, false);
+                    // 顔(BlendShape とマテリアルを弄る部分。状態の Module のテスト用。scene に残す)
+                    var bodyMesh = new Mesh { name = "GenBodyMesh", vertices = new[] { Vector3.zero, Vector3.right, Vector3.up }, triangles = new[] { 0, 1, 2 } };
+                    bodyMesh.AddBlendShapeFrame("Eye", 100, new[] { Vector3.up, Vector3.up, Vector3.up }, null, null);
+                    AssetDatabase.CreateAsset(bodyMesh, $"{Dir}/GenBodyMesh.asset");
+                    var matA = new Material(Shader.Find("Standard")) { name = "GenMatA" };
+                    var matB = new Material(Shader.Find("Standard")) { name = "GenMatB" };
+                    AssetDatabase.CreateAsset(matA, $"{Dir}/GenMatA.mat");
+                    AssetDatabase.CreateAsset(matB, $"{Dir}/GenMatB.mat");
+                    var bodySmr = new GameObject("Body").AddComponent<SkinnedMeshRenderer>();
+                    bodySmr.transform.SetParent(av.transform, false);
+                    bodySmr.sharedMesh = bodyMesh;
+                    bodySmr.sharedMaterials = new[] { matA };
                     var avPrefabGo = Object.Instantiate(av);
                     foreach (var apInst in avPrefabGo.GetComponentsInChildren<AvmpModuleInstance>(true)) Object.DestroyImmediate(apInst.gameObject);
                     var avPrefab = PrefabUtility.SaveAsPrefabAsset(avPrefabGo, $"{Dir}/GenAvatarPrefab.prefab");
@@ -1010,7 +1022,7 @@ static class AvmpTestRunner
                         apWin.avatarPrefab = avPrefab;
                         apWin.SelectDefaults();
                         Check(apWin.selected.SetEquals(new[] { "BaseJacket" }), $"avatar parts: parts with a mesh are checked at first, the body is not ({string.Join(", ", apWin.selected)})");
-                        Check(apWin.Candidates().SequenceEqual(new[] { "BaseJacket", "Face", "Body_base" }), $"avatar parts: window lists the prefab's parts ({string.Join(", ", apWin.Candidates())})");
+                        Check(apWin.Candidates().SequenceEqual(new[] { "BaseJacket", "Face", "Body_base", "Body" }), $"avatar parts: window lists the prefab's parts ({string.Join(", ", apWin.Candidates())})");
                         var beforeGui = AvmpAvatarPartsWindow.CompletedGuiCount;
                         apWin.Repaint();
                         apWin.SendEvent(new Event { type = EventType.Repaint });
@@ -1112,7 +1124,71 @@ static class AvmpTestRunner
                             AssetDatabase.DeleteAsset(variantPath);
                         }
 
+                        // 状態の Module: scene で弄った顔(BlendShape・マテリアル)を全 scene に反映する
+                        AvatarModule stateM = null;
+                        {
+                            Check(AvmpPartStateWindow.SourceAvatar(gf, gv, out var stProblem) == null && stProblem.Contains("開いてから"), "part state: needs the edit scene to be open");
+                            var ss = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(apScenePath, UnityEditor.SceneManagement.OpenSceneMode.Additive);
+                            var sBody = ss.GetRootGameObjects().First(r => r.name == "GenAvatar").transform.Find("Body").GetComponent<SkinnedMeshRenderer>();
+                            sBody.SetBlendShapeWeight(0, 40);
+                            sBody.sharedMaterials = new[] { matB };
+                            var sw = AvmpPartStateWindow.Open(gf, apParent, gv);
+                            try
+                            {
+                                Check(sw.diffs.Count == 2 && sw.diffs.All(d => d.path == "Body") && sw.diffs.Any(d => d.blendShape == "Eye" && Mathf.Approximately(d.value, 40))
+                                      && sw.diffs.Any(d => d.slot == 0 && d.material == matB && d.prefabMaterial == matA) && sw.selected.Count == 2,
+                                    $"part state: the window lists what differs from the prefab ({string.Join(" / ", sw.diffs.Select(d => d.path + " " + d.Label))})");
+                                var beforeSw = AvmpPartStateWindow.CompletedGuiCount;
+                                sw.Repaint();
+                                sw.SendEvent(new Event { type = EventType.Repaint });
+                                Check(AvmpPartStateWindow.CompletedGuiCount > beforeSw, "part state: window draws");
+                                var stModules = sw.Apply(out var stRep);
+                                stateM = stModules.SingleOrDefault();
+                                Check(stRep.errors.Count == 0 && stateM != null && stateM.IsState && stateM.parent == apParent && stateM.partPath == "Body" && gf.commonModules.Contains(stateM)
+                                      && stateM.blendShapes.Single().name == "Eye" && Mathf.Approximately(stateM.blendShapes[0].value, 40) && stateM.materials.Single().material == matB,
+                                    $"part state: the values go into a module for the GameObject ({string.Join(" / ", stRep.errors)})");
+                                sBody = ss.GetRootGameObjects().First(r => r.name == "GenAvatar").transform.Find("Body").GetComponent<SkinnedMeshRenderer>();
+                                Check(sBody.GetComponent<AvmpAppliedState>()?.module == stateM && Mathf.Approximately(sBody.GetBlendShapeWeight(0), 40) && sBody.sharedMaterial == matB,
+                                    "part state: the edit scene keeps the values and is marked");
+                                sw.Reload();
+                                Check(sw.diffs.Count == 0, "part state: values already shared are not listed again");
+                                Check(!AvmpEditSceneGenerator.NeedsRegenerate(gf, gv), "part state: nothing left to regenerate");
+                                Check(AvmpAvatarPartsWindow.Open(gf, apParent).Candidates().Contains("Body"), "part state: a state module does not take the part from the part picker");
+                            }
+                            finally { sw.Close(); }
+                            UnityEditor.SceneManagement.EditorSceneManager.CloseScene(ss, true);
+
+                            // 無効にした scene では Prefab の値に戻す
+                            gv.excludedCommon.Add(stateM);
+                            Check(AvmpEditSceneGenerator.NeedsRegenerate(gf, gv), "part state: disabling it needs a regeneration");
+                            var stRep2 = AvmpEditSceneGenerator.Run(gf);
+                            ss = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(apScenePath, UnityEditor.SceneManagement.OpenSceneMode.Additive);
+                            var stAv = ss.GetRootGameObjects().First(r => r.name == "GenAvatar");
+                            sBody = stAv.transform.Find("Body").GetComponent<SkinnedMeshRenderer>();
+                            Check(stRep2.errors.Count == 0 && sBody.gameObject.activeSelf && Mathf.Approximately(sBody.GetBlendShapeWeight(0), 0) && sBody.sharedMaterial == matA
+                                  && sBody.GetComponent<AvmpAppliedState>() == null,
+                                "part state: a disabled state module puts the prefab's values back, and keeps the part");
+                            Check(!AvmpEditSceneGenerator.NeedsRegenerate(gf, gv), "part state: recorded as not applied");
+
+                            // ビルド: 有効なら値を書き込む(部分は消さない)
+                            gv.excludedCommon.Remove(stateM);
+                            var stCopy = Object.Instantiate(stAv);
+                            AvmpParts.ApplyForBuild(gf, stCopy, apParent, gf.ResolveModules(gv).ToList());
+                            var cBody = stCopy.transform.Find("Body")?.GetComponent<SkinnedMeshRenderer>();
+                            Check(cBody != null && Mathf.Approximately(cBody.GetBlendShapeWeight(0), 40) && cBody.sharedMaterial == matB, "part state: build writes the values");
+                            Object.DestroyImmediate(stCopy);
+                            UnityEditor.SceneManagement.EditorSceneManager.CloseScene(ss, true);
+                            AvmpEditSceneGenerator.Run(gf);
+                        }
+
                         // 後のテストのために片付ける
+                        if (stateM != null)
+                        {
+                            gf.commonModules.Remove(stateM);
+                            gf.modules.Remove(stateM);
+                            AssetDatabase.DeleteAsset(AssetDatabase.GetAssetPath(stateM));
+                        }
+                        foreach (var p in new[] { "GenBodyMesh.asset", "GenMatA.mat", "GenMatB.mat" }) AssetDatabase.DeleteAsset($"{Dir}/{p}");
                         foreach (var m in new[] { apChild, apParent })
                         {
                             gf.commonModules.Remove(m);

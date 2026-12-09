@@ -71,12 +71,12 @@ namespace MonakaLabo.AVMP.Editor.Windows
             if (avatarPrefab == null) return new List<string>();
             if (CostumeMode)
             {
-                var existing = new HashSet<string>(family.Children(parent).Select(c => c.partPath));
+                var existing = new HashSet<string>(family.Children(parent).Where(c => !c.IsState).Select(c => c.partPath));
                 return AvmpEdit.PartCandidates(parent.prefab).Where(p => !existing.Contains(p)).ToList();
             }
             var parents = parent != null ? new List<AvatarModule> { parent }
                 : AvmpParts.AvatarParents(family).Where(p => p.avatarPrefab == avatarPrefab).ToList();
-            var used = new HashSet<string>(parents.SelectMany(family.Children).Select(c => c.partPath));
+            var used = new HashSet<string>(parents.SelectMany(family.Children).Where(c => !c.IsState).Select(c => c.partPath));
             return AvmpEdit.AvatarPartCandidates(avatarPrefab).Where(p => !used.Contains(p)).ToList();
         }
 
