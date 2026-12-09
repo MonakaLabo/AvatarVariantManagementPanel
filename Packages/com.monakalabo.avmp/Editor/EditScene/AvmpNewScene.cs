@@ -132,7 +132,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                 CompletedGuiCount++;
                 return;
             }
-            AvmpGui.Paragraph("アバターの Prefab だけを置いた scene を作り、Family に追加して編集用 scene を作ります。Module は共通部分で有効なものが入ります。".Replace(' ', ' '));
+            AvmpGui.JapaneseParagraph("アバターの Prefab だけを置いた scene を作り、Family に追加して編集用 scene を作ります。Module は共通部分で有効なものが入ります。");
             EditorGUILayout.Space(4);
             avatarPrefab = (GameObject)EditorGUILayout.ObjectField("アバターの Prefab", avatarPrefab, typeof(GameObject), false);
             sceneName = EditorGUILayout.TextField("scene の名前", sceneName);
