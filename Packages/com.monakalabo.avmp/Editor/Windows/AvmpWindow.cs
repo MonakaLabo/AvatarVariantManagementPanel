@@ -197,6 +197,10 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 menu.AddItem(new GUIContent("履歴…"), false, () => EditScene.AvmpHistoryWindow.Open(family));
                 menu.AddSeparator("");
             }
+            // Project ウィンドウで scene のアセットを光らせる(Module の「Project で表示」と同じ)
+            if (v.sceneHint != null) menu.AddItem(new GUIContent(v.HasEditScene ? "編集用 scene を Project で表示" : "scene を Project で表示"), false, () => EditorGUIUtility.PingObject(v.sceneHint));
+            if (v.HasEditScene && v.originalScene != null) menu.AddItem(new GUIContent("元の scene を Project で表示"), false, () => EditorGUIUtility.PingObject(v.originalScene));
+            if (v.sceneHint != null) menu.AddSeparator("");
             var count = v.parameterOverrides.Count;
             if (count > 0)
             {
