@@ -91,6 +91,8 @@ namespace MonakaLabo.AVMP.Editor.Integrate
         public readonly List<string> warnings = new List<string>();
         /// <summary>アバター本体の直下の部分(ギミック・Armature 以外)→ 表示しているか</summary>
         public readonly Dictionary<string, bool> avatarParts = new Dictionary<string, bool>();
+        /// <summary>アバターの元の Prefab(Prefab のインスタンスでなければ null)</summary>
+        public GameObject avatarPrefab;
     }
 
     public enum AvmpVerdict
@@ -150,5 +152,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
         public readonly List<ScannedPart> avatarParts = new List<ScannedPart>();
         /// <summary>アバター本体の部分をまとめる親 Module の名前</summary>
         public string avatarPartsName = "";
+        /// <summary>アバター本体の部分をまとめる親が参照する、元のアバターの Prefab</summary>
+        public GameObject avatarPrefab;
     }
 }

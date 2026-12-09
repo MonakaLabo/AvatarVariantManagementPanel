@@ -119,7 +119,7 @@ static class AvmpIntegrationTest
             $"integrate: costume parts are proposed as children; only the part hidden in the scene counts as hidden ({string.Join(",", costume?.parts.Select(x => $"{x.path}={x.shown["c"]}") ?? new string[0])})");
 
         check(result.avatarParts.Count == 1 && result.avatarParts[0].path == "BaseCloth" && result.avatarParts[0].create
-            && result.avatarParts[0].shown["a"] && !result.avatarParts[0].shown["b"] && result.avatarParts[0].shown["c"] && result.avatarPartsName == "Avatar_A_本体",
+            && result.avatarParts[0].shown["a"] && !result.avatarParts[0].shown["b"] && result.avatarParts[0].shown["c"] && result.avatarPartsName == "VendorAvatar" && result.avatarPrefab == vendorAvatar,
             $"integrate: an avatar part shown only in some scenes is proposed as a child ({string.Join(",", result.avatarParts.Select(x => x.path))} / {result.avatarPartsName})");
 
         // 提案画面の描画
@@ -198,7 +198,7 @@ static class AvmpIntegrationTest
 
             var body = report.avatarParts;
             var cloth = body != null ? family.Children(body).SingleOrDefault() : null;
-            check(body != null && body.IsAvatarParts && family.commonModules.Contains(body) && cloth != null && cloth.partPath == "BaseCloth"
+            check(body != null && body.IsAvatarParts && body.avatarPrefab != null && body.avatarPrefab.name == "VendorAvatar" && family.commonModules.Contains(body) && cloth != null && cloth.partPath == "BaseCloth"
                 && family.commonModules.Contains(cloth) && V("b").excludedCommon.Contains(cloth) && !V("a").excludedCommon.Contains(cloth),
                 "apply: the avatar part becomes a child of an avatar-parts module, disabled in the scene that hid it");
             var descB = SceneManager.GetSceneByPath(AssetDatabase.GetAssetPath(family.variants[1].sceneHint))

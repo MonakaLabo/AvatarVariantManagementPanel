@@ -626,6 +626,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
         /// <summary>アバター本体の直下で、ギミックでも Armature でもない部分(最初から付いている服など)の表示を記録する。</summary>
         static void ScanAvatarParts(VRCAvatarDescriptor desc, SceneScan scan, HashSet<GameObject> claimed)
         {
+            scan.avatarPrefab = Windows.AvmpEdit.SourcePrefab(desc.gameObject);
             foreach (Transform t in desc.transform)
             {
                 if (t.name.ToLowerInvariant().Contains("armature")) continue;
@@ -648,8 +649,10 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 foreach (var s in where) part.shown[s.variantId] = s.avatarParts[path];
                 result.avatarParts.Add(part);
             }
-            var avatarName = scanned.Select(s => s.avatarName).FirstOrDefault(n => !string.IsNullOrEmpty(n)) ?? "Avatar";
-            result.avatarPartsName = $"{avatarName}_本体";
+            result.avatarPrefab = scanned.Select(s => s.avatarPrefab).FirstOrDefault(p => p != null);
+            var avatarName = result.avatarPrefab != null ? result.avatarPrefab.name
+                : scanned.Select(s => s.avatarName).FirstOrDefault(n => !string.IsNullOrEmpty(n)) ?? "Avatar";
+            result.avatarPartsName = avatarName;
         }
 
         // ======================= scene 間の分類 =======================

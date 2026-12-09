@@ -211,6 +211,13 @@ namespace MonakaLabo.AVMP.Editor.Windows
                     EditorGUILayout.TextField("部分", m.partPath);
                 }
             }
+            else if (m.IsAvatarParts)
+            {
+                Section("アバターの Prefab", "子 Module にする部分を選ぶ、元のアバターの Prefab。参照するだけで、配置はしません。部分は scene のアバターから名前で探します。");
+                var p = (GameObject)EditorGUILayout.ObjectField("Prefab", m.avatarPrefab, typeof(GameObject), false);
+                if (p != m.avatarPrefab) AvmpEdit.SetAvatarPrefab(m, p);
+                if (GUILayout.Button("部分を子 Module に追加…", GUILayout.Width(180))) AvmpAvatarPartsWindow.Open(family, m);
+            }
             else
             {
                 Section("Prefab", "ビルド時にアバターへ生成する GameObject(MA 対応の外部ギミックなど)。");

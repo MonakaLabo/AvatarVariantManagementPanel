@@ -965,10 +965,17 @@ static class AvmpTestRunner
                     var cands = AvmpEdit.AvatarPartCandidates(av);
                     Check(cands.Contains("BaseJacket") && !cands.Contains("Armature") && !cands.Any(c => av.transform.Find(c).GetComponentInChildren<AvmpModuleInstance>(true) != null),
                         $"avatar parts: candidates are the avatar's own children ({string.Join(", ", cands)})");
+                    // アバターの Prefab(scene のアバターはそのインスタンスではないが、部分は名前で探す)
+                    var avPrefabGo = Object.Instantiate(av);
+                    foreach (var apInst in avPrefabGo.GetComponentsInChildren<AvmpModuleInstance>(true)) Object.DestroyImmediate(apInst.gameObject);
+                    var avPrefab = PrefabUtility.SaveAsPrefabAsset(avPrefabGo, $"{Dir}/GenAvatarPrefab.prefab");
+                    Object.DestroyImmediate(avPrefabGo);
                     var apWin = AvmpAvatarPartsWindow.Open(gf);
                     try
                     {
-                        Check(apWin.Scenes().Count == 1 && apWin.Candidates(av).Contains("BaseJacket"), "avatar parts: window finds the open scene");
+                        Check(apWin.avatarPrefab == null && AvmpEdit.SourcePrefab(av) == null, "avatar parts: no prefab is filled in for an avatar that is not a prefab instance");
+                        apWin.avatarPrefab = avPrefab;
+                        Check(apWin.Candidates().SequenceEqual(new[] { "BaseJacket" }), $"avatar parts: window lists the prefab's parts ({string.Join(", ", apWin.Candidates())})");
                         var beforeGui = AvmpAvatarPartsWindow.CompletedGuiCount;
                         apWin.Repaint();
                         apWin.SendEvent(new Event { type = EventType.Repaint });
@@ -977,9 +984,9 @@ static class AvmpTestRunner
                         apWin.selected.Add("BaseJacket");
                         var apParent = apWin.Create();
                         var apChild = gf.Children(apParent).Single();
-                        Check(apParent.IsAvatarParts && gf.commonModules.Contains(apParent) && gf.commonModules.Contains(apChild) && apChild.partPath == "BaseJacket",
+                        Check(apParent.IsAvatarParts && apParent.avatarPrefab == avPrefab && gf.commonModules.Contains(apParent) && gf.commonModules.Contains(apChild) && apChild.partPath == "BaseJacket",
                             "avatar parts: parent and child are made and enabled in the common part");
-                        Check(!apWin.Candidates(av).Contains("BaseJacket"), "avatar parts: a part already made is not offered again");
+                        Check(!apWin.Candidates().Contains("BaseJacket"), "avatar parts: a part already made is not offered again");
                         UnityEditor.SceneManagement.EditorSceneManager.SaveScene(sc);
                         UnityEditor.SceneManagement.EditorSceneManager.CloseScene(sc, true);
                         Check(!AvmpEditSceneGenerator.NeedsRegenerate(gf, gv), "avatar parts: nothing to regenerate while the part is shown");
@@ -1018,6 +1025,7 @@ static class AvmpTestRunner
                             AssetDatabase.DeleteAsset(AssetDatabase.GetAssetPath(m));
                         }
                         gf.history.entries.RemoveRange(4, gf.history.entries.Count - 4);
+                        AssetDatabase.DeleteAsset($"{Dir}/GenAvatarPrefab.prefab");
                     }
                     finally { apWin.Close(); }
                 }

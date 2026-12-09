@@ -131,6 +131,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             {
                 var body = ScriptableObject.CreateInstance<AvatarModule>();
                 body.avatarParts = true;
+                body.avatarPrefab = result.avatarPrefab;
                 var bodyName = string.IsNullOrWhiteSpace(result.avatarPartsName) ? "AvatarParts" : result.avatarPartsName.Trim();
                 AssetDatabase.CreateAsset(body, AssetDatabase.GenerateUniqueAssetPath($"{modulesDir}/{Safe(bodyName)}.asset"));
                 report.avatarParts = body;
@@ -590,8 +591,9 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             {
                 var t = EditScene.AvmpParts.Find(ctx.desc.gameObject, child);
                 if (t == null) continue;
-                // 有効に戻したら表示する(他の scene では表示している部分なので)
-                EditScene.AvmpParts.Hide(t.gameObject, child, true, t.tag);
+                // 有効に戻したら、アバターの Prefab と同じ状態にする(Prefab が無ければ表示する。他の scene では表示している部分なので)
+                var a = body.avatarPrefab != null ? EditScene.AvmpParts.Find(body.avatarPrefab, child) : null;
+                EditScene.AvmpParts.Hide(t.gameObject, child, a == null || a.gameObject.activeSelf, a != null ? a.tag : t.tag);
                 hidden++;
             }
             if (hidden > 0) EditorSceneManager.MarkSceneDirty(ctx.scene);
