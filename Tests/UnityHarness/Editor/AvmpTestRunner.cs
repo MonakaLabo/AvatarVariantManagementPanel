@@ -566,6 +566,8 @@ static class AvmpTestRunner
                     cw.Repaint();
                     cw.SendEvent(new Event { type = EventType.Repaint });
                     Check(AvmpAvatarPartsWindow.CompletedGuiCount > beforeCw, "parts window: draws for a costume");
+                    Check(cw.selected.SetEquals(AvmpEdit.PartCandidates(costumePrefab)), "parts window: parts with a mesh are checked at first");
+                    cw.selected.Clear();
                     cw.selected.Add("Jacket");
                     Check(cw.Create() == mP && pf.Children(mP).Select(k => k.partPath).SequenceEqual(new[] { "Jacket" }) && cw.Candidates().SequenceEqual(new[] { "Shirt" }),
                         "parts window: only the checked part becomes a child; it is not offered again");
@@ -993,6 +995,8 @@ static class AvmpTestRunner
                     {
                         Check(apWin.avatarPrefab == null && AvmpEdit.SourcePrefab(av) == null, "avatar parts: no prefab is filled in for an avatar that is not a prefab instance");
                         apWin.avatarPrefab = avPrefab;
+                        apWin.SelectDefaults();
+                        Check(apWin.selected.SetEquals(new[] { "BaseJacket" }), $"avatar parts: parts with a mesh are checked at first ({string.Join(", ", apWin.selected)})");
                         Check(apWin.Candidates().SequenceEqual(new[] { "BaseJacket" }), $"avatar parts: window lists the prefab's parts ({string.Join(", ", apWin.Candidates())})");
                         var beforeGui = AvmpAvatarPartsWindow.CompletedGuiCount;
                         apWin.Repaint();
