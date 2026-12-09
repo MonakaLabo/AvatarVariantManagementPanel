@@ -88,7 +88,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             var excluded = new HashSet<AvatarModule>(vs.excludedCommon);
             var before = new HashSet<AvatarModule>(last.commonModules.Where(m => m != null && !excluded.Contains(m)).Concat(vs.modules.Where(m => m != null)));
             var now = new HashSet<AvatarModule>(family.ResolveModules(v));
-            return now.Where(m => !before.Contains(m)).Concat(before.Where(m => !now.Contains(m))).Where(m => m.prefab == null && !m.IsChild).Distinct().ToList();
+            return now.Where(m => !before.Contains(m)).Concat(before.Where(m => !now.Contains(m))).Where(m => m.prefab == null && !m.IsChild && !m.IsAvatarParts).Distinct().ToList();
         }
 
         /// <summary>生成済みで、設定と編集用 scene が食い違っているか(左の scene のカードに印を出す)。</summary>
@@ -271,12 +271,15 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             if (ops == null) return new List<AvatarModule>();
             var parents = ops.instances.Select(r => r.module).Where(m => m != null).Distinct().ToList();
             var hidden = new HashSet<AvatarModule>(ops.hiddenParts.Where(m => m != null));
-            return parents.Concat(parents.SelectMany(family.Children).Where(c => !hidden.Contains(c))).Distinct().ToList();
+            // アバター本体の部分の子 Module は、隠していなければある(親のインスタンスは無い)
+            parents.AddRange(AvmpParts.AvatarParents(family));
+            return parents.Where(m => !m.IsAvatarParts)
+                .Concat(parents.SelectMany(family.Children).Where(c => !hidden.Contains(c))).Distinct().ToList();
         }
 
         /// <summary>編集用 scene に置くはずの Module(Prefab のあるものと、その子 Module)。</summary>
         static List<AvatarModule> Wanted(AvatarFamily family, AvmpVariant v) =>
-            family.ResolveModules(v).Where(m => m.prefab != null || (m.parent != null && m.parent.prefab != null)).Distinct().ToList();
+            family.ResolveModules(v).Where(m => m.prefab != null || (m.parent != null && (m.parent.prefab != null || m.parent.IsAvatarParts))).Distinct().ToList();
 
         static string ScenePath(AvmpVariant v)
         {

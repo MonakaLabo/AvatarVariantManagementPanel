@@ -25,6 +25,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             foreach (var v in family.variants) result.scenes.Add(ScanVariant(family, v));
             DecideBase(family, result);
             Classify(result);
+            CollectAvatarParts(result);
             return result;
         }
 
@@ -75,6 +76,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                     ScanDescriptor(desc, scan);
                     foreach (var g in scan.gimmicks.Where(g => g.kind == AvmpGimmickKind.SceneObject)) g.fingerprint = Fingerprint(g);
                     ScanNotes(desc, scan, claimed);
+                    ScanAvatarParts(desc, scan, claimed);
                 }
             }
             finally
@@ -619,6 +621,35 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                     .Select(g => $"{g.Key}×{g.Count()}");
                 scan.notes.Add($"衣装・アバター本体に付いた MA Component(AVMP 対象外・scene に残す): {string.Join(", ", kinds)}");
             }
+        }
+
+        /// <summary>アバター本体の直下で、ギミックでも Armature でもない部分(最初から付いている服など)の表示を記録する。</summary>
+        static void ScanAvatarParts(VRCAvatarDescriptor desc, SceneScan scan, HashSet<GameObject> claimed)
+        {
+            foreach (Transform t in desc.transform)
+            {
+                if (t.name.ToLowerInvariant().Contains("armature")) continue;
+                if (claimed.Any(c => c.transform.IsChildOf(t) || t.IsChildOf(c.transform))) continue;
+                if (t.GetComponentInChildren<AvmpModuleInstance>(true) != null) continue;
+                var hiddenByAvmp = t.GetComponent<AvmpDisabledPart>() != null;
+                scan.avatarParts[t.name] = !hiddenByAvmp && t.gameObject.activeSelf && !t.CompareTag("EditorOnly");
+            }
+        }
+
+        /// <summary>scene によって表示・非表示が違う、アバター本体の部分を集める(2 つ以上の scene にあるもの)。</summary>
+        static void CollectAvatarParts(IntegrationResult result)
+        {
+            var scanned = result.scenes.Where(s => s.error == null).ToList();
+            foreach (var path in scanned.SelectMany(s => s.avatarParts.Keys).Distinct())
+            {
+                var where = scanned.Where(s => s.avatarParts.ContainsKey(path)).ToList();
+                if (where.Count < 2 || where.Select(s => s.avatarParts[path]).Distinct().Count() < 2) continue;
+                var part = new ScannedPart { path = path };
+                foreach (var s in where) part.shown[s.variantId] = s.avatarParts[path];
+                result.avatarParts.Add(part);
+            }
+            var avatarName = scanned.Select(s => s.avatarName).FirstOrDefault(n => !string.IsNullOrEmpty(n)) ?? "Avatar";
+            result.avatarPartsName = $"{avatarName}_本体";
         }
 
         // ======================= scene 間の分類 =======================

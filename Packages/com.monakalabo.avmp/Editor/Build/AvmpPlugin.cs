@@ -127,6 +127,8 @@ namespace MonakaLabo.AVMP.Editor.Build
                 // 子 Module: 無効な部分を取り除く
                 if (instance != null) EditScene.AvmpParts.ApplyForBuild(family, instance, module, wanted);
             }
+            // アバター本体の部分(最初から付いている服など): 無効な部分を取り除く
+            foreach (var parent in EditScene.AvmpParts.AvatarParents(family)) EditScene.AvmpParts.ApplyForBuild(family, avatarRoot, parent, wanted);
 
             Object.DestroyImmediate(binding);
             return (family, variant);

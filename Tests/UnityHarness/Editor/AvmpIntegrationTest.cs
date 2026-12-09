@@ -32,6 +32,13 @@ static class AvmpIntegrationTest
         var vendorGo = new GameObject("VendorAvatar");
         vendorGo.AddComponent<Animator>();
         var vendorDesc = vendorGo.AddComponent<VRCAvatarDescriptor>();
+        // 素体に最初から付いている服(scene B だけ非表示にする)と、どの scene でも表示している部分
+        foreach (var part in new[] { "BaseCloth", "BaseBody" })
+        {
+            var pgo = new GameObject(part);
+            pgo.transform.SetParent(vendorGo.transform, false);
+            pgo.AddComponent<MeshRenderer>();
+        }
         vendorDesc.customizeAnimationLayers = true;
         vendorDesc.baseAnimationLayers = new[]
         {
@@ -111,6 +118,10 @@ static class AvmpIntegrationTest
             && costume.parts[0].shown["c"] && costume.parts[1].shown["c"] && !costume.parts[2].shown["c"] && costume.parts.All(x => x.create),
             $"integrate: costume parts are proposed as children; only the part hidden in the scene counts as hidden ({string.Join(",", costume?.parts.Select(x => $"{x.path}={x.shown["c"]}") ?? new string[0])})");
 
+        check(result.avatarParts.Count == 1 && result.avatarParts[0].path == "BaseCloth" && result.avatarParts[0].create
+            && result.avatarParts[0].shown["a"] && !result.avatarParts[0].shown["b"] && result.avatarParts[0].shown["c"] && result.avatarPartsName == "Avatar_A_本体",
+            $"integrate: an avatar part shown only in some scenes is proposed as a child ({string.Join(",", result.avatarParts.Select(x => x.path))} / {result.avatarPartsName})");
+
         // 提案画面の描画
         var errors = new List<string>();
         Application.LogCallback onLog = (msg, stack, type) => { if (type == LogType.Exception || type == LogType.Error) errors.Add(msg); };
@@ -154,7 +165,7 @@ static class AvmpIntegrationTest
             AvatarModule M(string name) => report.modules.FirstOrDefault(m => m.name == name);
             AvmpVariant V(string id) => family.FindVariant(id);
             var hat = M("Hat");
-            check(hat != null && family.commonModules.Count == 1 && family.commonModules[0] == hat, "apply: Hat registered as the only common module");
+            check(hat != null && family.commonModules.Count(m => m.parent == null && !m.IsAvatarParts) == 1 && family.commonModules[0] == hat, "apply: Hat registered as the only common module");
             var hatFx = hat?.layers.FirstOrDefault()?.controller as AnimatorController;
             check(hatFx != null && hatFx.layers.Select(l => l.name).SequenceEqual(new[] { "Hat" }) && hatFx.parameters.Select(x => x.name).SequenceEqual(new[] { "Hat" }),
                 "apply: Hat module FX has only the Hat layer and parameter");
@@ -185,6 +196,17 @@ static class AvmpIntegrationTest
                 && descC.transform.Find("Costume_C/Hood").GetComponent<AvmpDisabledPart>() == null,
                 "apply: the part hidden in the scene is marked as a disabled child (shown again when enabled)");
 
+            var body = report.avatarParts;
+            var cloth = body != null ? family.Children(body).SingleOrDefault() : null;
+            check(body != null && body.IsAvatarParts && family.commonModules.Contains(body) && cloth != null && cloth.partPath == "BaseCloth"
+                && family.commonModules.Contains(cloth) && V("b").excludedCommon.Contains(cloth) && !V("a").excludedCommon.Contains(cloth),
+                "apply: the avatar part becomes a child of an avatar-parts module, disabled in the scene that hid it");
+            var descB = SceneManager.GetSceneByPath(AssetDatabase.GetAssetPath(family.variants[1].sceneHint))
+                .GetRootGameObjects().SelectMany(g => g.GetComponentsInChildren<VRCAvatarDescriptor>(true)).First();
+            var clothB = descB.transform.Find("BaseCloth");
+            check(clothB.GetComponent<AvmpDisabledPart>()?.module == cloth && clothB.GetComponent<AvmpDisabledPart>().wasActive && clothB.CompareTag("EditorOnly"),
+                "apply: the avatar part hidden in scene B is marked as disabled");
+
             var descA = SceneManager.GetSceneByPath(family.variants[0].sceneHint != null ? AssetDatabase.GetAssetPath(family.variants[0].sceneHint) : "")
                 .GetRootGameObjects().SelectMany(g => g.GetComponentsInChildren<VRCAvatarDescriptor>(true)).First();
             var fxA = AssetDatabase.LoadAssetAtPath<AnimatorController>(fxAPath);
@@ -202,7 +224,7 @@ static class AvmpIntegrationTest
             check(family.commonModules.Count == 0 && Fx(descA) == fxA && descA.transform.Find("Sparkle") != null && Mark() == null && descA.GetComponent<AvmpVariantBinding>() == null,
                 $"apply: one Undo restores family and scene (common={family.commonModules.Count} fx={Fx(descA)?.name} mark={Mark() != null} binding={descA.GetComponent<AvmpVariantBinding>() != null})");
             Undo.PerformRedo();
-            check(family.commonModules.Count == 1 && Fx(descA) == newFxA && Mark() == sparkle, "apply: Redo re-applies");
+            check(family.commonModules.Count == 3 && Fx(descA) == newFxA && Mark() == sparkle, "apply: Redo re-applies");
 
             // ビルドして、元と同じ中身になるか
             var clone = Object.Instantiate(descA.gameObject);
@@ -288,6 +310,7 @@ static class AvmpIntegrationTest
         desc.expressionParameters = prms;
         PrefabUtility.RecordPrefabInstancePropertyModifications(desc);
 
+        if (name == "B") avatar.transform.Find("BaseCloth").gameObject.SetActive(false);
         foreach (var p in prefabs)
         {
             var inst = (GameObject)PrefabUtility.InstantiatePrefab(p, scene);

@@ -72,6 +72,22 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             go.SetActive(false);
         }
 
+        /// <summary>アバター本体の部分をまとめる親(この Family の全て。有効・無効に関わらず)。</summary>
+        public static List<AvatarModule> AvatarParents(AvatarFamily family) =>
+            family.AllModules().Where(m => m != null && m.IsAvatarParts).Distinct().ToList();
+
+        /// <summary>編集用 scene で、アバター本体の部分の子 Module を有効・無効に合わせる(全ての親の分)。</summary>
+        public static void ApplyAvatar(AvatarFamily family, GameObject avatar, ICollection<AvatarModule> wanted,
+            List<AvatarModule> hidden, List<AvatarModule> shown, List<string> messages)
+        {
+            foreach (var parent in AvatarParents(family)) Apply(family, avatar, parent, wanted, hidden, shown, messages);
+        }
+
+        /// <summary>アバター本体の部分で、今隠している子 Module(Module のインスタンスの中の物は含めない)。</summary>
+        public static List<AvatarModule> HiddenOnAvatar(GameObject avatar) =>
+            avatar.GetComponentsInChildren<AvmpDisabledPart>(true).Select(p => p.module)
+                .Where(m => m != null && m.parent != null && m.parent.IsAvatarParts).ToList();
+
         /// <summary>編集用 scene で、親のインスタンスの中で今隠している子 Module。</summary>
         public static List<AvatarModule> Hidden(GameObject parentInstance) =>
             parentInstance.GetComponentsInChildren<AvmpDisabledPart>(true).Select(p => p.module).Where(m => m != null).ToList();

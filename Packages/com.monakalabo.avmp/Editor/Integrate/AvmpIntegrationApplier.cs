@@ -27,6 +27,8 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             public readonly List<AvatarModule> modules = new List<AvatarModule>();
             /// <summary>作った子 Module(親の Module の部分)</summary>
             public readonly List<AvatarModule> children = new List<AvatarModule>();
+            /// <summary>アバター本体の部分をまとめる親 Module(作らなければ null)</summary>
+            public AvatarModule avatarParts;
             public readonly List<string> lines = new List<string>();
             public readonly List<string> errors = new List<string>();
             public readonly List<string> openedScenes = new List<string>();
@@ -72,7 +74,8 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             var chosen = result.candidates.Where(c => selected.Contains(c) && IsSelectable(result, c, out _))
                 .OrderBy(c => c.Representative.layers.Count > 0 ? c.Representative.layers.Min(l => l.index) : int.MaxValue)
                 .ThenBy(c => c.name, StringComparer.Ordinal).ToList();
-            if (chosen.Count == 0)
+            var bodyParts = result.avatarParts.Where(p => p.create).ToList();
+            if (chosen.Count == 0 && bodyParts.Count == 0)
             {
                 report.errors.Add("移行する候補が選択されていません。");
                 return report;
@@ -122,6 +125,17 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                     children.Add((CreateChild(report.modules[i], part.path, modulesDir), part, i));
                 }
             }
+            // アバター本体の部分(scene によって表示・非表示が違うもの)
+            var bodyChildren = new List<(AvatarModule child, ScannedPart part)>();
+            if (bodyParts.Count > 0)
+            {
+                var body = ScriptableObject.CreateInstance<AvatarModule>();
+                body.avatarParts = true;
+                var bodyName = string.IsNullOrWhiteSpace(result.avatarPartsName) ? "AvatarParts" : result.avatarPartsName.Trim();
+                AssetDatabase.CreateAsset(body, AssetDatabase.GenerateUniqueAssetPath($"{modulesDir}/{Safe(bodyName)}.asset"));
+                report.avatarParts = body;
+                foreach (var part in bodyParts) bodyChildren.Add((CreateChild(body, part.path, modulesDir), part));
+            }
             AssetDatabase.SaveAssets();
             Undo.RecordObject(family, "AVMP: 統合の適用");
             for (var i = 0; i < chosen.Count; i++) Register(family, result, chosen[i], report.modules[i]);
@@ -130,12 +144,29 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 RegisterChild(family, result, chosen[i], report.modules[i], child, part);
                 report.children.Add(child);
             }
+            if (report.avatarParts != null)
+            {
+                family.modules.Add(report.avatarParts);
+                family.commonModules.Add(report.avatarParts);
+                foreach (var (child, part) in bodyChildren)
+                {
+                    family.modules.Add(child);
+                    family.commonModules.Add(child);
+                    // 表示していない scene と、その部分が無い scene では無効化する
+                    foreach (var s in Scanned(result).Where(s => !part.shown.TryGetValue(s.variantId, out var on) || !on))
+                    {
+                        family.FindVariant(s.variantId)?.excludedCommon.Add(child);
+                    }
+                    report.children.Add(child);
+                }
+            }
             EditorUtility.SetDirty(family);
-            report.lines.Add($"Module を {report.modules.Count} 個作成しました({report.folder}/Modules)。");
+            report.lines.Add($"Module を {report.modules.Count + (report.avatarParts != null ? 1 : 0)} 個作成しました({report.folder}/Modules)。");
             if (report.children.Count > 0) report.lines.Add($"子 Module を {report.children.Count} 個作成しました。");
 
             // ---- 各 scene のアバターから取り除く ----
             foreach (var ctx in scenes) TrimScene(family, ctx, chosen, report.modules, scenesDir, report);
+            if (report.avatarParts != null) foreach (var ctx in scenes) HideAvatarParts(family, ctx, report.avatarParts);
 
             AssetDatabase.SaveAssets();
             Undo.CollapseUndoOperations(undoGroup);
@@ -547,6 +578,23 @@ namespace MonakaLabo.AVMP.Editor.Integrate
 
             report.lines.Add($"{ctx.scan.variantLabel}: " + (done.Count > 0 ? string.Join("・", done) + "を Module に移行しました。" : "移行したものはありません。") + "AVMP Variant を付けました。"
                 + (retargeted > 0 ? $"scene に残る MA Menu Installer {retargeted} 個の配置先を、コピーした Menu に変更しました。" : ""));
+        }
+
+        /// <summary>アバター本体の部分のうち、この scene で表示していないものを、子 Module を無効にした状態にする。</summary>
+        static void HideAvatarParts(AvatarFamily family, SceneCtx ctx, AvatarModule body)
+        {
+            if (ctx.desc == null) return;
+            var resolved = new HashSet<AvatarModule>(family.ResolveModules(ctx.variant));
+            var hidden = 0;
+            foreach (var child in family.Children(body).Where(ch => !resolved.Contains(ch)))
+            {
+                var t = EditScene.AvmpParts.Find(ctx.desc.gameObject, child);
+                if (t == null) continue;
+                // 有効に戻したら表示する(他の scene では表示している部分なので)
+                EditScene.AvmpParts.Hide(t.gameObject, child, true, t.tag);
+                hidden++;
+            }
+            if (hidden > 0) EditorSceneManager.MarkSceneDirty(ctx.scene);
         }
 
         /// <summary>メニューから項目を取り除く。変更のある階層だけコピーし、変更のない階層は元のアセットをそのまま使う。</summary>
