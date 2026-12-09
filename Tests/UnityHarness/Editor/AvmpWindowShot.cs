@@ -87,7 +87,7 @@ static class AvmpWindowShot
             return;
         }
         // 4列目が "Export" / "Upload" なら、書き出し・一括アップロードのウィザードを撮る(5列目: ステップ、6列目: Module 名)
-        if (a.Length > 3 && (a[3] == "Export" || a[3] == "Upload" || a[3] == "AvatarParts"))
+        if (a.Length > 3 && (a[3] == "Export" || a[3] == "Upload" || a[3] == "AvatarParts" || a[3] == "NewScene"))
         {
             PlanShare(family, a);
             return;
@@ -118,6 +118,8 @@ static class AvmpWindowShot
             // 10列目: カードの検索文字、11列目: 並べ替え
             if (a.Length > 9) w.cardQuery.search = a[9];
             if (a.Length > 10 && a[10].Length > 0) w.cardQuery.sort = (AvmpCardSort)Enum.Parse(typeof(AvmpCardSort), a[10]);
+            // 13列目: ドラッグしているものとして扱う Prefab のパス(ドロップ先を撮る)
+            AvmpWindow.ShotDraggedPrefabs = a.Length > 12 && a[12].Length > 0 ? new List<GameObject> { AssetDatabase.LoadAssetAtPath<GameObject>(a[12]) } : null;
             // 12列目: 子 Module を開く親の Module の名前(; 区切り)
             if (a.Length > 11) foreach (var pn in a[11].Split(';').Where(x => x.Length > 0))
             {
@@ -139,6 +141,7 @@ static class AvmpWindowShot
             File.AppendAllText($"{OutDir}/log.txt", $"{name}: {pos}\n");
             try { w.Close(); }
             catch { UnityEngine.Object.DestroyImmediate(w); }
+            AvmpWindow.ShotDraggedPrefabs = null;
         });
     }
 
@@ -148,7 +151,14 @@ static class AvmpWindowShot
         var name = a[0];
         Steps.Enqueue(() =>
         {
-            if (a[3] == "AvatarParts")
+            if (a[3] == "NewScene")
+            {
+                // 5列目: scene の名前
+                var ns = MonakaLabo.AVMP.Editor.EditScene.AvmpNewSceneWindow.Open(family);
+                if (a.Length > 4) ns.sceneName = a[4];
+                g = ns;
+            }
+            else if (a[3] == "AvatarParts")
             {
                 // 5列目: アバターの Prefab のパス、6列目: チェックを付ける部分(; 区切り)
                 var ap = MonakaLabo.AVMP.Editor.Windows.AvmpAvatarPartsWindow.Open(family);
