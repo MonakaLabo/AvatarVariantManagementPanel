@@ -473,6 +473,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
                         AvmpEdit.SetIncluded(family, target, m, true);
                         OpenModuleDetail(m);
                     });
+                    menu.AddItem(new GUIContent("アバター本体の部分から作成…"), false, () => AvmpAvatarPartsWindow.Open(family));
                     menu.AddItem(new GUIContent("既存の Module アセットを追加…"), false, () =>
                     {
                         _pickerOpen = true;
@@ -743,6 +744,10 @@ namespace MonakaLabo.AVMP.Editor.Windows
             if (m.prefab != null && !m.IsChild)
             {
                 menu.AddItem(new GUIContent("Prefab の中の部分を子 Module にする…"), false, () => CreatePartsDialog(m));
+            }
+            if (m.IsAvatarParts)
+            {
+                menu.AddItem(new GUIContent("アバター本体の部分を子 Module に追加…"), false, () => AvmpAvatarPartsWindow.Open(family, m));
             }
             menu.AddItem(new GUIContent("書き出し…"), false, () => Share.AvmpExportWindow.Open(family, m));
             menu.AddSeparator("");

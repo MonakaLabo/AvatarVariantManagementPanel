@@ -546,6 +546,38 @@ namespace MonakaLabo.AVMP.Editor.Windows
             return made;
         }
 
+        /// <summary>
+        /// アバター本体の子 Module にできそうな、アバターの直下の GameObject の名前(Armature と、Module のインスタンスは除く)。
+        /// 服のメッシュだけでなく、ギミック一式(Advanced など)も入る。
+        /// </summary>
+        public static List<string> AvatarPartCandidates(GameObject avatarRoot)
+        {
+            var list = new List<string>();
+            if (avatarRoot == null) return list;
+            foreach (Transform t in avatarRoot.transform)
+            {
+                if (t.name.ToLowerInvariant().Contains("armature")) continue;
+                if (t.GetComponentInChildren<AvmpModuleInstance>(true) != null) continue;
+                if (t.CompareTag("EditorOnly") && t.GetComponent<AvmpDisabledPart>() == null) continue;
+                list.Add(t.name);
+            }
+            return list;
+        }
+
+        /// <summary>
+        /// アバター本体の部分(partPaths。アバターのルートからのパス)を子 Module にし、それをまとめる親 Module を作る。
+        /// 親と子は共通部分で有効にする(scene ごとに個別で無効化できる)。作った親を返す。
+        /// </summary>
+        public static AvatarModule CreateAvatarPartsModule(AvatarFamily family, string name, IEnumerable<string> partPaths)
+        {
+            var parent = CreateModule(family, string.IsNullOrWhiteSpace(name) ? "AvatarParts" : name.Trim());
+            parent.avatarParts = true;
+            EditorUtility.SetDirty(parent);
+            AddCommonModule(family, parent);
+            CreateChildModules(family, parent, partPaths);
+            return parent;
+        }
+
         public static AvmpVariant[] UsedBy(AvatarFamily family, AvatarModule m) =>
             family.variants.Where(v => family.ResolveModules(v).Contains(m)).ToArray();
     }

@@ -953,6 +953,74 @@ static class AvmpTestRunner
                 var deletedRecord = new AvmpInstanceRecord { module = null, moduleName = "OldName" };
                 Check(AvmpEditSceneGenerator.ModuleName(deletedRecord) == "(削除済み)OldName", "v0.9 history: deleted module shows the recorded name");
 
+                {
+                    // アバター本体の部分(最初から付いている服)を子 Module にして、scene ごとに無効化する
+                    var apScenePath = $"{Dir}/AVMPscenes/GenSrc.unity";
+                    var sc = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(apScenePath, UnityEditor.SceneManagement.OpenSceneMode.Additive);
+                    var av = sc.GetRootGameObjects().First(r => r.name == "GenAvatar");
+                    var jacket = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    jacket.name = "BaseJacket";
+                    jacket.transform.SetParent(av.transform, false);
+                    new GameObject("Armature").transform.SetParent(av.transform, false);
+                    var cands = AvmpEdit.AvatarPartCandidates(av);
+                    Check(cands.Contains("BaseJacket") && !cands.Contains("Armature") && !cands.Any(c => av.transform.Find(c).GetComponentInChildren<AvmpModuleInstance>(true) != null),
+                        $"avatar parts: candidates are the avatar's own children ({string.Join(", ", cands)})");
+                    var apWin = AvmpAvatarPartsWindow.Open(gf);
+                    try
+                    {
+                        Check(apWin.Scenes().Count == 1 && apWin.Candidates(av).Contains("BaseJacket"), "avatar parts: window finds the open scene");
+                        var beforeGui = AvmpAvatarPartsWindow.CompletedGuiCount;
+                        apWin.Repaint();
+                        apWin.SendEvent(new Event { type = EventType.Repaint });
+                        Check(AvmpAvatarPartsWindow.CompletedGuiCount > beforeGui, "avatar parts: window draws");
+                        apWin.moduleName = "GenBase";
+                        apWin.selected.Add("BaseJacket");
+                        var apParent = apWin.Create();
+                        var apChild = gf.Children(apParent).Single();
+                        Check(apParent.IsAvatarParts && gf.commonModules.Contains(apParent) && gf.commonModules.Contains(apChild) && apChild.partPath == "BaseJacket",
+                            "avatar parts: parent and child are made and enabled in the common part");
+                        Check(!apWin.Candidates(av).Contains("BaseJacket"), "avatar parts: a part already made is not offered again");
+                        UnityEditor.SceneManagement.EditorSceneManager.SaveScene(sc);
+                        UnityEditor.SceneManagement.EditorSceneManager.CloseScene(sc, true);
+                        Check(!AvmpEditSceneGenerator.NeedsRegenerate(gf, gv), "avatar parts: nothing to regenerate while the part is shown");
+
+                        gv.excludedCommon.Add(apChild);
+                        Check(AvmpEditSceneGenerator.NeedsRegenerate(gf, gv) && AvmpEditSceneGenerator.Preview(gf).Single().remove.SequenceEqual(new[] { apChild }),
+                            "avatar parts: disabling the part per scene needs a regeneration");
+                        var apRep = AvmpEditSceneGenerator.Run(gf);
+                        sc = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(apScenePath, UnityEditor.SceneManagement.OpenSceneMode.Additive);
+                        av = sc.GetRootGameObjects().First(r => r.name == "GenAvatar");
+                        var jt = av.transform.Find("BaseJacket");
+                        Check(apRep.errors.Count == 0 && !jt.gameObject.activeSelf && jt.CompareTag("EditorOnly") && jt.GetComponent<AvmpDisabledPart>()?.module == apChild,
+                            $"avatar parts: regeneration hides the part in the edit scene ({string.Join(" / ", apRep.errors)})");
+                        Check(!AvmpEditSceneGenerator.NeedsRegenerate(gf, gv), "avatar parts: recorded as hidden");
+
+                        // ビルド: 無効な部分は取り除く
+                        var copy = Object.Instantiate(av);
+                        AvmpParts.ApplyForBuild(gf, copy, apParent, gf.ResolveModules(gv).ToList());
+                        Check(copy.transform.Find("BaseJacket") == null && copy.transform.Find("Armature") != null, "avatar parts: build removes the disabled part");
+                        Object.DestroyImmediate(copy);
+                        UnityEditor.SceneManagement.EditorSceneManager.CloseScene(sc, true);
+
+                        gv.excludedCommon.Remove(apChild);
+                        var apRep2 = AvmpEditSceneGenerator.Run(gf);
+                        sc = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(apScenePath, UnityEditor.SceneManagement.OpenSceneMode.Additive);
+                        jt = sc.GetRootGameObjects().First(r => r.name == "GenAvatar").transform.Find("BaseJacket");
+                        Check(apRep2.errors.Count == 0 && jt.gameObject.activeSelf && jt.CompareTag("Untagged") && jt.GetComponent<AvmpDisabledPart>() == null,
+                            "avatar parts: enabling it again shows the part");
+                        UnityEditor.SceneManagement.EditorSceneManager.CloseScene(sc, true);
+
+                        // 後のテストのために片付ける
+                        foreach (var m in new[] { apChild, apParent })
+                        {
+                            gf.commonModules.Remove(m);
+                            gf.modules.Remove(m);
+                            AssetDatabase.DeleteAsset(AssetDatabase.GetAssetPath(m));
+                        }
+                        gf.history.entries.RemoveRange(4, gf.history.entries.Count - 4);
+                    }
+                    finally { apWin.Close(); }
+                }
                 // 同じ名前の scene が既にあると生成しない
                 var gv2 = new AvmpVariant { id = "g2", sceneHint = AssetDatabase.LoadAssetAtPath<SceneAsset>($"{Dir}/GenSrc.unity") };
                 gf.variants.Add(gv2);

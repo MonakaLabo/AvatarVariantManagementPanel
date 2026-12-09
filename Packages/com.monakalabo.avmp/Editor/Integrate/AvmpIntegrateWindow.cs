@@ -188,13 +188,13 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                         if (GUILayout.Button("次へ: 移行するものを選択", GUILayout.Width(180), GUILayout.Height(26))) step = Step.Select;
                         break;
                     case Step.Select:
-                        using (new EditorGUI.DisabledScope(selected.Count == 0))
+                        using (new EditorGUI.DisabledScope(!HasSomethingToApply))
                         {
                             if (GUILayout.Button("次へ: 内容の確認", GUILayout.Width(180), GUILayout.Height(26))) step = Step.Apply;
                         }
                         break;
                     case Step.Apply:
-                        using (new EditorGUI.DisabledScope(selected.Count == 0))
+                        using (new EditorGUI.DisabledScope(!HasSomethingToApply))
                         {
                             if (GUILayout.Button("適用する", GUILayout.Width(160), GUILayout.Height(26))) DoApply();
                         }
@@ -490,6 +490,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 DrawColumnsHeader(true);
                 foreach (var c in perScene) DrawCandidate(c, true);
             }
+            DrawAvatarParts();
             var blocked = result.candidates.Where(c => !IsSelectable(c) && c.verdict != AvmpVerdict.Base).ToList();
             if (blocked.Count > 0)
             {
@@ -503,6 +504,35 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                     {
                         EditorGUILayout.LabelField(reason, EditorStyles.wordWrappedLabel);
                     }
+                }
+            }
+        }
+
+        /// <summary>移行する候補か、子 Module にするアバター本体の部分があるか。</summary>
+        bool HasSomethingToApply => selected.Count > 0 || (result != null && result.avatarParts.Any(p => p.create));
+
+        /// <summary>scene によって表示・非表示が違う、アバター本体の部分。</summary>
+        void DrawAvatarParts()
+        {
+            if (result.avatarParts.Count == 0) return;
+            AvmpGui.SubHeading($"アバター本体の部分を子 Module にするもの({result.avatarParts.Count})— ✔ の scene でだけ有効化します");
+            AvmpGui.Paragraph("アバターに最初から付いている服などで、scene によって表示・非表示が違うものです。子 Module にすると、無効な scene では編集用 scene で非表示になり、アップロード時は取り除かれます。");
+            result.avatarPartsName = EditorGUILayout.TextField("まとめる Module の名前", result.avatarPartsName);
+            DrawColumnsHeader(true);
+            var labelW = position.width - 24 - SceneColW * Scanned.Count();
+            foreach (var part in result.avatarParts)
+            {
+                var row = GUILayoutUtility.GetRect(0, EditorGUIUtility.singleLineHeight + 2, GUILayout.ExpandWidth(true));
+                part.create = EditorGUI.Toggle(new Rect(row.x, row.y, 16, row.height),
+                    new GUIContent("", "子 Module にする(チェックを外すと、今のまま scene に残ります)"), part.create);
+                GUI.Label(new Rect(row.x + CheckW, row.y, labelW - CheckW, row.height),
+                    new GUIContent(part.path, "✔ の scene で有効、— の scene で無効にします(今 scene で表示しているかどうか)"));
+                var x = row.xMax - SceneColW * Scanned.Count();
+                foreach (var s in Scanned)
+                {
+                    var mark = !part.shown.TryGetValue(s.variantId, out var on) ? "" : on ? "✔" : "—";
+                    GUI.Label(new Rect(x, row.y, SceneColW, row.height), mark, EditorStyles.centeredGreyMiniLabel);
+                    x += SceneColW;
                 }
             }
         }
@@ -523,9 +553,11 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             var chosen = result.candidates.Where(c => selected.Contains(c) && IsSelectable(c)).ToList();
             var familyDir = Path.GetDirectoryName(AssetDatabase.GetAssetPath(family))?.Replace('\\', '/');
             var kids = chosen.Sum(c => c.parts.Count(p => p.create));
+            var bodyKids = result.avatarParts.Count(p => p.create);
             AvmpGui.Paragraph(
                 $"Module を {chosen.Count} 個作成します(共通 {chosen.Count(IsCommonLike)} 個、scene 毎 {chosen.Count(c => !IsCommonLike(c))} 個)。\n" +
                 (kids > 0 ? $"子 Module を {kids} 個作成します(衣装の部分)。\n" : "") +
+                (bodyKids > 0 ? $"「{result.avatarPartsName}」と、その子 Module を {bodyKids} 個作成します(アバター本体の部分)。\n" : "") +
                 $"作成先: {familyDir}/Integrated_<日時>/");
 
             AvmpGui.SubHeading("scene 毎の変更");

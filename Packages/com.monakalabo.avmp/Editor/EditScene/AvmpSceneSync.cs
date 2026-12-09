@@ -46,7 +46,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
         {
             var plan = new AvmpSyncPlan { variant = variant };
             var wanted = family.ResolveModules(variant).Distinct().ToList();
-            plan.withoutPrefab.AddRange(wanted.Where(m => m.prefab == null && !m.IsChild));
+            plan.withoutPrefab.AddRange(wanted.Where(m => m.prefab == null && !m.IsChild && !m.IsAvatarParts));
             var seen = new HashSet<AvatarModule>();
             foreach (var inst in Instances(avatar))
             {
@@ -97,6 +97,8 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             {
                 AvmpParts.Apply(family, inst.gameObject, inst.module, wanted, ops.partsHidden, ops.partsShown, result.messages);
             }
+            // アバター本体の部分(最初から付いている服など)
+            AvmpParts.ApplyAvatar(family, avatar, wanted, ops.partsHidden, ops.partsShown, result.messages);
 
             // 操作の後の、すべてのインスタンスの状態
             foreach (var inst in Instances(avatar))
@@ -104,6 +106,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                 ops.instances.Add(AvmpInstanceRecorder.Capture(inst.gameObject, avatar.transform));
                 ops.hiddenParts.AddRange(AvmpParts.Hidden(inst.gameObject));
             }
+            ops.hiddenParts.AddRange(AvmpParts.HiddenOnAvatar(avatar));
 
             // Module ではない物(ヒント。戻さない)
             ops.nonModulePaths = NonModulePaths(avatar);

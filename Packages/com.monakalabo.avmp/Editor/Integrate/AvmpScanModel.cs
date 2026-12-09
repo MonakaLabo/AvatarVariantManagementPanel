@@ -89,6 +89,8 @@ namespace MonakaLabo.AVMP.Editor.Integrate
         public readonly List<string> notes = new List<string>();
         /// <summary>適用の前に知っておくべき注意(Animator Layer Control など)。結果の確認で目立つように出す</summary>
         public readonly List<string> warnings = new List<string>();
+        /// <summary>アバター本体の直下の部分(ギミック・Armature 以外)→ 表示しているか</summary>
+        public readonly Dictionary<string, bool> avatarParts = new Dictionary<string, bool>();
     }
 
     public enum AvmpVerdict
@@ -102,7 +104,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
     /// <summary>候補の Prefab の中の、子 Module にする部分。</summary>
     public class ScannedPart
     {
-        /// <summary>Prefab のルートからのパス</summary>
+        /// <summary>Prefab のルートからのパス(アバター本体の部分なら、アバターのルートからのパス)</summary>
         public string path;
         /// <summary>variantId → その scene で表示しているか</summary>
         public readonly Dictionary<string, bool> shown = new Dictionary<string, bool>();
@@ -144,5 +146,9 @@ namespace MonakaLabo.AVMP.Editor.Integrate
         public UnityEngine.RuntimeAnimatorController unverifiedBaseFx;
         /// <summary>Base を判定できなかったか(notes に理由がある)</summary>
         public bool baseUndetermined;
+        /// <summary>scene によって表示・非表示が違う、アバター本体の部分(子 Module にする候補)</summary>
+        public readonly List<ScannedPart> avatarParts = new List<ScannedPart>();
+        /// <summary>アバター本体の部分をまとめる親 Module の名前</summary>
+        public string avatarPartsName = "";
     }
 }
