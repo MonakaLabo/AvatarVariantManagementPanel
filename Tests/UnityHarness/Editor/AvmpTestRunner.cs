@@ -1017,6 +1017,39 @@ static class AvmpTestRunner
                             "avatar parts: enabling it again shows the part");
                         UnityEditor.SceneManagement.EditorSceneManager.CloseScene(sc, true);
 
+                        // Prefab をドロップして Module を作る
+                        Check(AvmpEdit.PrefabProblem(avPrefab) != null && AvmpEdit.PrefabProblem(genPrefabB) == null, "prefab drop: an avatar prefab is refused, a costume prefab is accepted");
+                        var dropped = AvmpEdit.CreateModuleFromPrefab(gf, genPrefabB, gv, true);
+                        var droppedLib = AvmpEdit.CreateModuleFromPrefab(gf, genPrefabB, null, false);
+                        Check(dropped.prefab == genPrefabB && dropped.prefabObjectName == genPrefabB.name && gv.modules.Contains(dropped) && !gf.commonModules.Contains(dropped)
+                              && gf.modules.Contains(droppedLib) && !gf.ResolveModules(gv).Contains(droppedLib),
+                            "prefab drop: the module is made from the prefab and enabled where it was dropped");
+                        foreach (var m in new[] { dropped, droppedLib })
+                        {
+                            gv.modules.Remove(m);
+                            gf.modules.Remove(m);
+                            AssetDatabase.DeleteAsset(AssetDatabase.GetAssetPath(m));
+                        }
+
+                        // アバターだけの scene を作る
+                        Check(AvmpNewScene.Problem(gf, genPrefabB, "GenNew") != null && AvmpNewScene.Problem(gf, avPrefab, "GenScene") != null && AvmpNewScene.Problem(gf, avPrefab, "GenNew") == null,
+                            "new scene: needs an avatar prefab and a new name");
+                        var nv = AvmpNewScene.Create(gf, avPrefab, "GenNew", out var newRep);
+                        Check(nv != null && newRep.errors.Count == 0 && nv.HasEditScene && AssetDatabase.GetAssetPath(nv.sceneHint) == $"{Dir}/AVMPscenes/GenNew.unity",
+                            $"new scene: made, added and generated ({string.Join(" / ", newRep.errors)})");
+                        if (nv != null && nv.HasEditScene)
+                        {
+                            var ns = UnityEditor.SceneManagement.EditorSceneManager.OpenScene($"{Dir}/AVMPscenes/GenNew.unity", UnityEditor.SceneManagement.OpenSceneMode.Additive);
+                            var nAvatar = ns.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<AvmpVariantBinding>(true)).SingleOrDefault();
+                            Check(nAvatar != null && nAvatar.variantId == nv.id && nAvatar.family == gf && PrefabUtility.GetCorrespondingObjectFromSource(nAvatar.gameObject) == avPrefab
+                                  && nAvatar.GetComponentsInChildren<AvmpModuleInstance>(true).Any(i => i.module == gmA),
+                                "new scene: the avatar is the prefab's instance, bound to the family, with the common modules placed");
+                            UnityEditor.SceneManagement.EditorSceneManager.CloseScene(ns, true);
+                        }
+                        if (nv != null) gf.variants.Remove(nv);
+                        AssetDatabase.DeleteAsset($"{Dir}/AVMPscenes/GenNew.unity");
+                        AssetDatabase.DeleteAsset($"{Dir}/Scenes");
+
                         // 後のテストのために片付ける
                         foreach (var m in new[] { apChild, apParent })
                         {

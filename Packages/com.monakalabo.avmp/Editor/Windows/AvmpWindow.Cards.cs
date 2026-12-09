@@ -207,9 +207,15 @@ namespace MonakaLabo.AVMP.Editor.Windows
         void DrawAddScene()
         {
             EditorGUILayout.Space(4);
+            using (new EditorGUILayout.HorizontalScope())
             using (new LabelWidthScope(70))
             {
                 _newScene = EditorGUILayout.ObjectField(new GUIContent("+ scene", "scene ファイルを入れると、この Family に追加します"), null, typeof(SceneAsset), false);
+                if (GUILayout.Button(new GUIContent("新規…", "アバターの Prefab だけを置いた scene を作り、Family に追加して編集用 scene を作ります"), GUILayout.Width(52)))
+                {
+                    EditScene.AvmpNewSceneWindow.Open(family);
+                    GUIUtility.ExitGUI();
+                }
             }
             if (_newScene == null) return;
             if (family.variants.Any(v => v.sceneHint == _newScene))
@@ -307,6 +313,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 : "橙 / 青 = 共通部分 / scene 個別で有効な Module、灰色 = 無効な Module。クリックで切替、ダブルクリックで詳細を表示します。", EditorStyles.miniLabel);
 
             DrawCardToolbar(target);
+            DrawPrefabDropZones(target);
             HandleModulePicker();
             if (Event.current.type == EventType.Layout)
             {
@@ -388,6 +395,78 @@ namespace MonakaLabo.AVMP.Editor.Windows
             _pickerOpen = false;
             if (EditorGUIUtility.GetObjectPickerObject() is AvatarModule m) AddExistingModules(new[] { m });
             e.Use();
+        }
+
+        /// <summary>撮影用: ドラッグしているものとして扱う Prefab(null なら実際のドラッグ)。</summary>
+        public static List<GameObject> ShotDraggedPrefabs;
+
+        /// <summary>ドラッグしている、Project の Prefab(無ければ空)。</summary>
+        static List<GameObject> DraggedPrefabs() =>
+            ShotDraggedPrefabs != null ? ShotDraggedPrefabs : (DragAndDrop.objectReferences ?? new UnityEngine.Object[0]).OfType<GameObject>().Where(g => EditorUtility.IsPersistent(g)).ToList();
+
+        /// <summary>
+        /// Prefab をドラッグしている間だけ、落とし先(共通部分 / この scene / ライブラリ)を出す。
+        /// 落とすと Prefab から Module を作り、その場所で有効にする。
+        /// </summary>
+        void DrawPrefabDropZones(AvmpVariant target)
+        {
+            var prefabs = DraggedPrefabs();
+            if (prefabs.Count == 0 || DragAndDrop.objectReferences.OfType<AvatarModule>().Any()) return;
+            var zones = new List<(string label, AvmpVariant variant, bool enable)> { ("共通部分で有効化", null, true) };
+            if (target != null) zones.Add(($"「{SceneName(target)}」で有効化", target, true));
+            zones.Add(("ライブラリに追加(無効のまま)", null, false));
+
+            Text("ドロップすると、Prefab から Module を作ります", EditorStyles.miniBoldLabel);
+            var row = GUILayoutUtility.GetRect(0, 40, GUILayout.ExpandWidth(true));
+            var w = (row.width - CardGap * (zones.Count - 1)) / zones.Count;
+            var e = Event.current;
+            for (var i = 0; i < zones.Count; i++)
+            {
+                var r = new Rect(row.x + i * (w + CardGap), row.y, w, row.height);
+                var hover = r.Contains(e.mousePosition);
+                if (e.type == EventType.Repaint)
+                {
+                    EditorGUI.DrawRect(r, hover ? (zones[i].variant == null && zones[i].enable ? FromCommonCard : IncludedCard) : CardBg);
+                    DrawBorder(r, zones[i].variant == null && zones[i].enable ? FromCommonBorder : zones[i].enable ? IncludedBorder : Color.gray);
+                    GUI.Label(r, zones[i].label, new GUIStyle(EditorStyles.boldLabel) { alignment = TextAnchor.MiddleCenter });
+                }
+                if ((e.type == EventType.DragUpdated || e.type == EventType.DragPerform) && hover)
+                {
+                    DragAndDrop.visualMode = DragAndDropVisualMode.Copy;
+                    if (e.type == EventType.DragPerform)
+                    {
+                        DragAndDrop.AcceptDrag();
+                        CreateModulesFromPrefabs(prefabs, zones[i].variant, zones[i].enable, zones[i].label);
+                    }
+                    e.Use();
+                }
+            }
+            if (e.type == EventType.DragUpdated) Repaint();
+            EditorGUILayout.Space(4);
+        }
+
+        void CreateModulesFromPrefabs(List<GameObject> prefabs, AvmpVariant variant, bool enable, string where)
+        {
+            var made = new List<string>();
+            var problems = new List<string>();
+            foreach (var p in prefabs)
+            {
+                var problem = AvmpEdit.PrefabProblem(p);
+                if (problem != null)
+                {
+                    problems.Add(problem);
+                    continue;
+                }
+                made.Add(AvmpEdit.CreateModuleFromPrefab(family, p, variant, enable).name);
+            }
+            if (problems.Count > 0) EditorUtility.DisplayDialog("AVMP", string.Join("\n\n", problems), "OK");
+            if (made.Count > 0)
+            {
+                _message = $"Module {string.Join(", ", made)} を作りました({where})。"
+                    + (enable && family.variants.Any(v => v.HasEditScene) ? "「再生成…」で編集用 scene に配置します。" : "");
+            }
+            RefreshCardLayout();
+            Repaint();
         }
 
         /// <summary>Module アセットを右ペインにドラッグして追加する。</summary>

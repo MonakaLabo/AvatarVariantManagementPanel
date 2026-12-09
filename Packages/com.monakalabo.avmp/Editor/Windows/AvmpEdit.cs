@@ -595,6 +595,28 @@ namespace MonakaLabo.AVMP.Editor.Windows
             return parent;
         }
 
+        /// <summary>Module にできる Prefab か(Project の Prefab で、アバターではないもの)。できなければ理由を返す。</summary>
+        public static string PrefabProblem(GameObject prefab)
+        {
+            if (prefab == null || !EditorUtility.IsPersistent(prefab) || PrefabUtility.GetPrefabAssetType(prefab) == PrefabAssetType.NotAPrefab)
+                return "Project にある Prefab をドロップしてください(scene の GameObject は Module にできません)。";
+            if (prefab.GetComponent<VRC.SDK3.Avatars.Components.VRCAvatarDescriptor>() != null)
+                return $"「{prefab.name}」はアバターの Prefab です。アバターに最初から付いている服は、「+ Module」の「アバター本体の部分から作成…」で Module にしてください。";
+            return null;
+        }
+
+        /// <summary>
+        /// Prefab から Module を作る(アバター直下に、Prefab と同じ名前で置く)。variant が null なら共通部分で、
+        /// そうでなければその scene で有効にする。enable が false なら、どこでも無効のままライブラリに入れる。
+        /// </summary>
+        public static AvatarModule CreateModuleFromPrefab(AvatarFamily family, GameObject prefab, AvmpVariant variant, bool enable)
+        {
+            var m = CreateModule(family, prefab.name);
+            SetPrefab(m, prefab, prefab.name, "");
+            if (enable) SetIncluded(family, variant, m, true);
+            return m;
+        }
+
         public static AvmpVariant[] UsedBy(AvatarFamily family, AvatarModule m) =>
             family.variants.Where(v => family.ResolveModules(v).Contains(m)).ToArray();
     }
