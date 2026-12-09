@@ -828,7 +828,7 @@ static class AvmpTestRunner
                 Check(repCancel.entry == null && gf.history.entries.Count == 1 && CountInstances($"{Dir}/AVMPscenes/GenSrc.unity") == 2,
                     "v0.9 regenerate: cancel leaves the scene and the history as they are");
                 var repBackup = AvmpEditSceneGenerator.Run(gf, null, (v, lost) => AvmpBackupChoice.Backup);
-                var regenBackups = AvmpRollback.Backups(gf).Where(b => b.zipPath.StartsWith($"{Dir}/AVMPscenes/backup/GenSrc_regenerate_")).ToList();
+                var regenBackups = AvmpRollback.Backups(gf).Where(b => b.zipPath.StartsWith($"{AvmpRollback.BackupFolder(gf)}/GenSrc_regenerate_")).ToList();
                 Check(repBackup.errors.Count == 0 && regenBackups.Count == 1 && AvmpRollback.EntryOf(gf, regenBackups[0]) == 1
                       && repBackup.scenes.Any(s => s.lines.Any(l => l.Contains("バックアップしました"))),
                     $"v0.9 regenerate: backs up first and the backup belongs to the regeneration ({string.Join(" / ", repBackup.errors)})");
@@ -934,15 +934,27 @@ static class AvmpTestRunner
                 Check(CountInstances(editPath) == 2 && PosOfA(editPath) == Vector3.zero, $"v0.9 rollback: instances and the moved position are restored ({PosOfA(editPath)})");
                 Check(!AvmpEditSceneGenerator.NeedsRegenerate(gf, gv), "v0.9 rollback: no regeneration needed afterwards");
                 var backups = AvmpRollback.Backups(gf);
-                Check(backups.Count == 1 && backups[0].variantId == "g" && backups[0].historyIndex == 1 && backups[0].zipPath.StartsWith($"{Dir}/AVMPscenes/backup/GenSrc_rollback_"),
+                Check(backups.Count == 1 && backups[0].variantId == "g" && backups[0].historyIndex == 1 && backups[0].zipPath.StartsWith($"{AvmpRollback.BackupFolder(gf)}/GenSrc_rollback_"),
                     $"v0.9 rollback: the scene is backed up as a zip ({backups.FirstOrDefault()?.zipPath})");
                 var rsRep = AvmpRollback.RestoreBackup(gf, backups[0], true);
                 Check(rsRep.errors.Count == 0 && CountInstances(editPath) == 1 && PosOfA(editPath) == new Vector3(1, 2, 3),
                     $"v0.9 backup: restoring brings back the scene ({string.Join(" / ", rsRep.errors)})");
                 // 復元の前に、今の scene もバックアップできる(ロールバックしなくても)
                 var afterRestore = AvmpRollback.Backups(gf);
-                Check(afterRestore.Count == 2 && afterRestore.Any(b => b.zipPath.StartsWith($"{Dir}/AVMPscenes/backup/GenSrc_restore_")),
+                Check(afterRestore.Count == 2 && afterRestore.Any(b => b.zipPath.StartsWith($"{AvmpRollback.BackupFolder(gf)}/GenSrc_restore_")),
                     $"v0.9 backup: restore can back up the current scene first ({string.Join(", ", afterRestore.Select(b => b.zipPath))})");
+                {
+                    // 前の版の置き場所(編集用 scene のフォルダの backup/)にあるバックアップは、Family の隣へ移す
+                    var b0 = afterRestore[0].zipPath;
+                    if (!AssetDatabase.IsValidFolder(AvmpRollback.OldBackupFolder)) AssetDatabase.CreateFolder(AvmpEditSceneGenerator.Folder, "backup");
+                    var oldPath = $"{AvmpRollback.OldBackupFolder}/{System.IO.Path.GetFileName(b0)}";
+                    AssetDatabase.MoveAsset(b0, oldPath);
+                    var seenOld = AvmpRollback.Backups(gf).Count(b => b.zipPath == oldPath) == 1;
+                    var movedCount = AvmpRollback.MoveBackupsNextToFamily(gf);
+                    Check(seenOld && movedCount == 1 && System.IO.File.Exists(b0) && !AssetDatabase.IsValidFolder(AvmpRollback.OldBackupFolder) && AvmpRollback.Backups(gf).Count == 2
+                          && b0.StartsWith(System.IO.Path.GetDirectoryName(AssetDatabase.GetAssetPath(gf)).Replace('\\', '/') + "/"),
+                        $"v0.9 backup: old backups are moved next to the family and the old folder is removed ({movedCount}, {b0})");
+                }
                 Check(!gv.modules.Contains(gmB) && gf.history.entries.Count == 4 && !AvmpEditSceneGenerator.NeedsRegenerate(gf, gv),
                     "v0.9 backup: the scene's settings come back too and it is recorded");
                 Check(gf.history.entries[3].kind == AvmpHistoryKind.Restore && AvmpRollback.TargetIndex(gf.history, 3) == 1 && AvmpRollback.EntryOf(gf, backups[0]) == 2,

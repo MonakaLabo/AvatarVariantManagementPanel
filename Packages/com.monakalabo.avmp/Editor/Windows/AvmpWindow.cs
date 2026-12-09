@@ -165,7 +165,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 return;
             }
 
-            // 前の版は履歴を編集用 scene のフォルダに作っていたので、Family の隣に移す
+            // 前の版は履歴とバックアップを編集用 scene のフォルダに作っていたので、Family の隣に移す
             // (描画の途中でアセットを動かさないよう、次の Editor の更新で。delayCall は Unity が裏にあると呼ばれないことがある)
             if (_historyCheckedFor != family)
             {
@@ -175,7 +175,9 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 move = () =>
                 {
                     EditorApplication.update -= move;
-                    if (f != null) EditScene.AvmpEditSceneGenerator.MoveHistoryNextToFamily(f);
+                    if (f == null) return;
+                    EditScene.AvmpEditSceneGenerator.MoveHistoryNextToFamily(f);
+                    EditScene.AvmpRollback.MoveBackupsNextToFamily(f);
                 };
                 EditorApplication.update += move;
             }
