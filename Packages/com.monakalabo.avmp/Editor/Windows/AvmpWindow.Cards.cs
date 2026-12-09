@@ -836,6 +836,32 @@ namespace MonakaLabo.AVMP.Editor.Windows
             return "└ " + (info.name.StartsWith(prefix) && info.name.Length > prefix.Length ? info.name.Substring(prefix.Length) : info.name);
         }
 
+        /// <summary>選んでいる scene のインスタンスの状態(位置・設定)を、全 scene に反映する(確認してから)。</summary>
+        void ShareStateDialog(AvatarModule m, AvmpVariant source)
+        {
+            if (EditScene.AvmpShareState.SourceInstance(family, source, m, out var problem) == null)
+            {
+                EditorUtility.DisplayDialog("AVMP", problem, "OK");
+                return;
+            }
+            var msg = $"「{SceneName(source)}」の編集用 scene にある「{m.name}」の状態(位置・設定など)から Prefab Variant を作り、この Module の Prefab にします。\n\n" +
+                      "そのうえで、全ての編集用 scene でこの Module を置き直します(再生成)。\n" +
+                      "ほかの scene でこの Module のインスタンスに加えた変更は、失われます。\n" +
+                      "開いている scene は保存します。元の Prefab は変更しません。";
+            if (!EditorUtility.DisplayDialog("AVMP: 全 scene に反映", msg, "反映", "キャンセル")) return;
+            var report = EditScene.AvmpShareState.Run(family, source, m, out var variantPath);
+            if (report.errors.Count > 0)
+            {
+                EditorUtility.DisplayDialog("AVMP", string.Join("\n", report.errors), "OK");
+            }
+            else
+            {
+                _message = $"「{m.name}」の Prefab を {variantPath} にして、全ての scene で置き直しました。";
+            }
+            RefreshCardLayout();
+            Repaint();
+        }
+
         /// <summary>親の Prefab の直下で、メッシュのある GameObject を子 Module にする(確認してから)。</summary>
         void CreatePartsDialog(AvatarModule parent)
         {
@@ -869,6 +895,9 @@ namespace MonakaLabo.AVMP.Editor.Windows
             if (m.prefab != null && !m.IsChild)
             {
                 menu.AddItem(new GUIContent("Prefab の中の部分を子 Module にする…"), false, () => CreatePartsDialog(m));
+                var src = CardTarget;
+                if (src == null) menu.AddDisabledItem(new GUIContent("この scene の状態を全 scene に反映…(左で scene を選んでください)"));
+                else menu.AddItem(new GUIContent($"「{SceneName(src)}」の状態を全 scene に反映…"), false, () => ShareStateDialog(m, src));
             }
             if (m.IsAvatarParts)
             {

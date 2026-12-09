@@ -1050,6 +1050,33 @@ static class AvmpTestRunner
                         AssetDatabase.DeleteAsset($"{Dir}/AVMPscenes/GenNew.unity");
                         AssetDatabase.DeleteAsset($"{Dir}/Scenes");
 
+                        // この scene の状態を全 scene に反映: 位置を直したインスタンスから Prefab Variant を作り、置き直す
+                        {
+                            Check(AvmpShareState.SourceInstance(gf, gv, gmA, out var closedProblem) == null && closedProblem.Contains("開いてから"),
+                                "share state: needs the edit scene to be open");
+                            var ss = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(apScenePath, UnityEditor.SceneManagement.OpenSceneMode.Additive);
+                            var srcInst = ss.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<AvmpModuleInstance>(true)).First(i => i.module == gmA);
+                            srcInst.transform.localPosition = new Vector3(0, 1.5f, 0);
+                            var shareRep = AvmpShareState.Run(gf, gv, gmA, out var variantPath);
+                            var vAsset = AssetDatabase.LoadAssetAtPath<GameObject>(variantPath ?? "");
+                            Check(shareRep.errors.Count == 0 && vAsset != null && gmA.prefab == vAsset && PrefabUtility.GetPrefabAssetType(vAsset) == PrefabAssetType.Variant
+                                  && PrefabUtility.GetCorrespondingObjectFromSource(vAsset) == genPrefabA,
+                                $"share state: the module now uses a variant of the original prefab ({string.Join(" / ", shareRep.errors)})");
+                            Check(vAsset != null && Mathf.Approximately(vAsset.transform.localPosition.y, 1.5f) && vAsset.GetComponentsInChildren<AvmpModuleInstance>(true).Length == 0,
+                                "share state: the variant keeps the position and has no AVMP marks");
+                            var placed = ss.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<AvmpModuleInstance>(true)).Where(i => i.module == gmA).ToList();
+                            Check(placed.Count == 1 && PrefabUtility.GetCorrespondingObjectFromSource(placed[0].gameObject) == vAsset && Mathf.Approximately(placed[0].transform.localPosition.y, 1.5f),
+                                "share state: the edit scene has one instance of the variant");
+                            Check(!AvmpEditSceneGenerator.NeedsRegenerate(gf, gv), "share state: nothing left to regenerate");
+                            // 元に戻す
+                            gmA.prefab = genPrefabA;
+                            foreach (var i in placed) Object.DestroyImmediate(i.gameObject);
+                            UnityEditor.SceneManagement.EditorSceneManager.SaveScene(ss);
+                            UnityEditor.SceneManagement.EditorSceneManager.CloseScene(ss, true);
+                            AvmpEditSceneGenerator.Run(gf);
+                            AssetDatabase.DeleteAsset(variantPath);
+                        }
+
                         // 後のテストのために片付ける
                         foreach (var m in new[] { apChild, apParent })
                         {
