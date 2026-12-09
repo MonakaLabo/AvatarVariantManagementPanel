@@ -87,7 +87,7 @@ static class AvmpWindowShot
             return;
         }
         // 4列目が "Export" / "Upload" なら、書き出し・一括アップロードのウィザードを撮る(5列目: ステップ、6列目: Module 名)
-        if (a.Length > 3 && (a[3] == "Export" || a[3] == "Upload"))
+        if (a.Length > 3 && (a[3] == "Export" || a[3] == "Upload" || a[3] == "AvatarParts"))
         {
             PlanShare(family, a);
             return;
@@ -142,7 +142,16 @@ static class AvmpWindowShot
         var name = a[0];
         Steps.Enqueue(() =>
         {
-            if (a[3] == "Export")
+            if (a[3] == "AvatarParts")
+            {
+                // 5列目: アバターの Prefab のパス、6列目: チェックを付ける部分(; 区切り)
+                var ap = MonakaLabo.AVMP.Editor.Windows.AvmpAvatarPartsWindow.Open(family);
+                if (a.Length > 4 && a[4].Length > 0) ap.avatarPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(a[4]);
+                if (ap.avatarPrefab != null && ap.moduleName.Length == 0) ap.moduleName = ap.avatarPrefab.name;
+                if (a.Length > 5) foreach (var part in a[5].Split(';').Where(x => x.Length > 0)) ap.selected.Add(part);
+                g = ap;
+            }
+            else if (a[3] == "Export")
             {
                 var e = MonakaLabo.AVMP.Editor.Share.AvmpExportWindow.Open(family, a.Length > 5 ? family.AllModules().FirstOrDefault(m => m.name == a[5]) : null);
                 if (a.Length > 4) e.ShowStep((MonakaLabo.AVMP.Editor.Share.AvmpExportWindow.Step)Enum.Parse(typeof(MonakaLabo.AVMP.Editor.Share.AvmpExportWindow.Step), a[4]));

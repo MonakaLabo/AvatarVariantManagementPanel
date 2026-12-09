@@ -36,8 +36,11 @@ namespace MonakaLabo.AVMP
         [Tooltip("子 Module の時、対象の GameObject の、親の Prefab のルートからのパス")]
         public string partPath;
 
-        [Tooltip("アバター本体の部分(最初から付いている服など)をまとめる親か。Prefab は持たず、子 Module の部分はアバターのルートから探す")]
+        [Tooltip("アバター本体の部分(最初から付いている服など)をまとめる親か。子 Module の部分は、scene のアバターのルートから探す")]
         public bool avatarParts;
+
+        [Tooltip("アバター本体の部分をまとめる親の時、元のアバターの Prefab(参照するだけで、配置はしない)")]
+        public GameObject avatarPrefab;
 
         /// <summary>子 Module(親の Prefab の中の 1 部分)か。</summary>
         public bool IsChild => parent != null;

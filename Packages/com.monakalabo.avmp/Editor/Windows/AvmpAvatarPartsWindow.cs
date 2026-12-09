@@ -9,16 +9,16 @@ using UnityEngine.SceneManagement;
 namespace MonakaLabo.AVMP.Editor.Windows
 {
     /// <summary>
-    /// アバター本体の部分(最初から付いている服、ギミック一式など)を子 Module にする。
-    /// 開いている scene のアバターの直下から選ぶ。部分をまとめる親 Module を作るか、既にある親に足す。
+    /// アバター本体の部分(最初から付いている服など)を子 Module にする。
+    /// アバターの Prefab の直下から選ぶ。部分をまとめる親 Module(アバターの Prefab を参照する)を作るか、既にある親に足す。
     /// </summary>
     public class AvmpAvatarPartsWindow : EditorWindow
     {
         public AvatarFamily family;
         /// <summary>足す先の親(null なら新しく作る)</summary>
         public AvatarModule parent;
+        public GameObject avatarPrefab;
         public string moduleName = "";
-        public int sceneIndex;
         public readonly HashSet<string> selected = new HashSet<string>();
 
         /// <summary>テスト用: OnGUI が例外なく最後まで描画された回数。</summary>
@@ -34,18 +34,17 @@ namespace MonakaLabo.AVMP.Editor.Windows
             w.minSize = new Vector2(480, 360);
             w.family = family;
             w.parent = parent;
-            w.moduleName = parent != null ? parent.name : "";
+            w.avatarPrefab = parent != null && parent.avatarPrefab != null ? parent.avatarPrefab : FindAvatarPrefab(family);
+            w.moduleName = parent != null ? parent.name : w.avatarPrefab != null ? w.avatarPrefab.name : "";
             w.selected.Clear();
             w._message = null;
-            w.sceneIndex = 0;
             return w;
         }
 
-        /// <summary>アバターを探せる scene(開いている、Family の scene)。</summary>
-        public List<(AvmpVariant variant, GameObject avatar)> Scenes()
+        /// <summary>開いている Family の scene のアバターの、元の Prefab(最初に見つかったもの)。</summary>
+        public static GameObject FindAvatarPrefab(AvatarFamily family)
         {
-            var list = new List<(AvmpVariant, GameObject)>();
-            if (family == null) return list;
+            if (family == null) return null;
             foreach (var v in family.variants)
             {
                 var path = v.sceneHint != null ? AssetDatabase.GetAssetPath(v.sceneHint) : null;
@@ -53,28 +52,33 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 var scene = SceneManager.GetSceneByPath(path);
                 if (!scene.isLoaded) continue;
                 var avatar = AvmpIntegrationScanner.FindAvatar(scene, family, v, new SceneScan());
-                if (avatar != null) list.Add((v, avatar.gameObject));
+                var prefab = avatar != null ? AvmpEdit.SourcePrefab(avatar.gameObject) : null;
+                if (prefab != null) return prefab;
             }
-            return list;
+            return null;
         }
 
-        /// <summary>選べる部分(既にどれかの子 Module になっている部分は除く)。</summary>
-        public List<string> Candidates(GameObject avatar)
+        /// <summary>選べる部分(この Prefab の部分で、既に子 Module になっている部分は除く)。</summary>
+        public List<string> Candidates()
         {
-            var used = new HashSet<string>(AvmpParts.AvatarParents(family).SelectMany(family.Children).Select(c => c.partPath));
-            return AvmpEdit.AvatarPartCandidates(avatar).Where(p => !used.Contains(p)).ToList();
+            if (avatarPrefab == null) return new List<string>();
+            var parents = parent != null ? new List<AvatarModule> { parent }
+                : AvmpParts.AvatarParents(family).Where(p => p.avatarPrefab == avatarPrefab).ToList();
+            var used = new HashSet<string>(parents.SelectMany(family.Children).Select(c => c.partPath));
+            return AvmpEdit.AvatarPartCandidates(avatarPrefab).Where(p => !used.Contains(p)).ToList();
         }
 
         /// <summary>選んだ部分で作る(テストからも呼ぶ)。作った・足した親を返す。</summary>
         public AvatarModule Create()
         {
-            if (selected.Count == 0) return null;
+            if (selected.Count == 0 || avatarPrefab == null) return null;
             if (parent != null)
             {
+                if (parent.avatarPrefab == null) AvmpEdit.SetAvatarPrefab(parent, avatarPrefab);
                 AvmpEdit.CreateChildModules(family, parent, selected);
                 return parent;
             }
-            return AvmpEdit.CreateAvatarPartsModule(family, moduleName, selected);
+            return AvmpEdit.CreateAvatarPartsModule(family, moduleName, avatarPrefab, selected);
         }
 
         void OnGUI()
@@ -85,31 +89,36 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 CompletedGuiCount++;
                 return;
             }
-            AvmpGui.Paragraph("アバターに最初から付いている服やギミックなど、アバター本体の部分を子 Module にします。子 Module は scene ごとに有効・無効を切り替えられます。無効にした部分は、編集用 scene では非表示になり、アップロード時は取り除かれます。");
+            // 英単語の後の空白で改行されないように、空白を改行しない空白にする
+            AvmpGui.Paragraph("アバターに最初から付いている服など、アバターの Prefab の中の部分を子 Module にします。子 Module は scene ごとに有効・無効を切り替えられます。無効にした部分は、編集用 scene では非表示になり、アップロード時は取り除かれます。".Replace(' ', ' '));
             EditorGUILayout.Space(4);
 
-            var scenes = Scenes();
-            if (scenes.Count == 0)
+            using (new EditorGUI.DisabledScope(parent != null && parent.avatarPrefab != null))
             {
-                AvmpGui.Callout(AvmpCalloutKind.Note, "アバターの直下から部分を選ぶので、Family の scene を開いてください。");
+                var p = (GameObject)EditorGUILayout.ObjectField("アバターの Prefab", avatarPrefab, typeof(GameObject), false);
+                if (p != avatarPrefab)
+                {
+                    if (parent == null && (string.IsNullOrEmpty(moduleName) || (avatarPrefab != null && moduleName == avatarPrefab.name))) moduleName = p != null ? p.name : "";
+                    avatarPrefab = p;
+                    selected.Clear();
+                }
+            }
+            if (avatarPrefab == null)
+            {
+                AvmpGui.Callout(AvmpCalloutKind.Note, "アバターの Prefab を指定してください(Family の scene を開いてから開くと、scene のアバターの Prefab が入ります)。");
                 CompletedGuiCount++;
                 return;
             }
-            sceneIndex = Mathf.Clamp(sceneIndex, 0, scenes.Count - 1);
-            if (scenes.Count > 1)
-            {
-                sceneIndex = EditorGUILayout.Popup("部分を探す scene", sceneIndex, scenes.Select(s => s.variant.displayName).ToArray());
-            }
-            var avatar = scenes[sceneIndex].avatar;
 
             if (parent == null) moduleName = EditorGUILayout.TextField("Module の名前", moduleName);
             else EditorGUILayout.LabelField("足す先", parent.name);
 
             EditorGUILayout.Space(4);
-            AvmpGui.SubHeading($"{avatar.name} の直下");
-            var candidates = Candidates(avatar);
+            AvmpGui.SubHeading($"{avatarPrefab.name} の直下");
+            AvmpGui.Paragraph("子 Module にする部分(服など)にチェックを付けてください。チェックしない部分(素体、ギミックなど)は、今のままアバターに残ります。".Replace(' ', ' '));
+            var candidates = Candidates();
             _scroll = EditorGUILayout.BeginScrollView(_scroll);
-            if (candidates.Count == 0) AvmpGui.Paragraph("子 Module にできる部分がありません(Armature と、Module のインスタンスは選べません)。");
+            if (candidates.Count == 0) AvmpGui.Paragraph("子 Module にできる部分がありません(Armature は選べません)。");
             foreach (var path in candidates)
             {
                 var on = selected.Contains(path);
