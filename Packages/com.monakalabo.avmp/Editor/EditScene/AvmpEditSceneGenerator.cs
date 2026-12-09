@@ -232,16 +232,39 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                 .SelectMany(i => AvmpInstanceRecorder.Capture(i.gameObject, avatar.transform).hints.Select(h => $"{i.module.name}: {h}"))
                 .ToList();
 
-        /// <summary>Family の履歴のアセット(なければ Assets/AVMPscenes/{Family 名}_History.asset を作る)。</summary>
+        /// <summary>Family の履歴のアセット(なければ Family と同じフォルダに {Family 名}_History.asset を作る)。</summary>
         public static AvmpHistory EnsureHistory(AvatarFamily family)
         {
             if (family.history != null) return family.history;
-            EnsureFolder(Folder);
             var h = ScriptableObject.CreateInstance<AvmpHistory>();
-            AssetDatabase.CreateAsset(h, AssetDatabase.GenerateUniqueAssetPath($"{Folder}/{family.name}_History.asset"));
+            AssetDatabase.CreateAsset(h, AssetDatabase.GenerateUniqueAssetPath($"{FamilyFolder(family)}/{family.name}_History.asset"));
             family.history = h;
             EditorUtility.SetDirty(family);
             return h;
+        }
+
+        static string FamilyFolder(AvatarFamily family) =>
+            Path.GetDirectoryName(AssetDatabase.GetAssetPath(family))?.Replace('\\', '/') ?? "Assets";
+
+        /// <summary>
+        /// 履歴のアセットが Family と別のフォルダ(前の版は編集用 scene のフォルダに作っていた)にあれば、Family のフォルダへ移す。
+        /// 移したら新しいパス、移さなければ null。参照は GUID なので切れない。
+        /// </summary>
+        public static string MoveHistoryNextToFamily(AvatarFamily family)
+        {
+            if (family == null || family.history == null) return null;
+            var from = AssetDatabase.GetAssetPath(family.history);
+            var dir = FamilyFolder(family);
+            if (string.IsNullOrEmpty(from) || Path.GetDirectoryName(from)?.Replace('\\', '/') == dir) return null;
+            if (!AssetDatabase.IsMainAsset(family.history)) return null;
+            var to = AssetDatabase.GenerateUniqueAssetPath($"{dir}/{Path.GetFileName(from)}");
+            var error = AssetDatabase.MoveAsset(from, to);
+            if (!string.IsNullOrEmpty(error))
+            {
+                Debug.LogWarning($"[AVMP] 履歴を {to} に移せませんでした: {error}");
+                return null;
+            }
+            return to;
         }
 
         static void EnsureFolder(string folder)

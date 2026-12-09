@@ -64,6 +64,9 @@ namespace MonakaLabo.AVMP.Editor.Windows
             return w;
         }
 
+        /// <summary>履歴の置き場所を確かめた Family(開くたびに 1 回だけ)</summary>
+        [System.NonSerialized] AvatarFamily _historyCheckedFor;
+
         const string LastFamilyKey = "AVMP.LastFamily";
 
         /// <summary>
@@ -160,6 +163,21 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 AvmpGui.Paragraph("Avatar Family を指定してください(Project で Create → MonakaLabo → AVMP → Avatar Family)。");
                 CompletedGuiCount++;
                 return;
+            }
+
+            // 前の版は履歴を編集用 scene のフォルダに作っていたので、Family の隣に移す
+            // (描画の途中でアセットを動かさないよう、次の Editor の更新で。delayCall は Unity が裏にあると呼ばれないことがある)
+            if (_historyCheckedFor != family)
+            {
+                _historyCheckedFor = family;
+                var f = family;
+                EditorApplication.CallbackFunction move = null;
+                move = () =>
+                {
+                    EditorApplication.update -= move;
+                    if (f != null) EditScene.AvmpEditSceneGenerator.MoveHistoryNextToFamily(f);
+                };
+                EditorApplication.update += move;
             }
 
             // 開いている scene の Blueprint ID を時々読み直す(scene は開かない)

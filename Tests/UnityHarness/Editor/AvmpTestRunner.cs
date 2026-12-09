@@ -789,8 +789,17 @@ static class AvmpTestRunner
                 Check(rep1.errors.Count == 0, $"v0.9 generate: no errors ({string.Join(" / ", rep1.errors)})");
                 Check(gv.HasEditScene && AssetDatabase.GetAssetPath(gv.sceneHint) == $"{Dir}/AVMPscenes/GenSrc.unity" && AssetDatabase.GetAssetPath(gv.originalScene) == $"{Dir}/GenSrc.unity" && !string.IsNullOrEmpty(gv.generatedAt),
                     "v0.9 generate: scene is copied and the family points to the copy");
-                Check(gf.history != null && gf.history.entries.Count == 1 && gf.history.entries[0].kind == AvmpHistoryKind.Generate && AssetDatabase.GetAssetPath(gf.history).StartsWith($"{Dir}/AVMPscenes/"),
-                    "v0.9 generate: history asset with one Generate entry");
+                Check(gf.history != null && gf.history.entries.Count == 1 && gf.history.entries[0].kind == AvmpHistoryKind.Generate && System.IO.Path.GetDirectoryName(AssetDatabase.GetAssetPath(gf.history)).Replace('\\', '/') == System.IO.Path.GetDirectoryName(AssetDatabase.GetAssetPath(gf)).Replace('\\', '/'),
+                    $"v0.9 generate: history asset with one Generate entry, next to the family ({AssetDatabase.GetAssetPath(gf.history)})");
+                {
+                    // 前の版の置き場所(編集用 scene のフォルダ)にある履歴は、Family の隣へ移す
+                    var nextTo = AssetDatabase.GetAssetPath(gf.history);
+                    var old = $"{Dir}/AVMPscenes/{System.IO.Path.GetFileName(nextTo)}";
+                    AssetDatabase.MoveAsset(nextTo, old);
+                    var moved = AvmpEditSceneGenerator.MoveHistoryNextToFamily(gf);
+                    Check(moved == nextTo && AssetDatabase.GetAssetPath(gf.history) == nextTo && gf.history.entries.Count == 1 && AvmpEditSceneGenerator.MoveHistoryNextToFamily(gf) == null,
+                        $"v0.9 history: an old history in the scene folder is moved next to the family ({moved})");
+                }
                 Check(!UnityEngine.SceneManagement.SceneManager.GetSceneByPath($"{Dir}/AVMPscenes/GenSrc.unity").isLoaded, "v0.9 generate: scene opened for the run is closed again");
                 Check(!AvmpEditSceneGenerator.NeedsRegenerate(gf, gv) && !AvmpEditSceneGenerator.Preview(gf).Single().HasChanges, "v0.9 generate: nothing to do right after generating");
 
