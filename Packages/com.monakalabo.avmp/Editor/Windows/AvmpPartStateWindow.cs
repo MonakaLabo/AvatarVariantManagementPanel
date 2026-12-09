@@ -59,7 +59,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             return avatar != null ? avatar.gameObject : null;
         }
 
-        /// <summary>scene のアバターを読み直して、Prefab と違う値を一覧にする(全部にチェック)。</summary>
+        /// <summary>scene のアバターを読み直して、Prefab と違う値を一覧にする(チェックは全部外す。意図しない値まで共通にしないように)。</summary>
         public void Reload()
         {
             diffs.Clear();
@@ -73,7 +73,6 @@ namespace MonakaLabo.AVMP.Editor.Windows
             var avatar = SourceAvatar(family, source, out _problem);
             if (avatar == null) return;
             diffs.AddRange(AvmpPartStates.Diff(family, parent, avatar));
-            foreach (var d in diffs) selected.Add(d);
         }
 
         /// <summary>選んだ値を状態の Module に入れ、全ての編集用 scene を再生成する(テストからも呼ぶ)。</summary>
@@ -103,6 +102,16 @@ namespace MonakaLabo.AVMP.Editor.Windows
             else if (diffs.Count == 0)
             {
                 AvmpGui.Paragraph("Prefab と違う値はありません(既に反映した値は出ません)。");
+            }
+            if (diffs.Count > 0)
+            {
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    if (GUILayout.Button("全て選択する", GUILayout.Width(110))) selected.UnionWith(diffs);
+                    if (GUILayout.Button("全て解除する", GUILayout.Width(110))) selected.Clear();
+                    GUILayout.FlexibleSpace();
+                    EditorGUILayout.LabelField($"{selected.Count} / {diffs.Count} 個を選択", GUILayout.Width(120));
+                }
             }
             _scroll = EditorGUILayout.BeginScrollView(_scroll);
             foreach (var g in diffs.GroupBy(d => d.path))
