@@ -128,6 +128,8 @@ namespace MonakaLabo.AVMP.Editor.Windows
         void OnChanged()
         {
             _missingCache.Clear();
+            // Ctrl+Z で戻した Menu の並びを、すぐ出し直す
+            _menuTreeStale = true;
             Repaint();
         }
 

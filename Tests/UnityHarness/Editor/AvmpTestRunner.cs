@@ -209,10 +209,10 @@ static class AvmpTestRunner
 
                 // 画面の行: Module 2 つと、Module ではない項目(前回のビルドで見えた Other)
                 var rows = AvmpMenuOrderModel.Rows(mf, mv, "Gimicks");
-                Check(rows.Select(r => r.Label).SequenceEqual(new[] { "ModA", "ModB", "Other" }), $"menu order: rows are modules and other items ({string.Join(",", rows.Select(r => r.Label))})");
+                Check(rows.Select(r => r.Label).SequenceEqual(new[] { "ModA", "Other", "ModB" }), $"menu order: rows are modules and other items, in the menu's order ({string.Join(",", rows.Select(r => r.Label))})");
                 Check(AvmpMenuOrderModel.Targets(mf, mv).Contains("Gimicks"), "menu order: Gimicks is a target");
                 // ModB を一番上へ、SPS をルートから移す
-                AvmpMenuOrderModel.Move(mf, mv, "Gimicks", 1, -1);
+                AvmpMenuOrderModel.MoveTo(mf, mv, "Gimicks", 2, 0);
                 AvmpMenuOrderModel.AddMove(mf, mv, "Gimicks", "", "SPS");
                 Check(AvmpMenuOrderModel.Rows(mf, mv, "Gimicks").Select(r => r.Label).SequenceEqual(new[] { "ModB", "ModA", "Other", "SPS(ルート から移動)" }),
                     $"menu order: move up and move-from ({string.Join(",", AvmpMenuOrderModel.Rows(mf, mv, "Gimicks").Select(r => r.Label))})");
@@ -261,7 +261,7 @@ static class AvmpTestRunner
                 Check(MenuNames(Gim(d3)).SequenceEqual(new[] { "A1", "Other", "B1", "B2" }) && d3.expressionsMenu.controls.Any(c => c.name == "SPS"), "menu order: clearing restores the hierarchy order");
 
                 // scene ごとに別の Module になっている同じギミック(項目の名前が同じ)は、並びの同じ位置に置く
-                AvmpMenuOrderModel.Move(mf, mv, "Gimicks", 1, -1); // ModB を一番上へ(ModB, ModA, …)
+                AvmpMenuOrderModel.MoveTo(mf, mv, "Gimicks", 2, 0); // ModB を一番上へ(ModB, ModA, …)
                 var mB2 = MenuModule("ModB2", "B1", "B2");
                 mf.modules.Add(mB2);
                 var mv2 = new AvmpVariant { id = "m2", displayName = "M2", modules = { mB2 } };
@@ -277,6 +277,70 @@ static class AvmpTestRunner
                 Check(seen2.StartsWith("ModA,ModB2") && seen1 == "ModB,ModA", $"menu order: dragging in the other scene keeps both orders ({seen2} / {seen1})");
                 mf.variants.Remove(mv2);
                 AvmpMenuOrderModel.Clear(mf, "Gimicks");
+
+                // 空の Sub Menu を作って、そこへ項目(Module の項目も)を移す
+                Check(AvmpMenuOrderModel.AddSubMenu(mf, mv, "", "Others") && !AvmpMenuOrderModel.AddSubMenu(mf, mv, "", "Others") && !AvmpMenuOrderModel.AddSubMenu(mf, mv, "", "a/b") && !AvmpMenuOrderModel.AddSubMenu(mf, mv, "", "SPS"),
+                    "menu order: a new sub menu needs a new name without /");
+                Check(AvmpMenuOrderModel.Targets(mf, mv).Contains("Others") && AvmpMenuOrderModel.Rows(mf, mv, "").Any(r => r.newSubMenu && r.Label == "Others(新しい Sub Menu)"),
+                    "menu order: an empty new sub menu is listed and is a target");
+                Check(AvmpMenuOrderModel.MoveCandidates(mf, mv, "Others").Contains(("Gimicks", "A1")), "menu order: module items can be moved");
+                AvmpMenuOrderModel.AddMove(mf, mv, "Others", "", "SPS");
+                AvmpMenuOrderModel.AddMove(mf, mv, "Others", "", "Face");
+                AvmpMenuOrderModel.AddMove(mf, mv, "Others", "Gimicks", "A1");
+                Check(!AvmpMenuOrderModel.Rows(mf, mv, "Gimicks").Any(r => r.module == mA) && !AvmpMenuOrderModel.Rows(mf, mv, "").Any(r => r.itemName == "SPS"),
+                    "menu order: moved module items leave their old menu");
+                // 名前を変えても、中の並びと移した項目は付いていく
+                var auto = AvmpMenuOrderModel.AddSubMenu(mf, mv, "");
+                var auto2 = AvmpMenuOrderModel.AddSubMenu(mf, mv, "");
+                Check(auto == "Sub Menu" && auto2 == "Sub Menu 2" && !AvmpMenuOrderModel.RenameSubMenu(mf, mv, "", "Sub Menu", "Others") && AvmpMenuOrderModel.RenameSubMenu(mf, mv, "", "Others", "Misc"),
+                    $"menu order: new sub menus get free names and can be renamed ({auto} / {auto2})");
+                AvmpMenuOrderModel.RemoveSubMenu(mf, "", "Sub Menu");
+                AvmpMenuOrderModel.RemoveSubMenu(mf, "", "Sub Menu 2");
+                Check(AvmpMenuOrderModel.Find(mf, "Misc")?.items.Count == 3 && AvmpMenuOrderModel.Find(mf, "Others") == null && AvmpMenuOrderModel.RenameSubMenu(mf, mv, "", "Misc", "Others"),
+                    "menu order: renaming carries the moved items");
+                var d5 = MakeDesc();
+                Orderer().Apply(d5, mf, mv);
+                var others = d5.expressionsMenu.controls.FirstOrDefault(c => c.name == "Others")?.subMenu;
+                Check(others != null && MenuNames(d5.expressionsMenu).SequenceEqual(new[] { "Gimicks", "Others" }) && MenuNames(others).SequenceEqual(new[] { "SPS", "Face", "A1" }) && !MenuNames(Gim(d5)).Contains("A1"),
+                    $"menu order: the build creates the sub menu and fills it ({string.Join(",", MenuNames(d5.expressionsMenu))} / {(others != null ? string.Join(",", MenuNames(others)) : "none")})");
+                // ツリー: 作った Sub Menu の下に移した項目、既にある Sub Menu の下に中身
+                string TreeText(AvmpMenuNode n) => (n.row == null ? "Root" : string.Join("+", n.row.names)) + (n.children.Count > 0 ? "[" + string.Join(",", n.children.Select(TreeText)) + "]" : "");
+                var tree = AvmpMenuOrderModel.Tree(mf, mv);
+                Check(TreeText(tree) == "Root[Gimicks[Other,B1+B2,C1+C2+C3+C4+C5],Others[SPS,Face,A1]]", $"menu tree: sub menus hold their items ({TreeText(tree)})");
+                // 既にある Sub Menu を丸ごと、作った Sub Menu の先頭へ
+                var gimNode = tree.children.First(c => c.row.names[0] == "Gimicks");
+                var othersNode = tree.children.First(c => c.row.newSubMenu);
+                Check(AvmpMenuOrderModel.DropError(mf, mv, othersNode, "Others") != null && AvmpMenuOrderModel.DropError(mf, mv, gimNode, "Gimicks") != null,
+                    "menu tree: a sub menu cannot go into itself");
+                var beforeDrop = TreeText(tree);
+                Undo.IncrementCurrentGroup();
+                Check(AvmpMenuOrderModel.Drop(mf, mv, gimNode, "Others", 0), "menu tree: drop an existing sub menu");
+                var afterDrop = TreeText(AvmpMenuOrderModel.Tree(mf, mv));
+                Undo.PerformUndo();
+                var undone = TreeText(AvmpMenuOrderModel.Tree(mf, mv));
+                Undo.PerformRedo();
+                var redone = TreeText(AvmpMenuOrderModel.Tree(mf, mv));
+                Check(undone == beforeDrop && redone == afterDrop && afterDrop != beforeDrop, $"menu tree: one undo reverts a drop, redo brings it back ({undone} / {redone})");
+                tree = AvmpMenuOrderModel.Tree(mf, mv);
+                Check(TreeText(tree) == "Root[Others[Gimicks[Other,B1+B2,C1+C2+C3+C4+C5],SPS,Face,A1]]", $"menu tree: the moved sub menu keeps its contents ({TreeText(tree)})");
+                var d6 = MakeDesc();
+                Orderer().Apply(d6, mf, mv);
+                var others6 = d6.expressionsMenu.controls.FirstOrDefault(c => c.name == "Others")?.subMenu;
+                var gim6 = others6?.controls.FirstOrDefault(c => c.name == "Gimicks")?.subMenu;
+                Check(MenuNames(d6.expressionsMenu).SequenceEqual(new[] { "Others" }) && others6 != null && MenuNames(others6).SequenceEqual(new[] { "Gimicks", "SPS", "Face", "A1" }) && gim6 != null && MenuNames(gim6).SequenceEqual(new[] { "Other", "B1", "B2" }),
+                    $"menu tree: the build moves the whole sub menu ({string.Join(",", MenuNames(d6.expressionsMenu))} / {(others6 != null ? string.Join(",", MenuNames(others6)) : "none")} / {(gim6 != null ? string.Join(",", MenuNames(gim6)) : "none")})");
+                // 移した項目を元の Menu へドラッグすると、移動の取り消し。同じ Menu の中は並べ替え
+                var a1Node = AvmpMenuOrderModel.Tree(mf, mv).children[0].children.First(c => c.row.names[0] == "A1");
+                AvmpMenuOrderModel.Drop(mf, mv, a1Node, "Gimicks", 0);
+                var faceNode = AvmpMenuOrderModel.Tree(mf, mv).children[0].children.First(c => c.row.names[0] == "Face");
+                AvmpMenuOrderModel.Drop(mf, mv, faceNode, "Others", 0);
+                tree = AvmpMenuOrderModel.Tree(mf, mv);
+                Check(TreeText(tree) == "Root[Others[Face,Gimicks[A1,Other,B1+B2,C1+C2+C3+C4+C5],SPS]]", $"menu tree: drop back and reorder ({TreeText(tree)})");
+                AvmpMenuOrderModel.Clear(mf, "Gimicks");
+                AvmpMenuOrderModel.RemoveSubMenu(mf, "", "Others");
+                Check(!AvmpMenuOrderModel.Targets(mf, mv).Contains("Others") && AvmpMenuOrderModel.Find(mf, "Others") == null && AvmpMenuOrderModel.Rows(mf, mv, "Gimicks").Any(r => r.module == mA),
+                    "menu order: removing the sub menu puts the items back");
+                AvmpMenuOrderModel.Clear(mf, "");
 
                 // ビルドしなくても、scene のメニューと scene に直接置いた MA の項目が分かる(Module のインスタンスの中は数えない)
                 var ds = MakeDesc();

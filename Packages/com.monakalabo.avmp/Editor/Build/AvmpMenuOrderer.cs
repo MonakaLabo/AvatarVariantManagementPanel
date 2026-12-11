@@ -37,6 +37,35 @@ namespace MonakaLabo.AVMP.Editor.Build
             var orders = family.menuOrders.Where(o => o.items.Count > 0).ToList();
             if (orders.Count == 0) return;
 
+            // 新しい Sub Menu を先に作る(浅い階層から。中へ項目を移す並びより前に)
+            foreach (var order in orders.OrderBy(o => (o.path ?? "").Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries).Length))
+            {
+                var adds = order.items.Where(i => i.newSubMenu && !string.IsNullOrEmpty(i.itemName) && !i.itemName.Contains("/")).ToList();
+                if (adds.Count == 0) continue;
+                var target = OwnPath(desc, order.path);
+                if (target == null)
+                {
+                    _messages.Add($"Menu '{order.path}' が見つからない為、Sub Menu を作成できません");
+                    continue;
+                }
+                var list = AvmpMenuContent.Controls(target);
+                var changed = false;
+                foreach (var item in adds)
+                {
+                    if (list.Any(c => c.type == VRCExpressionsMenu.Control.ControlType.SubMenu && c.name == item.itemName && c.subMenu != null)) continue;
+                    var sub = ScriptableObject.CreateInstance<VRCExpressionsMenu>();
+                    sub.name = item.itemName;
+                    sub.controls = new List<VRCExpressionsMenu.Control>();
+                    _save(sub);
+                    list.Add(SubMenuControl(item.itemName, null, sub));
+                    changed = true;
+                }
+                if (changed) SetControls(target, list);
+            }
+
+            // 並べる Menu と移す元の Menu を、移す前に見つけておく(Sub Menu ごと移すと、中の階層が変わるので)
+            var targets = new List<(AvmpMenuOrder order, VRCExpressionsMenu menu)>();
+            var sources = new Dictionary<string, VRCExpressionsMenu>();
             foreach (var order in orders)
             {
                 var target = OwnPath(desc, order.path);
@@ -45,21 +74,38 @@ namespace MonakaLabo.AVMP.Editor.Build
                     if (!string.IsNullOrEmpty(order.path)) _messages.Add($"Menu '{order.path}' が見つからない為、Menu を並べ替えられません");
                     continue;
                 }
-                var list = AvmpMenuContent.Controls(target);
+                targets.Add((order, target));
+                foreach (var item in order.items.Where(i => i.moveFrom && !string.IsNullOrEmpty(i.itemName)))
+                {
+                    var from = item.fromPath ?? "";
+                    if (!sources.ContainsKey(from)) sources[from] = OwnPath(desc, from);
+                }
+            }
 
-                // 別のメニューから移す
+            // 別のメニューから移す(全部移してから並べる)
+            foreach (var (order, target) in targets)
+            {
+                var list = AvmpMenuContent.Controls(target);
+                var moved = false;
                 foreach (var item in order.items.Where(i => i.moveFrom && !string.IsNullOrEmpty(i.itemName)))
                 {
                     if ((item.fromPath ?? "") == (order.path ?? "")) continue;
-                    var source = OwnPath(desc, item.fromPath);
-                    if (source == null) continue;
+                    var source = sources[item.fromPath ?? ""];
+                    if (source == null || source == target) continue;
                     var sourceList = AvmpMenuContent.Controls(source);
                     var c = sourceList.FirstOrDefault(x => x.name == item.itemName);
                     if (c == null) continue;
                     sourceList.Remove(c);
                     SetControls(source, sourceList);
                     list.Add(c);
+                    moved = true;
                 }
+                if (moved) SetControls(target, list);
+            }
+
+            foreach (var (order, target) in targets)
+            {
+                var list = AvmpMenuContent.Controls(target);
 
                 // 並べる(並びにない物は後ろに、もとの順で)
                 var result = new List<VRCExpressionsMenu.Control>();
@@ -167,21 +213,23 @@ namespace MonakaLabo.AVMP.Editor.Build
                 var next = pageIndex < pages.Count ? Own(pages[pageIndex]) : NewPage(menu, pageIndex + 2);
                 pageIndex++;
                 current.controls = rest.Take(AvmpMenuContent.MaxControls - 1).ToList();
-                current.controls.Add(new VRCExpressionsMenu.Control
-                {
-                    name = template != null ? template.name : "More",
-                    icon = template?.icon,
-                    type = VRCExpressionsMenu.Control.ControlType.SubMenu,
-                    subMenu = next,
-                    parameter = new VRCExpressionsMenu.Control.Parameter { name = "" },
-                    subParameters = Array.Empty<VRCExpressionsMenu.Control.Parameter>(),
-                    labels = Array.Empty<VRCExpressionsMenu.Control.Label>(),
-                });
+                current.controls.Add(SubMenuControl(template != null ? template.name : "More", template?.icon, next));
                 rest = rest.Skip(AvmpMenuContent.MaxControls - 1).ToList();
                 current = next;
             }
             EditorUtility.SetDirty(menu);
         }
+
+        static VRCExpressionsMenu.Control SubMenuControl(string name, Texture2D icon, VRCExpressionsMenu subMenu) => new VRCExpressionsMenu.Control
+        {
+            name = name,
+            icon = icon,
+            type = VRCExpressionsMenu.Control.ControlType.SubMenu,
+            subMenu = subMenu,
+            parameter = new VRCExpressionsMenu.Control.Parameter { name = "" },
+            subParameters = Array.Empty<VRCExpressionsMenu.Control.Parameter>(),
+            labels = Array.Empty<VRCExpressionsMenu.Control.Label>(),
+        };
 
         VRCExpressionsMenu NewPage(VRCExpressionsMenu menu, int number)
         {
