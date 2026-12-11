@@ -1233,6 +1233,64 @@ static class AvmpTestRunner
                         AssetDatabase.DeleteAsset($"{Dir}/AVMPscenes/GenNew.unity");
                         AssetDatabase.DeleteAsset($"{Dir}/Scenes");
 
+                        // scene を元に新しい scene を作る: 共通 Module・アバターの Component は残り、個別 Module は外れ、Blueprint ID は空
+                        {
+                            if (!gv.modules.Contains(gmB))
+                            {
+                                gv.modules.Add(gmB);
+                                AvmpEditSceneGenerator.Run(gf, new[] { gv });
+                            }
+                            var gvPath = AssetDatabase.GetAssetPath(gv.sceneHint);
+                            UnityEngine.SceneManagement.Scene OpenGen(string path)
+                            {
+                                var sc = UnityEngine.SceneManagement.SceneManager.GetSceneByPath(path);
+                                return sc.isLoaded ? sc : UnityEditor.SceneManagement.EditorSceneManager.OpenScene(path, UnityEditor.SceneManagement.OpenSceneMode.Additive);
+                            }
+                            AvmpVariantBinding BindingIn(UnityEngine.SceneManagement.Scene sc, string id) =>
+                                sc.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<AvmpVariantBinding>(true)).FirstOrDefault(b => b.variantId == id);
+                            var srcS = OpenGen(gvPath);
+                            var srcAvatar = BindingIn(srcS, gv.id).gameObject;
+                            srcAvatar.AddComponent<BoxCollider>();
+                            var srcPm = srcAvatar.GetComponent<VRC.Core.PipelineManager>() ?? srcAvatar.AddComponent<VRC.Core.PipelineManager>();
+                            srcPm.blueprintId = "avtr_test_dup";
+                            UnityEditor.SceneManagement.EditorSceneManager.SaveScene(srcS);
+                            UnityEditor.SceneManagement.EditorSceneManager.CloseScene(srcS, true);
+
+                            Check(AvmpNewScene.DuplicateProblem(gf, gv, "GenScene") != null && AvmpNewScene.DuplicateProblem(gf, gv, "GenCopy") == null, "duplicate scene: needs a new name");
+                            var historyBefore = gf.history.entries.Count;
+                            var dv = AvmpNewScene.Duplicate(gf, gv, "GenCopy", out var dupRep);
+                            Check(dv != null && dupRep.errors.Count == 0 && dv.HasEditScene && AssetDatabase.GetAssetPath(dv.sceneHint) == $"{Dir}/AVMPscenes/GenCopy.unity"
+                                  && dv.modules.Count == 0 && dv.excludedCommon.SequenceEqual(gv.excludedCommon) && string.IsNullOrEmpty(dv.knownBlueprintId),
+                                $"duplicate scene: a new scene without individual modules ({string.Join(" / ", dupRep.errors)})");
+                            if (dv != null)
+                            {
+                                var ds = OpenGen($"{Dir}/AVMPscenes/GenCopy.unity");
+                                var dBinding = BindingIn(ds, dv.id);
+                                var dInst = dBinding != null ? dBinding.GetComponentsInChildren<AvmpModuleInstance>(true).Select(i => i.module).ToList() : new List<AvatarModule>();
+                                Check(dBinding != null && dBinding.family == gf && dBinding.GetComponent<BoxCollider>() != null && string.IsNullOrEmpty(dBinding.GetComponent<VRC.Core.PipelineManager>()?.blueprintId)
+                                      && BindingIn(ds, gv.id) == null,
+                                    "duplicate scene: the avatar keeps its components, is bound to the new scene, and has no blueprint id");
+                                Check(dInst.Contains(gmA) && !dInst.Contains(gmB) && !AvmpEditSceneGenerator.NeedsRegenerate(gf, dv),
+                                    $"duplicate scene: common modules stay, individual ones are removed ({string.Join(",", dInst.Select(m => m != null ? m.name : "null"))})");
+                                UnityEditor.SceneManagement.EditorSceneManager.CloseScene(ds, true);
+                                var s2 = OpenGen(gvPath);
+                                var srcBinding = BindingIn(s2, gv.id);
+                                Check(srcBinding != null && srcBinding.GetComponentsInChildren<AvmpModuleInstance>(true).Any(i => i.module == gmB) && srcBinding.GetComponent<VRC.Core.PipelineManager>().blueprintId == "avtr_test_dup",
+                                    "duplicate scene: the source scene is unchanged");
+                                // 元に戻す
+                                if (srcBinding != null)
+                                {
+                                    Object.DestroyImmediate(srcBinding.GetComponent<BoxCollider>());
+                                    srcBinding.GetComponent<VRC.Core.PipelineManager>().blueprintId = "";
+                                }
+                                UnityEditor.SceneManagement.EditorSceneManager.SaveScene(s2);
+                                UnityEditor.SceneManagement.EditorSceneManager.CloseScene(s2, true);
+                                gf.variants.Remove(dv);
+                                gf.history.entries.RemoveRange(historyBefore, gf.history.entries.Count - historyBefore);
+                                AssetDatabase.DeleteAsset($"{Dir}/AVMPscenes/GenCopy.unity");
+                            }
+                        }
+
                         // この scene の状態を全 scene に反映: 位置を直したインスタンスから Prefab Variant を作り、置き直す
                         {
                             Check(AvmpShareState.SourceInstance(gf, gv, gmA, out var closedProblem) == null && closedProblem.Contains("開いてから"),

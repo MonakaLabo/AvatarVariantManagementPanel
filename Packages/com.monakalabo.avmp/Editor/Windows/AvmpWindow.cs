@@ -248,6 +248,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             {
                 menu.AddItem(new GUIContent("編集用 scene を開く"), false, () => EditScene.AvmpOriginalSceneWarning.OpenEditScene(v));
                 menu.AddItem(new GUIContent("履歴…"), false, () => EditScene.AvmpHistoryWindow.Open(family));
+                menu.AddItem(new GUIContent($"「{Label(v)}」を元に新しい scene…"), false, () => EditScene.AvmpDuplicateSceneWindow.Open(family, v));
                 menu.AddSeparator("");
             }
             // Project ウィンドウで scene のアセットを光らせる(Module の「Project で表示」と同じ)
