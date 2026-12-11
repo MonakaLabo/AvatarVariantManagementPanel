@@ -898,10 +898,27 @@ namespace MonakaLabo.AVMP.Editor.Windows
             menu.AddSeparator("");
             menu.AddItem(new GUIContent("Family から除去(アセットは残す)…"), false, () =>
             {
-                if (EditorUtility.DisplayDialog("AVMP", $"「{m.name}」を Family から除去しますか？\n共通部分と全ての scene からも除去されます。Module のアセットは残ります。", "除去", "キャンセル"))
+                var hasEditScene = family.variants.Any(v => v.HasEditScene);
+                if (!hasEditScene)
                 {
-                    AvmpEdit.RemoveFromLibrary(family, m);
+                    if (EditorUtility.DisplayDialog("AVMP", $"「{m.name}」を Family から除去しますか？\n共通部分と全ての scene からも除去されます。Module のアセットは残ります。", "除去", "キャンセル"))
+                        AvmpEdit.RemoveFromLibrary(family, m);
+                    return;
                 }
+                var choice = EditorUtility.DisplayDialogComplex("AVMP", $"「{m.name}」を Family から除去しますか？\n共通部分と全ての scene からも除去されます。Module のアセットは残ります。\n\n" +
+                    "「除去して再生成」では、続けて全ての編集用 scene を再生成し、この Module で置いた物・隠した部分・書き込んだ値を元に戻します。",
+                    "除去して再生成", "キャンセル", "除去のみ");
+                if (choice == 1) return;
+                AvmpEdit.RemoveFromLibrary(family, m);
+                if (choice == 0)
+                {
+                    if (!UnityEditor.SceneManagement.EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+                    var report = EditScene.AvmpEditSceneGenerator.Run(family);
+                    if (report.errors.Count > 0) EditorUtility.DisplayDialog("AVMP", string.Join("\n", report.errors), "OK");
+                    else _message = $"「{m.name}」を除去して、全ての編集用 scene を再生成しました。";
+                }
+                RefreshCardLayout();
+                Repaint();
             });
             menu.ShowAsContext();
         }
