@@ -65,6 +65,12 @@ namespace MonakaLabo.AVMP.Editor.Windows
             return null;
         }
 
+        /// <summary>
+        /// 部分を足す先。開いたときの親か、無ければ同じアバターの Prefab の親(既にあれば、もう一度作らずにそこへ足す)。
+        /// </summary>
+        public AvatarModule Target => parent != null ? parent
+            : avatarPrefab != null ? AvmpParts.AvatarParents(family).FirstOrDefault(p => p.avatarPrefab == avatarPrefab) : null;
+
         /// <summary>選べる部分(この Prefab の部分で、既に子 Module になっている部分は除く)。</summary>
         public List<string> Candidates()
         {
@@ -120,11 +126,12 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 AvmpEdit.CreateChildModules(family, parent, selected);
                 return parent;
             }
-            if (parent != null)
+            var target = Target;
+            if (target != null)
             {
-                if (parent.avatarPrefab == null) AvmpEdit.SetAvatarPrefab(parent, avatarPrefab);
-                AvmpEdit.CreateChildModules(family, parent, selected);
-                return parent;
+                if (target.avatarPrefab == null) AvmpEdit.SetAvatarPrefab(target, avatarPrefab);
+                AvmpEdit.CreateChildModules(family, target, selected);
+                return target;
             }
             return AvmpEdit.CreateAvatarPartsModule(family, moduleName, avatarPrefab, selected);
         }
@@ -159,8 +166,9 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 return;
             }
 
-            if (parent == null) moduleName = EditorGUILayout.TextField("Module の名前", moduleName);
-            else EditorGUILayout.LabelField("足す先", parent.name);
+            var target = Target;
+            if (target == null) moduleName = EditorGUILayout.TextField("Module の名前", moduleName);
+            else EditorGUILayout.LabelField("足す先", target.name);
 
             EditorGUILayout.Space(4);
             AvmpGui.SubHeading($"{avatarPrefab.name} の直下");
@@ -187,10 +195,10 @@ namespace MonakaLabo.AVMP.Editor.Windows
             using (new EditorGUILayout.HorizontalScope())
             {
                 GUILayout.FlexibleSpace();
-                var nameMissing = parent == null && string.IsNullOrWhiteSpace(moduleName);
+                var nameMissing = target == null && string.IsNullOrWhiteSpace(moduleName);
                 using (new EditorGUI.DisabledScope(selected.Count == 0 || nameMissing))
                 {
-                    if (GUILayout.Button(parent == null ? "作成" : "追加", GUILayout.Width(100)))
+                    if (GUILayout.Button(target == null ? "作成" : "追加", GUILayout.Width(100)))
                     {
                         var count = selected.Count;
                         var made = Create();

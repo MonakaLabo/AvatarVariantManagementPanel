@@ -97,6 +97,8 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             {
                 AvmpParts.Apply(family, inst.gameObject, inst.module, wanted, ops.partsHidden, ops.partsShown, result.messages);
             }
+            // Family から除去した子 Module の部分は元に戻す
+            AvmpParts.ReleaseRemoved(family, avatar, ops.partsShown, true);
             // アバター本体の部分(最初から付いている服など)
             AvmpParts.ApplyAvatar(family, avatar, wanted, ops.partsHidden, ops.partsShown, result.messages);
 

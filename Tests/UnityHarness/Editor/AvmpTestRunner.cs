@@ -55,6 +55,13 @@ static class AvmpTestRunner
         var lastFamily = EditorUserSettings.GetConfigValue("AVMP.LastFamily");
         try
         {
+            // 前の回が途中で落ちて、テスト用の scene が開いたまま残っていたら、保存せずに閉じる
+            for (var i = UnityEngine.SceneManagement.SceneManager.sceneCount - 1; i >= 0; i--)
+            {
+                var left = UnityEngine.SceneManagement.SceneManager.GetSceneAt(i);
+                if (left.path.StartsWith(Dir + "/") && UnityEngine.SceneManagement.SceneManager.sceneCount > 1)
+                    UnityEditor.SceneManagement.EditorSceneManager.CloseScene(left, true);
+            }
             if (AssetDatabase.IsValidFolder(Dir)) AssetDatabase.DeleteAsset(Dir);
             AssetDatabase.CreateFolder("Assets/AvmpTest", "Generated");
 
@@ -1085,6 +1092,37 @@ static class AvmpTestRunner
                         jt = sc.GetRootGameObjects().First(r => r.name == "GenAvatar").transform.Find("BaseJacket");
                         Check(apRep2.errors.Count == 0 && jt.gameObject.activeSelf && jt.CompareTag("Untagged") && jt.GetComponent<AvmpDisabledPart>() == null,
                             "avatar parts: enabling it again shows the part");
+                        UnityEditor.SceneManagement.EditorSceneManager.CloseScene(sc, true);
+
+                        // もう一度「アバター本体の部分から作成…」で開いても、同じアバターなら既にある親に足す
+                        var apWin2 = AvmpAvatarPartsWindow.Open(gf);
+                        apWin2.avatarPrefab = avPrefab;
+                        apWin2.selected.Clear();
+                        apWin2.selected.Add("Body");
+                        var apAgain = apWin2.Create();
+                        apWin2.Close();
+                        var apLate = gf.Children(apParent).FirstOrDefault(c => c.partPath == "Body");
+                        Check(apWin2.Target == apParent && apAgain == apParent && apLate != null && AvmpParts.AvatarParents(gf).Count == 1,
+                            "avatar parts: picking parts again for the same avatar adds them to the parent that is already there");
+
+                        // 子 Module を Family から除去したら、隠していた部分は元に戻す(ビルドも再生成も)
+                        gv.excludedCommon.Add(apLate);
+                        AvmpEditSceneGenerator.Run(gf);
+                        AvmpEdit.RemoveFromLibrary(gf, apLate);
+                        Check(!gf.AllModules().Contains(apLate) && AvmpEditSceneGenerator.NeedsRegenerate(gf, gv), "avatar parts: removing a hidden child needs a regeneration");
+                        sc = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(apScenePath, UnityEditor.SceneManagement.OpenSceneMode.Additive);
+                        var lateCopy = Object.Instantiate(sc.GetRootGameObjects().First(r => r.name == "GenAvatar"));
+                        Check(lateCopy.transform.Find("Body").GetComponent<AvmpDisabledPart>() != null, "avatar parts: the removed child's part is still hidden before the regeneration");
+                        AvmpParts.ReleaseRemoved(gf, lateCopy, null, false);
+                        var lateBuilt = lateCopy.transform.Find("Body");
+                        Check(lateBuilt.gameObject.activeSelf && !lateBuilt.CompareTag("EditorOnly") && lateBuilt.GetComponent<AvmpDisabledPart>() == null, "avatar parts: build shows the part of a removed child");
+                        Object.DestroyImmediate(lateCopy);
+                        UnityEditor.SceneManagement.EditorSceneManager.CloseScene(sc, true);
+                        var apRep3 = AvmpEditSceneGenerator.Run(gf);
+                        sc = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(apScenePath, UnityEditor.SceneManagement.OpenSceneMode.Additive);
+                        var lateT = sc.GetRootGameObjects().First(r => r.name == "GenAvatar").transform.Find("Body");
+                        Check(apRep3.errors.Count == 0 && lateT.gameObject.activeSelf && !lateT.CompareTag("EditorOnly") && lateT.GetComponent<AvmpDisabledPart>() == null && !AvmpEditSceneGenerator.NeedsRegenerate(gf, gv),
+                            $"avatar parts: regeneration shows the part of a removed child again ({string.Join(" / ", apRep3.errors)})");
                         UnityEditor.SceneManagement.EditorSceneManager.CloseScene(sc, true);
 
                         // Prefab をドロップして Module を作る

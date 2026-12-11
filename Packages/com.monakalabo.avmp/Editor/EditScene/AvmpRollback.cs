@@ -290,6 +290,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             {
                 AvmpParts.Apply(family, inst.gameObject, inst.module, wanted, ops.partsHidden, ops.partsShown, messages);
             }
+            AvmpParts.ReleaseRemoved(family, avatar, ops.partsShown, true);
             AvmpParts.ApplyAvatar(family, avatar, wanted, ops.partsHidden, ops.partsShown, messages);
 
             foreach (var inst in AvmpSceneSync.Instances(avatar))

@@ -97,7 +97,10 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             if (!v.HasEditScene) return false;
             var present = PlacedModules(family, v);
             var wanted = Wanted(family, v);
-            return wanted.Count != present.Count || wanted.Any(m => !present.Contains(m));
+            if (wanted.Count != present.Count || wanted.Any(m => !present.Contains(m))) return true;
+            // Family から除去した子 Module の部分を、まだ隠したままにしている
+            var all = new HashSet<AvatarModule>(family.AllModules());
+            return LastOps(family, v)?.hiddenParts.Any(m => m != null && !all.Contains(m)) == true;
         }
 
         /// <summary>

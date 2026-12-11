@@ -64,6 +64,33 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             }
         }
 
+        /// <summary>
+        /// Family から除去した子 Module の印が root の中に残っていたら、部分を元に戻す(隠していた部分は表示し、書き込んだ値は Prefab の値に戻す)。
+        /// undo なら Undo に記録する(ビルドでは記録しない)。表示に戻した子 Module を shown に足す。
+        /// </summary>
+        public static void ReleaseRemoved(AvatarFamily family, GameObject root, List<AvatarModule> shown, bool undo)
+        {
+            var all = new HashSet<AvatarModule>(family.AllModules());
+            foreach (var mark in root.GetComponentsInChildren<AvmpDisabledPart>(true))
+            {
+                if (mark.module != null && all.Contains(mark.module)) continue;
+                var go = mark.gameObject;
+                if (undo) Undo.RecordObject(go, "AVMP: 除去した子 Module の部分を戻す");
+                go.tag = string.IsNullOrEmpty(mark.previousTag) ? "Untagged" : mark.previousTag;
+                go.SetActive(mark.wasActive);
+                if (mark.module != null) shown?.Add(mark.module);
+                if (undo) Undo.DestroyObjectImmediate(mark);
+                else Object.DestroyImmediate(mark);
+            }
+            foreach (var applied in root.GetComponentsInChildren<AvmpAppliedState>(true))
+            {
+                if (applied.module != null && all.Contains(applied.module)) continue;
+                if (applied.module != null) AvmpPartStates.Apply(applied.gameObject, applied.module, false, undo);
+                else if (undo) Undo.DestroyObjectImmediate(applied);
+                else Object.DestroyImmediate(applied);
+            }
+        }
+
         /// <summary>部分を隠して印を付ける(Undo 対応)。wasActive / previousTag は、有効に戻したときの状態。</summary>
         public static void Hide(GameObject go, AvatarModule child, bool wasActive, string previousTag)
         {
