@@ -1,141 +1,322 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using MonakaLabo.AVMP.Editor.Build;
 using UnityEditor;
-using UnityEditorInternal;
+using UnityEditor.IMGUI.Controls;
 using UnityEngine;
+using Object = UnityEngine.Object;
 
 namespace MonakaLabo.AVMP.Editor.Windows
 {
     /// <summary>
-    /// 詳細ウィンドウの「メニューの並び」。同じメニューに入る Module(と Module ではない項目)の順番を決める。
+    /// 詳細ウィンドウの「メニューの並び」。メニュー全体を 1 本のツリーで出し、ドラッグで並べ替え・別の Menu へ移動する。
     /// 共通部分の詳細では全部、scene の詳細ではその scene に入っているものだけを出す。並びは Family で 1 つ。
     /// </summary>
     public partial class AvmpWindow
     {
         static readonly Color OtherItemColor = new Color(0.6f, 0.6f, 0.6f);
 
-        /// <summary>並びの計算の結果(Layout のときだけ作り直す。Module の Prefab を調べるので重い)。</summary>
-        List<(string path, List<AvmpMenuOrderRow> rows)> _menuOrderCache;
-        AvmpVariant _menuOrderCacheFor;
-        bool _menuOrderCacheCommon;
-        double _menuOrderCacheAt;
-        /// <summary>メニューごとのドラッグで並べるリスト(行が変わったら作り直す)。</summary>
-        readonly Dictionary<string, ReorderableList> _menuOrderLists = new Dictionary<string, ReorderableList>();
+        [SerializeField] TreeViewState _menuTreeState;
+        AvmpMenuTreeView _menuTree;
+        AvmpVariant _menuTreeFor;
+        bool _menuTreeCommon;
+        double _menuTreeAt = -1;
+        bool _menuTreeStale = true;
 
         void DrawMenuOrders(AvmpVariant v)
         {
             // 仕組み(並びは Family で 1 つ・scene では抜き出し・Module ではない項目)は docs/manual/Menu.md に書く
             Section("Menu の並び",
-                "左の ≡ をドラッグして並び順(時計回り)を変更します。",
-                "同じ Menu に入る Module の順番です。ビルド時に適用するので、再生成は不要です。", AvmpManual.Menu);
+                "項目をドラッグして、並び順(時計回り)と入れる Menu を変更します。右クリックで Sub Menu を追加できます。",
+                "ビルド時に適用するので、再生成は不要です。", AvmpManual.Menu);
 
-            // 作り直すのは、初回・対象が変わったとき・1 秒おき(Layout のときだけ)
-            // ドラッグ中(hotControl があるとき)は作り直さない(リストが入れ替わるとドラッグが切れる)
-            var stale = Event.current.type == EventType.Layout && GUIUtility.hotControl == 0 && EditorApplication.timeSinceStartup - _menuOrderCacheAt > 1.0;
-            if (stale || _menuOrderCache == null || _menuOrderCacheFor != v || _menuOrderCacheCommon != (v == null))
+            if (_menuTreeState == null) _menuTreeState = new TreeViewState();
+            if (_menuTree == null) _menuTree = new AvmpMenuTreeView(_menuTreeState, () => { _menuTreeStale = true; Repaint(); });
+
+            // 作り直すのは、初回・対象が変わったとき・変更したとき・1 秒おき(Layout のときだけ。Module の Prefab を調べるので重い)
+            // ドラッグ中・名前の変更中は作り直さない(切れる)
+            var target = _menuTreeFor != v || _menuTreeCommon != (v == null) || _menuTreeAt < 0;
+            var busy = GUIUtility.hotControl != 0 || _menuTree.Busy;
+            if (Event.current.type == EventType.Layout && !busy && (target || _menuTreeStale || EditorApplication.timeSinceStartup - _menuTreeAt > 1.0))
             {
-                _menuOrderCacheAt = EditorApplication.timeSinceStartup;
-                _menuOrderCache = AvmpMenuOrderModel.Targets(family, v).Select(p => (p, AvmpMenuOrderModel.Rows(family, v, p))).ToList();
-                _menuOrderCacheFor = v;
-                _menuOrderCacheCommon = v == null;
+                _menuTreeAt = EditorApplication.timeSinceStartup;
+                _menuTreeStale = false;
+                _menuTreeFor = v;
+                _menuTreeCommon = v == null;
+                _menuTree.family = family;
+                _menuTree.variant = v;
+                _menuTree.rootNode = AvmpMenuOrderModel.Tree(family, v);
+                _menuTree.Reload();
+                // 初めはルートだけ開く(Sub Menu は必要な物だけ開いてもらう)
+                if (target && _menuTreeState.expandedIDs.Count == 0) _menuTree.ExpandRoot();
+                _menuTree.RenamePending();
             }
-            if (_menuOrderCache.Count == 0)
+            if (_menuTree.rootNode == null) return;
+
+            var rect = GUILayoutUtility.GetRect(0, 100000, _menuTree.totalHeight + 2, _menuTree.totalHeight + 2);
+            _menuTree.OnGUI(rect);
+        }
+
+        /// <summary>メニューのツリー(TreeView)。行の中身と操作は AvmpMenuOrderModel に任せる。</summary>
+        class AvmpMenuTreeView : TreeView
+        {
+            const string DragKey = "AvmpMenuNode";
+            public AvatarFamily family;
+            public AvmpVariant variant;
+            public AvmpMenuNode rootNode;
+            readonly Dictionary<int, AvmpMenuNode> _nodes = new Dictionary<int, AvmpMenuNode>();
+            readonly Action _changed;
+            bool _renaming;
+            /// <summary>作り直した後で名前の変更を始める Sub Menu(親の階層, 名前)。</summary>
+            (string path, string name)? _pendingRename;
+
+            public AvmpMenuTreeView(TreeViewState state, Action changed) : base(state)
             {
-                Text("並べ替える Menu はありません(複数の Module が入る Menu が無い)。", EditorStyles.wordWrappedLabel);
-                return;
+                _changed = changed;
+                rowHeight = EditorGUIUtility.singleLineHeight + 2;
+                showBorder = true;
             }
 
-            foreach (var (path, rows) in _menuOrderCache)
+            double _dragAt = -10;
+
+            /// <summary>名前の変更中か、ドラッグ中(作り直すと切れる)。</summary>
+            public void ExpandRoot()
             {
-                var order = AvmpMenuOrderModel.Find(family, path);
-                var ordered = order != null && order.items.Count > 0;
-                using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+                if (rootItem.hasChildren) SetExpanded(rootItem.children[0].id, true);
+            }
+
+            public bool Busy => _renaming || EditorApplication.timeSinceStartup - _dragAt < 0.5;
+
+            static string Key(AvmpMenuOrderRow r) =>
+                r.module != null ? "m:" + r.module.GetInstanceID() : (r.newSubMenu ? "n:" : r.moveFrom ? "f:" : "o:") + r.itemName;
+
+            protected override TreeViewItem BuildRoot()
+            {
+                _nodes.Clear();
+                var hidden = new TreeViewItem { id = 0, depth = -1, displayName = "" };
+                if (rootNode != null) hidden.AddChild(Make(rootNode, 0));
+                else hidden.children = new List<TreeViewItem>();
+                return hidden;
+            }
+
+            TreeViewItem Make(AvmpMenuNode node, int depth)
+            {
+                // id は階層と行から作る(作り直しても開閉の状態が残るように)
+                var id = (node.row == null ? "menu:" + node.menuPath : "row:" + node.path + "|" + Key(node.row)).GetHashCode();
+                while (id == 0 || _nodes.ContainsKey(id)) id++;
+                _nodes[id] = node;
+                var item = new TreeViewItem { id = id, depth = depth, displayName = Name(node) };
+                foreach (var c in node.children) item.AddChild(Make(c, depth + 1));
+                return item;
+            }
+
+            static string Name(AvmpMenuNode n)
+            {
+                if (n.row == null) return "ルート";
+                var r = n.row;
+                return AvmpMenuOrderModel.Plain(r.names.Count > 0 ? string.Join(", ", r.names) : r.module != null ? r.module.name : r.itemName);
+            }
+
+            AvmpMenuNode Node(int id) => _nodes.TryGetValue(id, out var n) ? n : null;
+
+            protected override void RowGUI(RowGUIArgs args)
+            {
+                var n = Node(args.item.id);
+                if (n == null)
                 {
-                    using (new EditorGUILayout.HorizontalScope())
-                    {
-                        var items = rows.Sum(r => r.names.Count);
-                        Text($"{AvmpMenuOrderModel.PathLabel(path)}  ({items} 項目{(items > 8 ? "。8 個を超える為「次へ」でページが分かれます" : "")})", EditorStyles.boldLabel);
-                        GUILayout.FlexibleSpace();
-                        if (GUILayout.Button(new GUIContent("+ 移動…", "他の Menu にある項目(開いている scene と、前回のビルドで検知された項目)を、この Menu に移動します"), EditorStyles.miniButton, GUILayout.Width(60)))
-                        {
-                            ShowMoveMenu(v, path);
-                        }
-                        using (new EditorGUI.DisabledScope(!ordered))
-                        {
-                            if (GUILayout.Button(new GUIContent("並びを削除", "並びを Hierarchy の順に戻します。移動した項目も元に戻ります。"), EditorStyles.miniButton, GUILayout.Width(70)))
-                            {
-                                AvmpMenuOrderModel.Clear(family, path);
-                                _menuOrderCache = null;
-                                GUIUtility.ExitGUI();
-                            }
-                        }
-                    }
-                    if (!ordered) Text("まだ並びを変更していません(Hierarchy の順)。", EditorStyles.miniLabel);
+                    base.RowGUI(args);
+                    return;
+                }
+                var rect = args.rowRect;
+                var x = rect.x + GetContentIndent(args.item);
+                // 8 個目から「次へ」のページ
+                if (n.pageBreak && Event.current.type == EventType.Repaint)
+                {
+                    var line = new Color(1f, 0.55f, 0.3f, 0.9f);
+                    EditorGUI.DrawRect(new Rect(x, rect.y, rect.xMax - x, 1), line);
+                }
+                if (n.row != null)
+                {
+                    var r = n.row;
+                    var color = r.module == null ? OtherItemColor : r.isCommon ? FromCommonBorder : IncludedBorder;
+                    if (Event.current.type == EventType.Repaint) EditorGUI.DrawRect(new Rect(x, rect.y + 2, 4, rect.height - 4), color);
+                    x += 8;
+                }
+                if (args.isRenaming) return;
 
-                    MenuOrderList(v, path, rows).DoLayoutList();
+                var label = args.item.displayName;
+                var note = "";
+                if (n.menuPath != null) note = $"{n.itemCount} 項目" + (n.itemCount > AvmpMenuContent.MaxControls ? "。8 個目から「次へ」" : "");
+                if (n.row != null && n.row.moveFrom) note = $"{AvmpMenuOrderModel.PathLabel(n.row.fromPath)} から移動" + (note.Length > 0 ? "・" + note : "");
+                if (n.row != null && n.row.newSubMenu) note = "新しい Sub Menu" + (note.Length > 0 ? "・" + note : "");
+                if (n.pageBreak) note = "ここから「次へ」" + (note.Length > 0 ? "・" + note : "");
+
+                var r2 = n.row;
+                var kind = r2 == null ? "" : r2.module == null ? (r2.moveFrom ? "移行" : r2.newSubMenu ? "新しい Sub Menu(ダブルクリックで名前を変更)" : "Module ではない") : r2.isCommon ? "共通" : "scene";
+                var tip = r2 == null ? "" : AvmpMenuOrderModel.Plain(r2.Label) + (r2.module != null ? " — " + string.Join(", ", r2.names) : "") + "\n" + kind;
+                var style = n.menuPath != null ? EditorStyles.boldLabel : EditorStyles.label;
+                var size = style.CalcSize(new GUIContent(label));
+                var labelRect = new Rect(x, rect.y, Mathf.Min(size.x, rect.xMax - x), rect.height);
+                EditorGUI.LabelField(labelRect, new GUIContent(label, tip), style);
+                if (note.Length > 0)
+                {
+                    var noteRect = new Rect(labelRect.xMax + 6, rect.y, Mathf.Max(0, rect.xMax - labelRect.xMax - 6), rect.height);
+                    EditorGUI.LabelField(noteRect, note, EditorStyles.miniLabel);
                 }
             }
-        }
 
-        ReorderableList MenuOrderList(AvmpVariant v, string path, List<AvmpMenuOrderRow> rows)
-        {
-            if (_menuOrderLists.TryGetValue(path, out var list) && ReferenceEquals(list.list, rows)) return list;
-            list = new ReorderableList(rows, typeof(AvmpMenuOrderRow), true, false, false, false)
+            protected override Rect GetRenameRect(Rect rowRect, int row, TreeViewItem item)
             {
-                headerHeight = 0,
-                footerHeight = 0,
-                elementHeight = EditorGUIUtility.singleLineHeight + 2,
-            };
-            list.drawElementCallback = (rect, i, active, focused) => DrawMenuOrderRow(rect, v, path, rows, i);
-            list.onReorderCallbackWithDetails = (_, from, to) =>
-            {
-                AvmpMenuOrderModel.MoveTo(family, v, path, from, to);
-                _menuOrderCache = null;
-            };
-            _menuOrderLists[path] = list;
-            return list;
-        }
-
-        void DrawMenuOrderRow(Rect rect, AvmpVariant v, string path, List<AvmpMenuOrderRow> rows, int i)
-        {
-            if (i < 0 || i >= rows.Count) return;
-            var r = rows[i];
-            rect.y += 1;
-            rect.height = EditorGUIUtility.singleLineHeight;
-            var color = r.module == null ? OtherItemColor : r.isCommon ? FromCommonBorder : IncludedBorder;
-            if (Event.current.type == EventType.Repaint) EditorGUI.DrawRect(new Rect(rect.x, rect.y, 4, rect.height), color);
-            var label = new Rect(rect.x + 8, rect.y, rect.width - 8 - (r.moveFrom ? 24 : 0), rect.height);
-            var kind = r.module == null ? (r.moveFrom ? "移行" : "Module ではない") : r.isCommon ? "共通" : "scene";
-            // 行には項目名(なければ Module 名)だけ。カーソルを乗せると Module 名・移す元・種類
-            var shown = AvmpMenuOrderModel.Plain(r.names.Count > 0 ? string.Join(", ", r.names) : r.module != null ? r.module.name : r.itemName);
-            var detail = r.module != null && (r.names.Count > 1 || r.names[0] != r.module.name) ? " — " + string.Join(", ", r.names) : "";
-            EditorGUI.LabelField(label, new GUIContent(shown, AvmpMenuOrderModel.Plain($"{r.Label}{detail}") + $"\n{kind}"));
-            if (r.moveFrom && GUI.Button(new Rect(rect.xMax - 20, rect.y, 20, rect.height), new GUIContent("×", "移動を取り消す"), EditorStyles.miniButton))
-            {
-                AvmpMenuOrderModel.RemoveMove(family, path, r.itemName);
-                _menuOrderCache = null;
-                GUIUtility.ExitGUI();
+                var x = rowRect.x + GetContentIndent(item) + 8;
+                return new Rect(x, rowRect.y, Mathf.Max(120, rowRect.xMax - x - 4), rowRect.height);
             }
-        }
 
-        void ShowMoveMenu(AvmpVariant v, string path)
-        {
-            var menu = new GenericMenu();
-            var candidates = AvmpMenuOrderModel.MoveCandidates(family, v, path);
-            if (candidates.Count == 0)
+            // ===================== 名前の変更 =====================
+
+            protected override bool CanRename(TreeViewItem item) => Node(item.id)?.row?.newSubMenu == true;
+
+            protected override void DoubleClickedItem(int id)
             {
-                menu.AddDisabledItem(new GUIContent("移動できる項目がありません(scene を開くか、一度ビルドすると表示されます)"));
+                var item = FindItem(id, rootItem);
+                if (item != null && CanRename(item)) StartRename(item);
             }
-            foreach (var (from, name) in candidates)
+
+            void StartRename(TreeViewItem item)
             {
-                // GenericMenu は / で階層になるので、そのままメニューの階層として見せる
-                menu.AddItem(new GUIContent($"{AvmpMenuOrderModel.PathLabel(from)}/{AvmpMenuOrderModel.Plain(name)}"), false, () =>
+                _renaming = BeginRename(item);
+            }
+
+            protected override void RenameEnded(RenameEndedArgs args)
+            {
+                _renaming = false;
+                var n = Node(args.itemID);
+                if (!args.acceptedRename || n?.row == null || args.newName == args.originalName) return;
+                var name = args.newName?.Trim();
+                var error = AvmpMenuOrderModel.SubMenuNameError(family, variant, n.path, name);
+                if (error != null)
                 {
-                    AvmpMenuOrderModel.AddMove(family, v, path, from, name);
-                    _menuOrderCache = null;
-                });
+                    EditorUtility.DisplayDialog("AVMP", $"名前を「{name}」に変更できません。\n{error}", "OK");
+                    return;
+                }
+                AvmpMenuOrderModel.RenameSubMenu(family, variant, n.path, n.row.itemName, name);
+                _changed();
             }
-            menu.ShowAsContext();
+
+            /// <summary>追加した Sub Menu の名前の変更を始める(作り直した後に呼ぶ)。</summary>
+            public void RenamePending()
+            {
+                if (_pendingRename == null) return;
+                var (path, name) = _pendingRename.Value;
+                _pendingRename = null;
+                var id = _nodes.FirstOrDefault(kv => kv.Value.row != null && kv.Value.row.newSubMenu && kv.Value.path == path && kv.Value.row.itemName == name).Key;
+                var item = id != 0 ? FindItem(id, rootItem) : null;
+                if (item == null) return;
+                SetSelection(new[] { id }, TreeViewSelectionOptions.RevealAndFrame);
+                // 描き終わってから始める(まだ行の位置が決まっていない)
+                EditorApplication.delayCall += () => StartRename(item);
+            }
+
+            // ===================== 右クリック =====================
+
+            protected override void ContextClickedItem(int id)
+            {
+                var n = Node(id);
+                if (n == null) return;
+                var menu = new GenericMenu();
+                if (n.menuPath != null)
+                {
+                    menu.AddItem(new GUIContent("この中に Sub Menu を追加"), false, () =>
+                    {
+                        var name = AvmpMenuOrderModel.AddSubMenu(family, variant, n.menuPath);
+                        if (name != null)
+                        {
+                            SetExpanded(id, true);
+                            _pendingRename = (n.menuPath, name);
+                        }
+                        _changed();
+                    });
+                }
+                if (n.row != null && n.row.newSubMenu)
+                {
+                    var item = FindItem(id, rootItem);
+                    menu.AddItem(new GUIContent("名前を変更"), false, () => StartRename(item));
+                    menu.AddItem(new GUIContent("この Sub Menu を削除"), false, () =>
+                    {
+                        AvmpMenuOrderModel.RemoveSubMenu(family, n.path, n.row.itemName);
+                        _changed();
+                    });
+                }
+                if (n.row != null && n.row.moveFrom)
+                {
+                    menu.AddItem(new GUIContent($"移動を取り消す({AvmpMenuOrderModel.PathLabel(n.row.fromPath)} に戻す)"), false, () =>
+                    {
+                        AvmpMenuOrderModel.RemoveMove(family, n.path, n.row.itemName);
+                        _changed();
+                    });
+                }
+                if (n.menuPath != null && AvmpMenuOrderModel.Find(family, n.menuPath) != null)
+                {
+                    if (menu.GetItemCount() > 0) menu.AddSeparator("");
+                    menu.AddItem(new GUIContent("この Menu の並びを元に戻す(移動・追加した Sub Menu も元に戻す)"), false, () =>
+                    {
+                        AvmpMenuOrderModel.Clear(family, n.menuPath);
+                        _changed();
+                    });
+                }
+                if (menu.GetItemCount() == 0) menu.AddDisabledItem(new GUIContent("この項目にできる操作はありません"));
+                menu.ShowAsContext();
+                Event.current?.Use();
+            }
+
+            // ===================== ドラッグ =====================
+
+            protected override bool CanMultiSelect(TreeViewItem item) => false;
+
+            protected override bool CanStartDrag(CanStartDragArgs args) => Node(args.draggedItem.id)?.row != null;
+
+            protected override void SetupDragAndDrop(SetupDragAndDropArgs args)
+            {
+                var n = Node(args.draggedItemIDs.FirstOrDefault());
+                if (n == null) return;
+                DragAndDrop.PrepareStartDrag();
+                DragAndDrop.SetGenericData(DragKey, n);
+                DragAndDrop.objectReferences = new Object[0];
+                DragAndDrop.StartDrag(Name(n));
+            }
+
+            protected override DragAndDropVisualMode HandleDragAndDrop(DragAndDropArgs args)
+            {
+                var n = DragAndDrop.GetGenericData(DragKey) as AvmpMenuNode;
+                if (n == null) return DragAndDropVisualMode.None;
+                _dragAt = EditorApplication.timeSinceStartup;
+                AvmpMenuNode target;
+                int insertAt;
+                switch (args.dragAndDropPosition)
+                {
+                    case DragAndDropPosition.UponItem:
+                        target = args.parentItem != null ? Node(args.parentItem.id) : null;
+                        insertAt = -1;
+                        break;
+                    case DragAndDropPosition.BetweenItems:
+                        target = args.parentItem != null && args.parentItem.depth >= 0 ? Node(args.parentItem.id) : null;
+                        insertAt = args.insertAtIndex;
+                        break;
+                    default:
+                        return DragAndDropVisualMode.None;
+                }
+                if (target?.menuPath == null) return DragAndDropVisualMode.None;
+                if (AvmpMenuOrderModel.DropError(family, variant, n, target.menuPath) != null) return DragAndDropVisualMode.Rejected;
+                if (args.performDrop)
+                {
+                    DragAndDrop.SetGenericData(DragKey, null);
+                    _dragAt = -10;
+                    AvmpMenuOrderModel.Drop(family, variant, n, target.menuPath, insertAt);
+                    SetExpanded(args.parentItem.id, true);
+                    _changed();
+                }
+                return DragAndDropVisualMode.Move;
+            }
         }
     }
 }

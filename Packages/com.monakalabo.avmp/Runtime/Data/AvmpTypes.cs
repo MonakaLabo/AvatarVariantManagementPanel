@@ -65,6 +65,7 @@ namespace MonakaLabo.AVMP
     /// <summary>
     /// メニューの並びの 1 項目。Module(その Module が入れる項目をまとめて)か、Module ではない項目の名前。
     /// moveFrom なら、fromPath のメニューにある itemName の項目を、このメニューに移してくる(VRCFury がルートに置く SPS など)。
+    /// newSubMenu なら、itemName という名前の空の Sub Menu を作る(ほかの項目を移してまとめる先)。
     /// </summary>
     [Serializable]
     public class AvmpMenuOrderItem
@@ -76,6 +77,8 @@ namespace MonakaLabo.AVMP
         public bool moveFrom;
         [Tooltip("moveFrom の時、元の Menu の階層(Sub Menu の名前を / で区切る。空欄ならルート)")]
         public string fromPath;
+        [Tooltip("ビルド時に、itemName という名前の空の Sub Menu をこのメニューに作るか(ほかの項目を移して、まとめるため)")]
+        public bool newSubMenu;
     }
 
     /// <summary>1 つのメニューの並び順(Family で 1 つ。scene は自分に入っているものだけをこの順で並べる)。</summary>
