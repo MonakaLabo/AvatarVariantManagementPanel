@@ -342,6 +342,17 @@ static class AvmpTestRunner
                     "menu order: removing the sub menu puts the items back");
                 AvmpMenuOrderModel.Clear(mf, "");
 
+                // scene から消した項目は、前回のビルドの記録からも出さない(ビルドで増えた項目は出す。scene が開いていなければ全部出す)
+                List<AvmpMenuSnapshot> Snaps(params (string path, string[] names)[] s) => s.Select(x => new AvmpMenuSnapshot { path = x.path, names = x.names.ToList() }).ToList();
+                var lastBuild = Snaps(("", new[] { "Jump", "Gimmick", "SPS" }), ("Gimmick", new[] { "G1" }));
+                var lastScene = Snaps(("", new[] { "Jump", "Gimmick" }), ("Gimmick", new[] { "G1" }));
+                string Flat(List<AvmpMenuSnapshot> s) => string.Join(";", s.Select(x => x.path + ":" + string.Join(",", x.names)));
+                var nowOpen = Flat(AvmpMenuOrderModel.FromLastBuild(lastBuild, lastScene, Snaps(("", new[] { "Jump" }))));
+                var closed = Flat(AvmpMenuOrderModel.FromLastBuild(lastBuild, lastScene, null));
+                var oldData = Flat(AvmpMenuOrderModel.FromLastBuild(lastBuild, new List<AvmpMenuSnapshot>(), Snaps(("", new[] { "Jump" }))));
+                Check(nowOpen == ":Jump,SPS;Gimmick:" && closed == ":Jump,Gimmick,SPS;Gimmick:G1" && oldData == closed,
+                    $"menu order: items removed from the scene are not listed from the last build ({nowOpen} / {closed} / {oldData})");
+
                 // ビルドしなくても、scene のメニューと scene に直接置いた MA の項目が分かる(Module のインスタンスの中は数えない)
                 var ds = MakeDesc();
                 nadena.dev.modular_avatar.core.ModularAvatarMenuInstaller Installer(string name, VRCExpressionsMenu target, params string[] items)

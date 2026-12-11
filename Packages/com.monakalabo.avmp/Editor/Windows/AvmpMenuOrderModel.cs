@@ -74,19 +74,43 @@ namespace MonakaLabo.AVMP.Editor.Windows
         /// </summary>
         static IEnumerable<AvmpMenuSnapshot> Snapshots(AvatarFamily family, AvmpVariant v) =>
             (v != null ? new[] { v } : family.variants.AsEnumerable())
-            .SelectMany(x => SceneMenus(family, x).Concat(x.lastBuildMenus ?? new List<AvmpMenuSnapshot>()));
+            .SelectMany(x =>
+            {
+                var scene = SceneMenusOrNull(family, x);
+                return (scene ?? new List<AvmpMenuSnapshot>()).Concat(FromLastBuild(x.lastBuildMenus, x.lastBuildSceneMenus, scene));
+            });
 
-        /// <summary>開いている scene のメニュー(1 秒だけ覚えておく。画面が何度も呼ぶので)。開いていなければ空。</summary>
+        /// <summary>
+        /// 前回のビルドで見えたメニューのうち、今も出す物。scene が開いていれば、前回のビルドの時に scene のメニューにあって、
+        /// 今の scene のメニューに無い項目(scene から消した物)は出さない。ビルドで増えた項目(VRCFury など)はそのまま出す。
+        /// </summary>
+        public static List<AvmpMenuSnapshot> FromLastBuild(List<AvmpMenuSnapshot> lastBuild, List<AvmpMenuSnapshot> lastBuildScene, List<AvmpMenuSnapshot> sceneNow)
+        {
+            if (lastBuild == null) return new List<AvmpMenuSnapshot>();
+            if (sceneNow == null || lastBuildScene == null || lastBuildScene.Count == 0) return lastBuild;
+            bool In(List<AvmpMenuSnapshot> menus, string path, string name) => menus.Any(s => (s.path ?? "") == (path ?? "") && s.names.Contains(name));
+            return lastBuild.Select(s => new AvmpMenuSnapshot
+            {
+                path = s.path,
+                names = s.names.Where(n => !In(lastBuildScene, s.path, n) || In(sceneNow, s.path, n)).ToList(),
+            }).ToList();
+        }
+
+        /// <summary>開いている scene のメニュー(1 秒だけ覚えておく。画面が何度も呼ぶので)。開いていなければ null。</summary>
         static readonly Dictionary<AvmpVariant, (double at, List<AvmpMenuSnapshot> menus)> _sceneMenus = new Dictionary<AvmpVariant, (double, List<AvmpMenuSnapshot>)>();
 
-        public static List<AvmpMenuSnapshot> SceneMenus(AvatarFamily family, AvmpVariant v)
+        static List<AvmpMenuSnapshot> SceneMenusOrNull(AvatarFamily family, AvmpVariant v)
         {
             var now = EditorApplication.timeSinceStartup;
             if (_sceneMenus.TryGetValue(v, out var c) && now - c.at < 1.0) return c.menus;
-            var menus = AvmpMenuContent.OfScene(AvmpBlueprint.FindLoadedAvatar(family, v));
+            var desc = AvmpBlueprint.FindLoadedAvatar(family, v);
+            var menus = desc != null ? AvmpMenuContent.OfScene(desc) : null;
             _sceneMenus[v] = (now, menus);
             return menus;
         }
+
+        /// <summary>開いている scene のメニュー。開いていなければ空。</summary>
+        public static List<AvmpMenuSnapshot> SceneMenus(AvatarFamily family, AvmpVariant v) => SceneMenusOrNull(family, v) ?? new List<AvmpMenuSnapshot>();
 
         /// <summary>覚えている scene のメニューを捨てる(テスト用)。</summary>
         public static void ForgetSceneMenus() => _sceneMenus.Clear();
