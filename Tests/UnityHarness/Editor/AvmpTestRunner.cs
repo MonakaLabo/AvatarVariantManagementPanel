@@ -884,6 +884,23 @@ static class AvmpTestRunner
                 }
                 Check(!UnityEngine.SceneManagement.SceneManager.GetSceneByPath($"{Dir}/AVMPscenes/GenSrc.unity").isLoaded, "v0.9 generate: scene opened for the run is closed again");
                 Check(!AvmpEditSceneGenerator.NeedsRegenerate(gf, gv) && !AvmpEditSceneGenerator.Preview(gf).Single().HasChanges, "v0.9 generate: nothing to do right after generating");
+                {
+                    // 開いている編集用 scene でインスタンスを手で消したら、記録ではなく実物で判断して置き直す対象にする
+                    var sc = UnityEditor.SceneManagement.EditorSceneManager.OpenScene($"{Dir}/AVMPscenes/GenSrc.unity", UnityEditor.SceneManagement.OpenSceneMode.Additive);
+                    try
+                    {
+                        AvmpEditSceneCheck.ClearCache();
+                        Check(!AvmpEditSceneGenerator.NeedsRegenerate(gf, gv), "v0.9 generate: open scene with every instance needs nothing");
+                        Object.DestroyImmediate(sc.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<AvmpModuleInstance>(true)).First(i => i.module == gmB).gameObject);
+                        AvmpEditSceneCheck.ClearCache();
+                        var hand = AvmpEditSceneGenerator.Preview(gf).Single();
+                        Check(AvmpEditSceneGenerator.NeedsRegenerate(gf, gv) && hand.HasChanges && hand.add.SequenceEqual(new[] { gmB }) && hand.remove.Count == 0,
+                            $"v0.9 generate: a hand-deleted instance in the open scene is placed again (add {string.Join(",", hand.add.Select(m => m.name))})");
+                    }
+                    finally { UnityEditor.SceneManagement.EditorSceneManager.CloseScene(sc, true); }
+                    AvmpEditSceneCheck.ClearCache();
+                    Check(!AvmpEditSceneGenerator.NeedsRegenerate(gf, gv), "v0.9 generate: closed scene goes back to the record");
+                }
 
                 int CountInstances(string path)
                 {
@@ -1308,7 +1325,8 @@ static class AvmpTestRunner
                             var placed = ss.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<AvmpModuleInstance>(true)).Where(i => i.module == gmA).ToList();
                             Check(placed.Count == 1 && PrefabUtility.GetCorrespondingObjectFromSource(placed[0].gameObject) == vAsset && Mathf.Approximately(placed[0].transform.localPosition.y, 1.5f),
                                 "share state: the edit scene has one instance of the variant");
-                            Check(!AvmpEditSceneGenerator.NeedsRegenerate(gf, gv), "share state: nothing left to regenerate");
+                            { var ssPre = AvmpEditSceneGenerator.Preview(gf).First(x => x.variant == gv);
+                            Check(!AvmpEditSceneGenerator.NeedsRegenerate(gf, gv), $"share state: nothing left to regenerate (add {string.Join(",", ssPre.add.Select(m => m.name))} / remove {string.Join(",", ssPre.remove.Select(m => m.name))})"); }
                             // 元に戻す
                             gmA.prefab = genPrefabA;
                             foreach (var i in placed) Object.DestroyImmediate(i.gameObject);

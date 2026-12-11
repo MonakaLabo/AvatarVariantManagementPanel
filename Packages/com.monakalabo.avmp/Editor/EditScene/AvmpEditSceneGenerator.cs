@@ -70,7 +70,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                     p.problem = $"{p.destPath} が既に存在します(別の scene と同じ名前です。どちらかの名前を変更してください)";
                     continue;
                 }
-                var present = p.firstTime ? new List<AvatarModule>() : PlacedModules(family, v);
+                var present = p.firstTime ? new List<AvatarModule>() : Present(family, v);
                 var wanted = Wanted(family, v);
                 p.add.AddRange(wanted.Where(m => !present.Contains(m)));
                 p.remove.AddRange(present.Where(m => !wanted.Contains(m)));
@@ -95,7 +95,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
         public static bool NeedsRegenerate(AvatarFamily family, AvmpVariant v)
         {
             if (!v.HasEditScene) return false;
-            var present = PlacedModules(family, v);
+            var present = Present(family, v);
             var wanted = Wanted(family, v);
             if (wanted.Count != present.Count || wanted.Any(m => !present.Contains(m))) return true;
             // Family から除去した子 Module の部分を、まだ隠したままにしている
@@ -301,6 +301,23 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             parents.AddRange(AvmpParts.AvatarParents(family));
             return parents.Where(m => !m.IsAvatarParts)
                 .Concat(parents.SelectMany(family.Children).Where(c => !hidden.Contains(c))).Distinct().ToList();
+        }
+
+        /// <summary>
+        /// 編集用 scene にある Module。scene が開いていれば、Prefab のある Module は実際のインスタンスで判断する
+        /// (手で消した・残っているインスタンスも再生成の対象にする)。開いていなければ前回の記録から出す。
+        /// </summary>
+        static List<AvatarModule> Present(AvatarFamily family, AvmpVariant v)
+        {
+            var placed = PlacedModules(family, v);
+            var path = ScenePath(v);
+            var scene = path != null ? SceneManager.GetSceneByPath(path) : default;
+            if (!scene.IsValid() || !scene.isLoaded) return placed;
+            var inScene = new HashSet<AvatarModule>(scene.GetRootGameObjects().SelectMany(AvmpSceneSync.Instances).Select(i => i.module).Where(m => m != null));
+            // 実物の無い Module(子 Module は親が無ければ無い)を外し、記録に無い実物を足す
+            bool Missing(AvatarModule m) =>
+                (m.prefab != null && !inScene.Contains(m)) || (m.parent != null && m.parent.prefab != null && !inScene.Contains(m.parent));
+            return placed.Where(m => !Missing(m)).Concat(inScene.Where(m => !placed.Contains(m))).Distinct().ToList();
         }
 
         /// <summary>編集用 scene に置くはずの Module(Prefab のあるものと、その子 Module)。</summary>
