@@ -25,7 +25,14 @@ namespace MonakaLabo.AVMP.Editor.Build
                 .BeforePlugin("nadena.dev.modular-avatar")
                 .Run("Expand AVMP Variant", ctx =>
                 {
+                    // 展開する前の scene のメニュー(画面で、scene から消した項目を出さないため)
+                    var sceneMenus = AvmpMenuContent.OfScene(ctx.AvatarRootObject.GetComponent<VRCAvatarDescriptor>());
                     var (family, variant) = Expand(ctx.AvatarRootObject);
+                    if (variant != null)
+                    {
+                        variant.lastBuildSceneMenus = sceneMenus;
+                        UnityEditor.EditorUtility.SetDirty(family);
+                    }
                     var state = ctx.GetState<AvmpBuildState>();
                     state.family = family;
                     state.variant = variant;

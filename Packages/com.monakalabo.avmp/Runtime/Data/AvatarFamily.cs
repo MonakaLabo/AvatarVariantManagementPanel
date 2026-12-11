@@ -45,6 +45,9 @@ namespace MonakaLabo.AVMP
         [Tooltip("前回のビルドで生成された Menu(並べ替える前)の、各階層の項目名")]
         public List<AvmpMenuSnapshot> lastBuildMenus = new List<AvmpMenuSnapshot>();
 
+        [Tooltip("前回のビルドの始め(MA・VRCFury より前)の、scene のアバターの Menu の各階層の項目名。scene から消した項目を、前回のビルドの記録からも出さないため")]
+        public List<AvmpMenuSnapshot> lastBuildSceneMenus = new List<AvmpMenuSnapshot>();
+
         /// <summary>前回のビルドで、AVMP が数えきれなかった bit 数(VRCFury などが足した分)。まだビルドしていなければ null。</summary>
         public int? UncountedBits => lastBuildBits >= 0 && lastBuildCountedBits >= 0 ? lastBuildBits - lastBuildCountedBits : (int?)null;
 
