@@ -182,6 +182,8 @@ static class AvmpWindowShot
                 if (a.Length > 8) foreach (var pl in a[8].Split(';').Where(x => x.Contains("="))) ow.SetDraftLink(pl.Split('=')[0], pl.Split('=')[1]);
                 // 10列目: 選ぶ部分・グループ
                 if (a.Length > 9 && a[9].Length > 0) ow.SelectDraft(a[9]);
+                // 11列目: compact か full、12列目: カードの中で開くオブジェクトグループ
+                if (a.Length > 10) ow.SetDraftView(a[10] != "full", a.Length > 11 ? a[11] : null);
                 g = ow;
             }
             else if (a[3] == "PartState")

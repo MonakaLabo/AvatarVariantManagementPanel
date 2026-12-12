@@ -222,6 +222,14 @@ namespace MonakaLabo.AVMP.Editor.Toggles
             if (!_groups.Contains(group)) _groups.Add(group);
         }
 
+        /// <summary>コンパクトモードと、カードの中で開くオブジェクトグループ(撮影・テスト用)。</summary>
+        public void SetDraftView(bool compact, string openCard)
+        {
+            Compact = compact;
+            var og = _items.FirstOrDefault(i => i.isObjectGroup && i.label == openCard);
+            if (og != null) _openCards.Add(og);
+        }
+
         /// <summary>部分か排他グループを選ぶ(撮影・テスト用)。</summary>
         public void SelectDraft(string name)
         {
@@ -390,7 +398,7 @@ namespace MonakaLabo.AVMP.Editor.Toggles
         void DrawToggles()
         {
             Heading("ステップ 2 / 5  作るトグル",
-                "カードを右クリックして、排他グループ(どれか 1 つだけ表示)やオブジェクトグループ(一緒に出し入れ)に入れます。チェックしたカードは、まとめて入れます。クリックすると、下に設定が出ます。");
+                "カードを右クリックして、排他グループ(どれか 1 つだけ表示)やオブジェクトグループ(一緒に出し入れ)に入れます。チェックしたカードは、まとめて入れます。クリックすると下に設定が出て、名前はダブルクリックで変更できます。");
 
             // 単独のトグルと、オブジェクトグループ(排他グループに入っていない物)
             var top = new List<Card>();
@@ -399,7 +407,12 @@ namespace MonakaLabo.AVMP.Editor.Toggles
                 if (i.isObjectGroup) top.Add(new Card { item = i });
                 else top.Add(new Card { row = i.parts[0] });
             }
-            AvmpGui.SubHeading($"トグル({top.Count})");
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                AvmpGui.SubHeading($"トグル({top.Count})");
+                GUILayout.FlexibleSpace();
+                Compact = EditorGUILayout.ToggleLeft("コンパクトモード", Compact, GUILayout.Width(120));
+            }
             DrawGrid(top, 0);
 
             // 排他グループ
@@ -410,7 +423,7 @@ namespace MonakaLabo.AVMP.Editor.Toggles
                 foreach (var g in _groups.ToList())
                 {
                     var members = _items.Where(i => i.group == g && (i.parts.Count > 0 || i.isObjectGroup)).ToList();
-                    if (!Fold("g:" + g, $"{g}({members.Count})", 1, () => GroupMenu(g), () => Select(group: g), _selGroup == g)) continue;
+                    if (!Fold("g:" + g, g, 1, () => GroupMenu(g), () => Select(group: g), _selGroup == g, "g:" + g, g, n => RenameGroup(g, n), $"({members.Count})")) continue;
                     if (members.Count == 0) Hint("カードを右クリックして「排他グループに入れる」で入れます。", 2);
                     DrawGrid(members.Select(i => i.isObjectGroup ? new Card { item = i } : new Card { row = i.parts[0] }).ToList(), 2);
                 }
@@ -424,7 +437,7 @@ namespace MonakaLabo.AVMP.Editor.Toggles
                 if (objectGroups.Count == 0) Hint("何もない所を右クリックして「新しいオブジェクトグループを作る」で作れます。", 1);
                 foreach (var og in objectGroups)
                 {
-                    if (!Fold("o:" + og.GetHashCode(), $"{og.label}({og.parts.Count})", 1, () => CardMenu(new Card { item = og }), () => Select(item: og), _selItem == og)) continue;
+                    if (!Fold("o:" + og.GetHashCode(), og.label, 1, () => CardMenu(new Card { item = og }), () => Select(item: og), _selItem == og, "oh:" + og.GetHashCode(), og.label, n => og.label = n, $"({og.parts.Count})")) continue;
                     if (og.parts.Count == 0) Hint("カードを右クリックして「オブジェクトグループに入れる」で入れます。", 2);
                     DrawGrid(og.parts.Select(r => new Card { row = r }).ToList(), 2, og);
                 }
@@ -467,8 +480,9 @@ namespace MonakaLabo.AVMP.Editor.Toggles
             }
         }
 
-        /// <summary>見出し(開閉・クリックで選ぶ・右クリックでメニュー)。</summary>
-        bool Fold(string key, string label, int depth, System.Action menu, System.Action select = null, bool selected = false)
+        /// <summary>見出し(開閉・クリックで選ぶ・ダブルクリックで名前を変える・右クリックでメニュー)。</summary>
+        bool Fold(string key, string label, int depth, System.Action menu, System.Action select = null, bool selected = false,
+            object renameKey = null, string name = null, System.Action<string> rename = null, string count = "")
         {
             var rect = GUILayoutUtility.GetRect(10, 20, GUILayout.ExpandWidth(true));
             rect.xMin += depth * 16;
@@ -476,9 +490,18 @@ namespace MonakaLabo.AVMP.Editor.Toggles
             var open = !_closed.Contains(key);
             var e = Event.current;
             var arrow = new Rect(rect.x, rect.y, 16, rect.height);
+            var textRect = new Rect(rect.x + 16, rect.y, rect.width - 16, rect.height);
+            if (renameKey != null && Equals(_renaming, renameKey))
+            {
+                EditorGUI.Foldout(arrow, open, GUIContent.none);
+                DrawRename(new Rect(textRect.x, textRect.y + 1, Mathf.Min(260, textRect.width), 18), rename);
+                if (open) _closed.Remove(key); else _closed.Add(key);
+                return open;
+            }
             if (e.type == EventType.MouseDown && rect.Contains(e.mousePosition) && e.button == 0)
             {
                 if (arrow.Contains(e.mousePosition) || select == null) open = !open;
+                else if (e.clickCount == 2 && rename != null) StartRename(renameKey, name);
                 else select();
                 e.Use();
                 Repaint();
@@ -491,10 +514,80 @@ namespace MonakaLabo.AVMP.Editor.Toggles
             if (e.type == EventType.Repaint)
             {
                 EditorStyles.foldout.Draw(arrow, false, false, open, false);
-                EditorStyles.boldLabel.Draw(new Rect(rect.x + 16, rect.y, rect.width - 16, rect.height), label, false, false, false, false);
+                EditorStyles.boldLabel.Draw(textRect, label + count, false, false, false, false);
             }
             if (open) _closed.Remove(key); else _closed.Add(key);
             return open;
+        }
+
+        // ----- 名前の変更(ダブルクリック) -----
+
+        object _renaming;
+        string _renameText;
+        bool _renameFocused;
+        const string RenameControl = "avmp-outfit-rename";
+
+        void StartRename(object key, string current)
+        {
+            _renaming = key;
+            _renameText = current;
+            _renameFocused = false;
+        }
+
+        void DrawRename(Rect rect, System.Action<string> commit)
+        {
+            var e = Event.current;
+            if (e.type == EventType.KeyDown && GUI.GetNameOfFocusedControl() == RenameControl)
+            {
+                if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter) { EndRename(commit); e.Use(); return; }
+                if (e.keyCode == KeyCode.Escape) { _renaming = null; e.Use(); Repaint(); return; }
+            }
+            GUI.SetNextControlName(RenameControl);
+            _renameText = GUI.TextField(rect, _renameText ?? "");
+            if (!_renameFocused)
+            {
+                GUI.FocusControl(RenameControl);
+                if (e.type == EventType.Repaint) _renameFocused = true;
+            }
+            else if (e.type == EventType.Repaint && GUI.GetNameOfFocusedControl() != RenameControl) EndRename(commit);
+            // ほかの所をクリックしたら決める
+            if (e.type == EventType.MouseDown && !rect.Contains(e.mousePosition)) EndRename(commit);
+        }
+
+        void EndRename(System.Action<string> commit)
+        {
+            var text = (_renameText ?? "").Trim();
+            _renaming = null;
+            GUI.FocusControl(null);
+            if (text.Length > 0) commit?.Invoke(text);
+            Repaint();
+        }
+
+        void RenameGroup(string old, string name)
+        {
+            if (name == old || _groups.Contains(name)) return;
+            foreach (var i in _items.Where(i => i.group == old)) i.group = name;
+            _groups[_groups.IndexOf(old)] = name;
+            if (_selGroup == old) _selGroup = name;
+            if (_closed.Remove("g:" + old)) _closed.Add("g:" + name);
+        }
+
+        // ----- カード -----
+
+        static bool Compact
+        {
+            get => EditorPrefs.GetBool("AVMP.OutfitMenu.Compact", true);
+            set => EditorPrefs.SetBool("AVMP.OutfitMenu.Compact", value);
+        }
+
+        /// <summary>カードの中で開いているオブジェクトグループ(見出しの開閉とは別)。</summary>
+        readonly HashSet<Item> _openCards = new HashSet<Item>();
+
+        float CardHeight(Card c)
+        {
+            var h = Compact ? 24f : CardH;
+            if (c.item != null && _openCards.Contains(c.item)) h += Mathf.Max(1, c.item.parts.Count) * 15 + 4;
+            return h;
         }
 
         void DrawGrid(List<Card> cards, int depth, Item inGroup = null)
@@ -509,9 +602,11 @@ namespace MonakaLabo.AVMP.Editor.Toggles
             var cols = Mathf.Max(1, (int)((width + Gap) / (CardW + Gap)));
             for (var i = 0; i < cards.Count; i += cols)
             {
-                var line = GUILayoutUtility.GetRect(width, CardH + Gap, GUILayout.ExpandWidth(true));
-                for (var c = 0; c < cols && i + c < cards.Count; c++)
-                    DrawCard(new Rect(line.x + indent + c * (CardW + Gap), line.y, CardW, CardH), cards[i + c], inGroup);
+                var lineCards = cards.Skip(i).Take(cols).ToList();
+                var height = lineCards.Max(CardHeight);
+                var line = GUILayoutUtility.GetRect(width, height + Gap, GUILayout.ExpandWidth(true));
+                for (var c = 0; c < lineCards.Count; c++)
+                    DrawCard(new Rect(line.x + indent + c * (CardW + Gap), line.y, CardW, CardHeight(lineCards[c])), lineCards[c], inGroup);
             }
         }
 
@@ -520,11 +615,12 @@ namespace MonakaLabo.AVMP.Editor.Toggles
             var e = Event.current;
             var row = card.row;
             var item = card.item;
+            var compact = Compact;
             var disabled = row != null && row.Direct;
             var dim = disabled || (row != null && row.item == null);
             var selected = item != null ? _selItem == item : _selRow == row && _selItem == null;
+            var baseH = compact ? 24f : CardH;
             var checkRect = new Rect(rect.x + 4, rect.y + 4, 16, 16);
-            var foldRect = new Rect(rect.x + 4, rect.yMax - 18, rect.width - 64, 16);
 
             if (e.type == EventType.Repaint)
             {
@@ -538,38 +634,69 @@ namespace MonakaLabo.AVMP.Editor.Toggles
             var old = GUI.color;
             if (dim) GUI.color = new Color(1, 1, 1, 0.5f);
 
-            // 画像
-            var objects = item != null ? item.parts.Select(r => r.part.gameObject) : new[] { row.part.gameObject };
-            var thumbRect = new Rect(rect.xMax - 60, rect.y + 6, 56, rect.height - 12);
-            if (e.type == EventType.Repaint)
+            // 画像(コンパクトモードでは出さない)
+            var thumbW = compact ? 0 : 60;
+            if (!compact && e.type == EventType.Repaint)
             {
+                var objects = item != null ? item.parts.Select(r => r.part.gameObject) : new[] { row.part.gameObject };
                 var tex = AvmpPartThumbnail.Get(objects);
-                if (tex != null) GUI.DrawTexture(thumbRect, tex, ScaleMode.ScaleToFit);
+                if (tex != null) GUI.DrawTexture(new Rect(rect.xMax - 60, rect.y + 6, 56, baseH - 12), tex, ScaleMode.ScaleToFit);
             }
 
-            // 名前とチェック
-            if (!disabled) card.Check = GUI.Toggle(checkRect, card.Check, GUIContent.none);
-            var name = item != null ? item.label : row.part.gameObject.name;
-            var nameStyle = new GUIStyle(EditorStyles.boldLabel) { wordWrap = true, clipping = TextClipping.Clip };
-            GUI.Label(new Rect(rect.x + (disabled ? 6 : 22), rect.y + 3, rect.width - (disabled ? 6 : 22) - 62, 34), new GUIContent(name, row != null ? AnimationUtility.CalculateTransformPath(row.part.gameObject.transform, _report.instance != null ? _report.instance.transform : null) : null), nameStyle);
-
-            // 下の行: オブジェクトグループは中の数、部分は状態
+            // 三角(オブジェクトグループのカード): カードの中に部分の名前を出す
+            var foldW = item != null ? 44 : 0;
+            Rect foldRect = compact
+                ? new Rect(rect.xMax - thumbW - foldW - 2, rect.y + 4, foldW, 16)
+                : new Rect(rect.x + 4, rect.y + baseH - 18, rect.width - thumbW - 8, 16);
             if (item != null)
             {
-                var key = "o:" + item.GetHashCode();
-                var open = !_closed.Contains(key);
-                if (GUI.Button(foldRect, $"{(open ? "▼" : "▶")} グループオブジェクト({item.parts.Count})", EditorStyles.miniLabel))
+                var open = _openCards.Contains(item);
+                var text = compact ? $"{(open ? "▼" : "▶")} {item.parts.Count}" : $"{(open ? "▼" : "▶")} グループオブジェクト({item.parts.Count})";
+                if (GUI.Button(foldRect, new GUIContent(text, "中の部分を表示します"), EditorStyles.miniLabel))
                 {
-                    if (open) _closed.Add(key); else _closed.Remove(key);
-                    _closed.Remove("#objects");
+                    if (open) _openCards.Remove(item); else _openCards.Add(item);
+                }
+                if (open)
+                {
+                    var y = rect.y + baseH;
+                    if (item.parts.Count == 0) GUI.Label(new Rect(rect.x + 22, y, rect.width - 26, 15), "(ありません)", EditorStyles.miniLabel);
+                    foreach (var r in item.parts)
+                    {
+                        GUI.Label(new Rect(rect.x + 22, y, rect.width - 26, 15), new GUIContent("・" + r.part.gameObject.name, PartPath(r)), EditorStyles.miniLabel);
+                        y += 15;
+                    }
                 }
             }
+
+            // チェックと名前(項目名。部分の名前はホバーで出す)
+            if (!disabled) card.Check = GUI.Toggle(checkRect, card.Check, GUIContent.none);
+            var nameX = rect.x + (disabled ? 6 : 22);
+            var nameRect = new Rect(nameX, rect.y + 3, rect.xMax - nameX - thumbW - (compact ? foldW + 4 : 2), compact ? 18 : 34);
+            var renameKey = (object)item ?? row?.item;
+            var ownLabel = item != null || (row.item != null && !row.item.isObjectGroup);
+            var name = item != null ? item.label : ownLabel ? row.item.label : row.part.gameObject.name;
+            var tooltip = item != null ? string.Join("\n", item.parts.Select(PartPath)) : PartPath(row);
+            if (ownLabel && renameKey != null && Equals(_renaming, renameKey) && (item != null || inGroup == null))
+            {
+                GUI.color = old;
+                DrawRename(new Rect(nameRect.x, nameRect.y, nameRect.width, 18), text => ((Item)renameKey).label = text);
+            }
             else
+            {
+                var nameStyle = new GUIStyle(EditorStyles.boldLabel) { wordWrap = !compact, clipping = TextClipping.Clip };
+                GUI.Label(nameRect, new GUIContent(name, tooltip), nameStyle);
+                if (ownLabel && e.type == EventType.MouseDown && e.button == 0 && e.clickCount == 2 && nameRect.Contains(e.mousePosition))
+                {
+                    StartRename(renameKey, name);
+                    e.Use();
+                    Repaint();
+                }
+            }
+            if (!compact && item == null)
             {
                 string state = null;
                 if (disabled) state = "出し入れ済み";
                 else if (row.item == null) state = "トグルを作らない";
-                else if (row.item.parts.Count > 0 && row.item.parts[0] == row && row.item.label != row.part.gameObject.name && !row.item.isObjectGroup) state = $"項目名: {row.item.label}";
                 if (state != null) GUI.Label(foldRect, state, EditorStyles.miniLabel);
             }
             GUI.color = old;
@@ -588,6 +715,11 @@ namespace MonakaLabo.AVMP.Editor.Toggles
                 e.Use();
             }
         }
+
+        string PartPath(Row r) =>
+            _report?.instance != null && r.part.gameObject.transform.IsChildOf(_report.instance.transform)
+                ? AnimationUtility.CalculateTransformPath(r.part.gameObject.transform, _report.instance.transform)
+                : r.part.gameObject.name;
 
         void Select(Row row = null, Item item = null, string group = null)
         {
@@ -730,13 +862,7 @@ namespace MonakaLabo.AVMP.Editor.Toggles
                     var g = _selGroup;
                     EditorGUILayout.LabelField($"排他グループ「{g}」", EditorStyles.boldLabel);
                     var renamed = EditorGUILayout.DelayedTextField("名前", g);
-                    if (!string.IsNullOrEmpty(renamed) && renamed != g && !_groups.Contains(renamed))
-                    {
-                        foreach (var i in _items.Where(i => i.group == g)) i.group = renamed;
-                        _groups[_groups.IndexOf(g)] = renamed;
-                        _selGroup = renamed;
-                        _closed.Remove("g:" + renamed);
-                    }
+                    if (!string.IsNullOrEmpty(renamed)) RenameGroup(g, renamed);
                     var members = Included().Where(i => i.group == _selGroup).ToList();
                     var names = new[] { "なし(全て非表示)" }.Concat(members.Select(i => i.label)).ToArray();
                     var current = members.FindIndex(i => i.defaultOn) + 1;
