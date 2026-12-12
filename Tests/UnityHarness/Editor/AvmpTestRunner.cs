@@ -1694,6 +1694,67 @@ static class AvmpTestRunner
                         $"toggle groups build: int mode syncs one int and the display layer reads it ({string.Join(", ", ip.Select(x => x.name + ":" + x.valueType))} / {iConds.Count})");
                     om.togglePackMode = AvmpTogglePackMode.Bits;
                 }
+                {
+                    // 一緒に出し入れ: Strap(出し入れの無い部分)を Jacket とまとめると、1 つのトグルで両方を出し入れする
+                    GameObject AddStrap(GameObject outfit)
+                    {
+                        var st = new GameObject("Strap");
+                        st.transform.SetParent(outfit.transform, false);
+                        st.AddComponent<SkinnedMeshRenderer>().sharedMesh = MakeMesh("Strap");
+                        return st;
+                    }
+                    GameObject OutfitWithStrap(GameObject go)
+                    {
+                        var o = MakeOutfit(go);
+                        AddStrap(o.name == "TestOutfit" ? o : go.transform.Find("TestOutfit").gameObject);
+                        return o;
+                    }
+                    var aStrap = AddStrap(oOutfit);
+                    tf.menuOrders.Clear();
+                    om.toggles.Clear();
+                    var lf = ScriptableObject.CreateInstance<AvatarFamily>();
+                    lf.modules.Add(om);
+                    lf.variants.Add(new AvmpVariant { id = "l", modules = { om } });
+                    var lWin = MonakaLabo.AVMP.Editor.Toggles.AvmpOutfitMenuWindow.Open(lf, om, lf.variants[0]);
+                    try
+                    {
+                        lWin.Load(MonakaLabo.AVMP.Editor.Toggles.AvmpOutfitAnalyzer.Analyze(aAvatar, oOutfit, om));
+                        lWin.SetDraftLink("Strap", "Jacket");
+                        var lRepaint = typeof(EditorWindow).GetMethod("RepaintImmediately", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                        var lOk = true;
+                        foreach (MonakaLabo.AVMP.Editor.Toggles.AvmpOutfitMenuWindow.Step st in System.Enum.GetValues(typeof(MonakaLabo.AVMP.Editor.Toggles.AvmpOutfitMenuWindow.Step)))
+                        {
+                            lWin.step = st;
+                            var before = MonakaLabo.AVMP.Editor.Toggles.AvmpOutfitMenuWindow.CompletedGuiCount;
+                            lRepaint?.Invoke(lWin, null);
+                            lOk &= MonakaLabo.AVMP.Editor.Toggles.AvmpOutfitMenuWindow.CompletedGuiCount > before;
+                        }
+                        Check(lOk, "outfit menu window: draws every step with linked parts");
+                        lWin.Save();
+                    }
+                    finally { lWin.Close(); Object.DestroyImmediate(lf); }
+                    var lj = om.toggles.FirstOrDefault(x => x.partPath == "Jacket");
+                    Check(lj != null && lj.extraParts.SequenceEqual(new[] { "Strap" }) && !om.toggles.Any(x => x.partPath == "Strap"),
+                        $"link parts: Strap is saved as part of the Jacket toggle ({string.Join(", ", om.toggles.Select(x => x.partPath + "+" + string.Join("+", x.extraParts)))})");
+                    var lRep = MonakaLabo.AVMP.Editor.Toggles.AvmpOutfitAnalyzer.Analyze(aAvatar, oOutfit, om);
+                    Check(lRep.parts.First(x => x.partPath == "Strap").toggle == lj, "link parts: the analyzer sees Strap as handled by the Jacket toggle");
+                    var lBuilt = BuildAvatar(tf, "t", created, MakeMenu(("Other", "OtherParam")), go => OutfitWithStrap(go));
+                    var lSub = lBuilt.expressionsMenu.controls.FirstOrDefault(c => c.name == "衣装")?.subMenu?.controls.FirstOrDefault(c => c.name == "TestOutfit")?.subMenu;
+                    var lFx = lBuilt.baseAnimationLayers.First(l => l.type == VRCAvatarDescriptor.AnimLayerType.FX).animatorController as AnimatorController;
+                    var lBind = lFx == null ? new List<string>() : lFx.animationClips.SelectMany(AnimationUtility.GetCurveBindings).Select(b => b.path + ":" + b.propertyName).Distinct().ToList();
+                    Check(lSub != null && lSub.controls.Count(c => c.name == "Jacket") == 1 && !lSub.controls.Any(c => c.name == "Strap")
+                          && lBind.Contains("TestOutfit/Jacket:m_IsActive") && lBind.Contains("TestOutfit/Strap:m_IsActive"),
+                        $"link parts build: one menu item toggles both parts ({string.Join(", ", lSub?.controls.Select(c => c.name) ?? new string[0])} / {string.Join(", ", lBind.Where(b => b.Contains("TestOutfit")))})");
+                    // 排他の組の項目にまとめても、両方を出し入れする
+                    lj.group = "Top";
+                    var lgBuilt = BuildAvatar(tf, "t", created, MakeMenu(("Other", "OtherParam")), go => OutfitWithStrap(go));
+                    var lgFx = lgBuilt.baseAnimationLayers.First(l => l.type == VRCAvatarDescriptor.AnimLayerType.FX).animatorController as AnimatorController;
+                    var lgClip = lgFx?.layers.FirstOrDefault(l => l.name == "AVMP TestOutfit #0")?.stateMachine.states.Select(x => x.state.motion).OfType<AnimationClip>().FirstOrDefault(c => c.name.EndsWith(" 1"));
+                    float LVal(string path) => lgClip == null ? -1 : AnimationUtility.GetEditorCurve(lgClip, EditorCurveBinding.FloatCurve(path, typeof(GameObject), "m_IsActive"))?.Evaluate(0) ?? -1;
+                    Check(LVal("TestOutfit/Jacket") == 1 && LVal("TestOutfit/Strap") == 1, "link parts build: a grouped item shows all of its parts");
+                    Object.DestroyImmediate(aStrap);
+                    om.toggles.Clear();
+                }
                 foreach (var o in new Object[] { tf, om }) Object.DestroyImmediate(o);
             }
 

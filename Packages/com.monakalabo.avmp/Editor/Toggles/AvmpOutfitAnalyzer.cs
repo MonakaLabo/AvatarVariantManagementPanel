@@ -202,7 +202,7 @@ namespace MonakaLabo.AVMP.Editor.Toggles
                         break;
                     }
                 }
-                r.toggle = module?.toggles.FirstOrDefault(x => (x.partPath ?? "") == r.partPath);
+                r.toggle = module?.toggles.FirstOrDefault(x => x.AllParts().Contains(r.partPath));
                 if (r.toggle != null && r.control != AvmpPartControl.Direct) r.control = AvmpPartControl.Generated;
 
                 foreach (var sc in shapeChangers)

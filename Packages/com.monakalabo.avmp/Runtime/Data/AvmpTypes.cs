@@ -155,6 +155,17 @@ namespace MonakaLabo.AVMP
         public string menuPath;
         [Tooltip("表示している間に書き込む BlendShape(Shrink など)")]
         public List<AvmpToggleShape> shapes = new List<AvmpToggleShape>();
+
+        [Tooltip("一緒に出し入れするほかの部分(Module のインスタンスからの相対パス)")]
+        public List<string> extraParts = new List<string>();
+
+        /// <summary>このトグルで出し入れする部分(partPath と extraParts)。</summary>
+        public IEnumerable<string> AllParts()
+        {
+            yield return partPath ?? "";
+            if (extraParts == null) yield break;
+            foreach (var p in extraParts) yield return p ?? "";
+        }
     }
 
     /// <summary>排他の組の同期のしかた。</summary>

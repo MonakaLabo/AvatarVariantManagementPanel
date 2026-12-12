@@ -39,11 +39,11 @@ namespace MonakaLabo.AVMP.Editor.Toggles
             {
                 // 排他の組のトグルは、まとめて FX で作る
                 if (!string.IsNullOrEmpty(t.group) || string.IsNullOrEmpty(t.parameter)) continue;
-                var part = string.IsNullOrEmpty(t.partPath) ? instance.transform : instance.transform.Find(t.partPath);
                 // 無効にした子 Module の部分は、ビルドで取り除いてあるので飛ばす
-                if (part == null) continue;
+                var parts = Resolve(instance, t);
+                if (parts.Count == 0) continue;
 
-                var label = string.IsNullOrEmpty(t.label) ? part.name : t.label;
+                var label = string.IsNullOrEmpty(t.label) ? parts[0].name : t.label;
                 var go = new GameObject(label);
                 var mi = go.AddComponent<ModularAvatarMenuItem>();
                 mi.Control = new VRCExpressionsMenu.Control
@@ -59,8 +59,8 @@ namespace MonakaLabo.AVMP.Editor.Toggles
                 mi.isDefault = t.defaultOn;
 
                 var ot = go.AddComponent<ModularAvatarObjectToggle>();
-                ot.Objects = new List<ToggledObject> { new ToggledObject { Object = Ref(part.gameObject), Active = true } };
-                part.gameObject.SetActive(false);
+                ot.Objects = parts.Select(x => new ToggledObject { Object = Ref(x.gameObject), Active = true }).ToList();
+                foreach (var x in parts) x.gameObject.SetActive(false);
 
                 var shapes = new List<ChangedShape>();
                 foreach (var s in t.shapes.Where(s => !string.IsNullOrEmpty(s.shapeName)))
@@ -73,7 +73,7 @@ namespace MonakaLabo.AVMP.Editor.Toggles
                     }
                     shapes.Add(new ChangedShape { Object = Ref(r.gameObject), ShapeName = s.shapeName, ChangeType = ShapeChangeType.Set, Value = s.value });
                     // 衣装のほかの場所の Shape Changer が同じ BlendShape を書き込んでいれば、このトグルに任せる(部分を消したときに戻るように)
-                    if (instance != _avatarRoot) TakeOver(instance, part, r.gameObject, s.shapeName);
+                    if (instance != _avatarRoot) TakeOver(instance, parts, r.gameObject, s.shapeName);
                 }
                 if (shapes.Count > 0)
                 {
@@ -100,14 +100,14 @@ namespace MonakaLabo.AVMP.Editor.Toggles
             holder.transform.SetParent(_avatarRoot.transform, false);
 
             // 部分(見つからない物は、無効にした子 Module の部分なので飛ばす)と、書き込む BlendShape
-            var parts = new Dictionary<AvmpGeneratedToggle, Transform>();
+            var parts = new Dictionary<AvmpGeneratedToggle, List<Transform>>();
             var shapes = new Dictionary<AvmpGeneratedToggle, List<AvmpToggleShape>>();
             foreach (var t in groups.SelectMany(g => g.members))
             {
-                var part = string.IsNullOrEmpty(t.partPath) ? instance.transform : instance.transform.Find(t.partPath);
-                parts[t] = part;
+                var tParts = Resolve(instance, t);
+                parts[t] = tParts;
                 var list = new List<AvmpToggleShape>();
-                if (part != null)
+                if (tParts.Count > 0)
                 {
                     foreach (var sh in t.shapes.Where(x => !string.IsNullOrEmpty(x.shapeName)))
                     {
@@ -118,10 +118,10 @@ namespace MonakaLabo.AVMP.Editor.Toggles
                             continue;
                         }
                         list.Add(sh);
-                        if (instance != _avatarRoot) TakeOver(instance, part, r.gameObject, sh.shapeName);
+                        if (instance != _avatarRoot) TakeOver(instance, tParts, r.gameObject, sh.shapeName);
                     }
                     // 部分の Shape Changer(部分と連動する Shrink)も、FX で書き込む(部分の表示を FX で動かすため)
-                    foreach (var sc in part.GetComponentsInChildren<ModularAvatarShapeChanger>(true))
+                    foreach (var sc in tParts.SelectMany(x => x.GetComponentsInChildren<ModularAvatarShapeChanger>(true)))
                     {
                         foreach (var cs in sc.Shapes.Where(x => x.ChangeType == ShapeChangeType.Set))
                         {
@@ -191,7 +191,7 @@ namespace MonakaLabo.AVMP.Editor.Toggles
             // 部分の最初の表示
             foreach (var g in groups)
                 for (var j = 0; j < g.members.Count; j++)
-                    if (parts[g.members[j]] != null) parts[g.members[j]].gameObject.SetActive(g.DefaultIndex == j + 1);
+                    foreach (var x in parts[g.members[j]]) x.gameObject.SetActive(g.DefaultIndex == j + 1);
 
             // Menu: 組の項目は、組の int に自分の番号を入れる
             foreach (var g in groups)
@@ -199,8 +199,8 @@ namespace MonakaLabo.AVMP.Editor.Toggles
                 for (var j = 0; j < g.members.Count; j++)
                 {
                     var t = g.members[j];
-                    if (parts[t] == null) continue;
-                    var label = string.IsNullOrEmpty(t.label) ? parts[t].name : t.label;
+                    if (parts[t].Count == 0) continue;
+                    var label = string.IsNullOrEmpty(t.label) ? parts[t][0].name : t.label;
                     var go = new GameObject(label);
                     var mi = go.AddComponent<ModularAvatarMenuItem>();
                     mi.Control = new VRCExpressionsMenu.Control
@@ -262,7 +262,7 @@ namespace MonakaLabo.AVMP.Editor.Toggles
 
         /// <summary>全員の側: 番号の同期 bool(か同期 int) → 部分の表示と BlendShape。</summary>
         void AddDecoder(AnimatorController ac, AvmpTogglePack pack, string name,
-            Dictionary<AvmpGeneratedToggle, Transform> parts, Dictionary<AvmpGeneratedToggle, List<AvmpToggleShape>> shapes)
+            Dictionary<AvmpGeneratedToggle, List<Transform>> parts, Dictionary<AvmpGeneratedToggle, List<AvmpToggleShape>> shapes)
         {
             var sm = NewLayer(ac, name);
             // BlendShape の「表示していない時」の値は、今の値
@@ -284,10 +284,10 @@ namespace MonakaLabo.AVMP.Editor.Toggles
                     var g = pack.groups[i];
                     for (var j = 0; j < g.members.Count; j++)
                     {
-                        var part = parts[g.members[j]];
-                        if (part == null) continue;
+                        var mParts = parts[g.members[j]];
+                        if (mParts.Count == 0) continue;
                         var on = digits[i] == j + 1;
-                        Curve(clip, part.gameObject, typeof(GameObject), "m_IsActive", on ? 1 : 0);
+                        foreach (var x in mParts) Curve(clip, x.gameObject, typeof(GameObject), "m_IsActive", on ? 1 : 0);
                         if (!on) continue;
                         foreach (var sh in shapes[g.members[j]]) values[(sh.rendererPath, sh.shapeName)] = sh.value;
                     }
@@ -315,11 +315,16 @@ namespace MonakaLabo.AVMP.Editor.Toggles
         }
 
         /// <summary>部分の外にある Shape Changer から、同じ BlendShape の Set を外す。</summary>
-        static void TakeOver(GameObject instance, Transform part, GameObject renderer, string shapeName)
+        /// <summary>トグルの部分(見つからない物は飛ばす。同じ物は 1 つに)。</summary>
+        static List<Transform> Resolve(GameObject instance, AvmpGeneratedToggle t) =>
+            t.AllParts().Select(p => string.IsNullOrEmpty(p) ? instance.transform : instance.transform.Find(p))
+                .Where(x => x != null).Distinct().ToList();
+
+        static void TakeOver(GameObject instance, List<Transform> parts, GameObject renderer, string shapeName)
         {
             foreach (var sc in instance.GetComponentsInChildren<ModularAvatarShapeChanger>(true))
             {
-                if (sc.transform == part || sc.transform.IsChildOf(part)) continue;
+                if (parts.Any(part => sc.transform == part || sc.transform.IsChildOf(part))) continue;
                 sc.Shapes = sc.Shapes.Where(s => !(s.ChangeType == ShapeChangeType.Set && s.ShapeName == shapeName && s.Object?.Get(sc) == renderer)).ToList();
             }
         }

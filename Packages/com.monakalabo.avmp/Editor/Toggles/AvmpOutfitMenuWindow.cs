@@ -38,6 +38,8 @@ namespace MonakaLabo.AVMP.Editor.Toggles
             public bool synced;
             /// <summary>排他の組の名前(空なら組にしない)。</summary>
             public string group = "";
+            /// <summary>一緒に出し入れする先(この行は、その項目の部分として出し入れする)。</summary>
+            public Row linkTo;
             public readonly List<AvmpToggleShape> shapes = new List<AvmpToggleShape>();
         }
 
@@ -98,11 +100,45 @@ namespace MonakaLabo.AVMP.Editor.Toggles
                     synced = p.toggle?.synced ?? true,
                     group = p.toggle?.group ?? "",
                 };
-                if (p.toggle != null) row.shapes.AddRange(p.toggle.shapes.Select(Clone));
+                var follower = p.toggle != null && (p.toggle.partPath ?? "") != p.partPath;
+                if (p.toggle != null) { if (!follower) row.shapes.AddRange(p.toggle.shapes.Select(Clone)); }
                 else row.shapes.AddRange(p.shapeCandidates.Where(c => NameMatches(p.gameObject.name, c.shapeName)).Select(Clone));
                 _rows.Add(row);
             }
+            // 一緒に出し入れする部分は、まとめ先の行につなぐ
+            foreach (var row in _rows.Where(x => x.part.toggle != null && (x.part.toggle.partPath ?? "") != x.part.partPath))
+                row.linkTo = _rows.FirstOrDefault(x => x.part.partPath == (row.part.toggle.partPath ?? ""));
         }
+
+        /// <summary>部分を、ほかの部分と一緒に出し入れする(撮影・テスト用)。</summary>
+        public void SetDraftLink(string partName, string leaderName)
+        {
+            var row = _rows.FirstOrDefault(x => x.part.gameObject.name == partName);
+            var leader = _rows.FirstOrDefault(x => x.part.gameObject.name == leaderName);
+            if (row == null || leader == null || row == leader || row.part.control == AvmpPartControl.Direct) return;
+            row.include = leader.include = true;
+            Link(row, leader);
+        }
+
+        /// <summary>行を、まとめ先の項目につなぐ(つながっていた行と BlendShape も、まとめ先へ移す)。</summary>
+        void Link(Row row, Row leader)
+        {
+            if (leader != null)
+            {
+                foreach (var f in _rows.Where(x => x.linkTo == row)) f.linkTo = leader;
+                foreach (var sh in row.shapes.Where(sh => !leader.shapes.Any(x => x.rendererPath == sh.rendererPath && x.shapeName == sh.shapeName)))
+                    leader.shapes.Add(sh);
+                row.shapes.Clear();
+            }
+            row.linkTo = leader;
+        }
+
+        /// <summary>行の、有効なまとめ先(まとめ先が選ばれていなければ null)。</summary>
+        Row Leader(Row r) =>
+            r.linkTo != null && r.linkTo != r && r.linkTo.include && r.linkTo.part.control != AvmpPartControl.Direct && r.linkTo.linkTo == null ? r.linkTo : null;
+
+        /// <summary>この項目と一緒に出し入れする行。</summary>
+        IEnumerable<Row> Followers(Row r) => _rows.Where(x => x.include && x.part.control != AvmpPartControl.Direct && Leader(x) == r);
 
         /// <summary>部分を排他の組に入れる(撮影・テスト用)。</summary>
         public void SetDraftGroup(string partName, string group)
@@ -276,8 +312,14 @@ namespace MonakaLabo.AVMP.Editor.Toggles
                     }
                     if (!r.include || r.part.control == AvmpPartControl.Direct) continue;
                     EditorGUI.indentLevel++;
+                    DrawLink(r);
+                    if (Leader(r) != null)
+                    {
+                        EditorGUI.indentLevel--;
+                        continue;
+                    }
                     r.label = EditorGUILayout.TextField("項目名", r.label);
-                    r.group = EditorGUILayout.TextField(new GUIContent("排他の組", "同じ名前を入れた部分は、どれか 1 つだけを表示します(持ち方違いの同じバッグなど)。空欄なら単独のトグルです。"), r.group ?? "");
+                    DrawGroup(r);
                     var grouped = !string.IsNullOrEmpty(r.group);
                     r.defaultOn = EditorGUILayout.Toggle(grouped ? "最初に表示する項目" : "最初は表示", r.defaultOn);
                     if (!grouped) r.parameter = EditorGUILayout.TextField("パラメータ", r.parameter);
@@ -289,10 +331,58 @@ namespace MonakaLabo.AVMP.Editor.Toggles
             DrawBits();
         }
 
+        /// <summary>「一緒に出し入れ」: ほかの項目を選ぶと、この部分はその項目と一緒に出し入れする。</summary>
+        void DrawLink(Row r)
+        {
+            var followers = Followers(r).ToList();
+            if (followers.Count > 0)
+            {
+                EditorGUILayout.LabelField("一緒に出し入れ", string.Join(", ", followers.Select(f => f.part.gameObject.name)));
+                return;
+            }
+            var leaders = Included().Where(x => x != r).ToList();
+            var names = new[] { "なし(単独の項目)" }.Concat(leaders.Select(x => x.label == x.part.gameObject.name ? x.label : $"{x.label}({x.part.gameObject.name})")).ToArray();
+            var current = Leader(r) == null ? 0 : leaders.IndexOf(Leader(r)) + 1;
+            var next = EditorGUILayout.Popup(new GUIContent("一緒に出し入れ", "ほかの項目を選ぶと、この部分はその項目と一緒に出し入れします(別の Object を 1 つのトグルで動かす)。"), current, names);
+            if (next != current) Link(r, next == 0 ? null : leaders[next - 1]);
+        }
+
+        /// <summary>「排他の組」: なし / 今ある組 / 新しい組 から選ぶ。組を選んでいれば、組の名前を変えられる。</summary>
+        void DrawGroup(Row r)
+        {
+            var existing = Included().Select(x => x.group).Where(g => !string.IsNullOrEmpty(g)).Distinct().ToList();
+            var names = new List<string> { "なし(単独のトグル)" };
+            names.AddRange(existing.Select(g => $"「{g}」({Included().Count(x => x.group == g)} 個)"));
+            names.Add("新しい組を作る");
+            var current = string.IsNullOrEmpty(r.group) ? 0 : existing.IndexOf(r.group) + 1;
+            var next = EditorGUILayout.Popup(new GUIContent("排他の組", "同じ組の項目は、どれか 1 つだけを表示します(持ち方違いの同じバッグなど)。"), current, names.ToArray());
+            if (next != current)
+            {
+                if (next == 0) r.group = "";
+                else if (next <= existing.Count) r.group = existing[next - 1];
+                else
+                {
+                    var n = 1;
+                    while (existing.Contains($"組{n}")) n++;
+                    r.group = $"組{n}";
+                }
+            }
+            if (string.IsNullOrEmpty(r.group)) return;
+            EditorGUI.indentLevel++;
+            var renamed = EditorGUILayout.DelayedTextField("組の名前", r.group);
+            if (!string.IsNullOrEmpty(renamed) && renamed != r.group && !existing.Contains(renamed))
+            {
+                var old = r.group;
+                foreach (var x in _rows.Where(x => x.group == old)) x.group = renamed;
+            }
+            EditorGUI.indentLevel--;
+        }
+
         /// <summary>下書きのトグル(保存する形)。</summary>
         List<AvmpGeneratedToggle> Draft() => Included().Select(r => new AvmpGeneratedToggle
         {
             partPath = r.part.partPath,
+            extraParts = Followers(r).Select(f => f.part.partPath).ToList(),
             label = r.label,
             parameter = r.parameter,
             defaultOn = r.defaultOn,
@@ -335,7 +425,8 @@ namespace MonakaLabo.AVMP.Editor.Toggles
             AvmpGui.Callout(AvmpCalloutKind.Note, string.Join("\n", lines));
         }
 
-        IEnumerable<Row> Included() => _rows.Where(r => r.include && r.part.control != AvmpPartControl.Direct);
+        /// <summary>トグルにする項目(ほかの項目と一緒に出し入れする行は除く)。</summary>
+        IEnumerable<Row> Included() => _rows.Where(r => r.include && r.part.control != AvmpPartControl.Direct && Leader(r) == null);
 
         // ======================= 3. 詰め方 =======================
 
@@ -392,9 +483,11 @@ namespace MonakaLabo.AVMP.Editor.Toggles
                 using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
                 {
                     EditorGUILayout.LabelField(r.label, EditorStyles.boldLabel);
-                    if (r.part.linkedShapes.Count > 0)
-                        EditorGUILayout.LabelField("連動済み(部分の Shape Changer): " + string.Join(", ", r.part.linkedShapes.Select(s => s.shapeName)), EditorStyles.miniLabel);
-                    var options = r.part.shapeCandidates.Concat(r.shapes).Concat(_showActiveShapes ? _report.activeShapes : Enumerable.Empty<AvmpToggleShape>())
+                    var members = new[] { r }.Concat(Followers(r)).ToList();
+                    var linked = members.SelectMany(m => m.part.linkedShapes).ToList();
+                    if (linked.Count > 0)
+                        EditorGUILayout.LabelField("連動済み(部分の Shape Changer): " + string.Join(", ", linked.Select(s => s.shapeName).Distinct()), EditorStyles.miniLabel);
+                    var options = members.SelectMany(m => m.part.shapeCandidates).Concat(r.shapes).Concat(_showActiveShapes ? _report.activeShapes : Enumerable.Empty<AvmpToggleShape>())
                         .GroupBy(s => (s.rendererPath, s.shapeName)).Select(g => g.First()).ToList();
                     if (options.Count == 0) EditorGUILayout.LabelField("(候補がありません)", EditorStyles.miniLabel);
                     foreach (var o in options)
@@ -427,6 +520,8 @@ namespace MonakaLabo.AVMP.Editor.Toggles
             {
                 var shapes = r.shapes.Count > 0 ? $" / Shrink: {string.Join(", ", r.shapes.Select(s => s.shapeName))}" : "";
                 if (!string.IsNullOrEmpty(r.group)) shapes += $" / 排他の組「{r.group}」";
+                var with = Followers(r).Select(f => f.part.gameObject.name).ToList();
+                if (with.Count > 0) shapes += $" / 一緒に出し入れ: {string.Join(", ", with)}";
                 EditorGUILayout.LabelField($"・{(string.IsNullOrEmpty(_menuPath) ? "" : _menuPath + "/")}{r.label}({(r.defaultOn ? "最初は表示" : "最初は非表示")}{shapes})", EditorStyles.wordWrappedLabel);
             }
             DrawBits();
