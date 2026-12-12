@@ -103,6 +103,22 @@ namespace MonakaLabo.AVMP.Editor.Build
                 if (moved) SetControls(target, list);
             }
 
+            // 衣装メニューウィザードで作った Sub Menu が、項目を移して空になったら消す(深い階層から)
+            var generated = family.ResolveModules(variant).SelectMany(m => m.toggles).Select(t => t.menuPath ?? "").Where(p => p.Length > 0)
+                .SelectMany(p => { var seg = p.Split('/'); return Enumerable.Range(1, seg.Length).Select(i => string.Join("/", seg.Take(i))); })
+                .Distinct().OrderByDescending(p => p.Split('/').Length).ToList();
+            foreach (var path in generated)
+            {
+                var menu = OwnPath(desc, path);
+                if (menu == null || AvmpMenuContent.Controls(menu).Count > 0) continue;
+                var cut = path.LastIndexOf('/');
+                var parent = OwnPath(desc, cut < 0 ? "" : path.Substring(0, cut));
+                if (parent == null) continue;
+                var name = cut < 0 ? path : path.Substring(cut + 1);
+                var plist = AvmpMenuContent.Controls(parent);
+                if (plist.RemoveAll(c => c.type == VRCExpressionsMenu.Control.ControlType.SubMenu && c.name == name && c.subMenu == menu) > 0) SetControls(parent, plist);
+            }
+
             foreach (var (order, target) in targets)
             {
                 var list = AvmpMenuContent.Controls(target);

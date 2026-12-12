@@ -2,7 +2,10 @@ using System.Collections.Generic;
 using System.Linq;
 using MonakaLabo.AVMP.Editor.Build;
 using nadena.dev.modular_avatar.core;
+using UnityEditor;
+using UnityEditor.Animations;
 using UnityEngine;
+using VRC.SDKBase;
 using VRC.SDK3.Avatars.Components;
 using VRC.SDK3.Avatars.ScriptableObjects;
 
@@ -34,7 +37,8 @@ namespace MonakaLabo.AVMP.Editor.Toggles
             if (module == null || instance == null || module.toggles == null) return;
             foreach (var t in module.toggles)
             {
-                if (string.IsNullOrEmpty(t.parameter)) continue;
+                // 排他の組のトグルは、まとめて FX で作る
+                if (!string.IsNullOrEmpty(t.group) || string.IsNullOrEmpty(t.parameter)) continue;
                 var part = string.IsNullOrEmpty(t.partPath) ? instance.transform : instance.transform.Find(t.partPath);
                 // 無効にした子 Module の部分は、ビルドで取り除いてあるので飛ばす
                 if (part == null) continue;
@@ -78,6 +82,236 @@ namespace MonakaLabo.AVMP.Editor.Toggles
                 }
                 _items.Add((t.menuPath ?? "", go));
             }
+            AddGroups(module, instance);
+        }
+
+        /// <summary>
+        /// 排他の組を作る。Menu は組ごとの同期しない int(何番目を表示するか)を操作し、
+        /// FX の変換レイヤー(本人の側だけ)がその int を、詰めた番号の同期 bool に書き換える。
+        /// FX の表示レイヤー(全員の側)は同期 bool の番号から、どの部分を表示するかと BlendShape を決める。
+        /// </summary>
+        void AddGroups(AvatarModule module, GameObject instance)
+        {
+            var groups = AvmpTogglePacking.Groups(module);
+            if (groups.Count == 0) return;
+            var packs = AvmpTogglePacking.Pack(module, groups);
+
+            var holder = new GameObject($"AVMP_Groups_{module.name}");
+            holder.transform.SetParent(_avatarRoot.transform, false);
+
+            // 部分(見つからない物は、無効にした子 Module の部分なので飛ばす)と、書き込む BlendShape
+            var parts = new Dictionary<AvmpGeneratedToggle, Transform>();
+            var shapes = new Dictionary<AvmpGeneratedToggle, List<AvmpToggleShape>>();
+            foreach (var t in groups.SelectMany(g => g.members))
+            {
+                var part = string.IsNullOrEmpty(t.partPath) ? instance.transform : instance.transform.Find(t.partPath);
+                parts[t] = part;
+                var list = new List<AvmpToggleShape>();
+                if (part != null)
+                {
+                    foreach (var sh in t.shapes.Where(x => !string.IsNullOrEmpty(x.shapeName)))
+                    {
+                        var r = string.IsNullOrEmpty(sh.rendererPath) ? null : _avatarRoot.transform.Find(sh.rendererPath);
+                        if (r == null)
+                        {
+                            Warn($"Module '{module.name}' のトグル '{t.label}' の BlendShape の対象 '{sh.rendererPath}' が見つかりません");
+                            continue;
+                        }
+                        list.Add(sh);
+                        if (instance != _avatarRoot) TakeOver(instance, part, r.gameObject, sh.shapeName);
+                    }
+                    // 部分の Shape Changer(部分と連動する Shrink)も、FX で書き込む(部分の表示を FX で動かすため)
+                    foreach (var sc in part.GetComponentsInChildren<ModularAvatarShapeChanger>(true))
+                    {
+                        foreach (var cs in sc.Shapes.Where(x => x.ChangeType == ShapeChangeType.Set))
+                        {
+                            var r = cs.Object?.Get(sc);
+                            if (r == null) continue;
+                            var rp = AvmpOutfitAnalyzer.PathFrom(_avatarRoot, r);
+                            if (!list.Any(x => x.rendererPath == rp && x.shapeName == cs.ShapeName))
+                                list.Add(new AvmpToggleShape { rendererPath = rp, shapeName = cs.ShapeName, value = cs.Value });
+                        }
+                        sc.Shapes = sc.Shapes.Where(x => x.ChangeType != ShapeChangeType.Set).ToList();
+                    }
+                }
+                shapes[t] = list;
+            }
+
+            // パラメータ
+            var maParams = holder.AddComponent<ModularAvatarParameters>();
+            maParams.parameters = new List<ParameterConfig>();
+            foreach (var g in groups)
+            {
+                maParams.parameters.Add(new ParameterConfig
+                {
+                    nameOrPrefix = g.localParameter, syncType = ParameterSyncType.Int, localOnly = true,
+                    defaultValue = g.DefaultIndex, hasExplicitDefaultValue = true, saved = g.members.Any(m => m.saved),
+                });
+            }
+            foreach (var p in packs)
+            {
+                if (p.UsesInt)
+                {
+                    maParams.parameters.Add(new ParameterConfig
+                    {
+                        nameOrPrefix = p.intParameter, syncType = ParameterSyncType.Int, localOnly = false,
+                        defaultValue = p.DefaultCode, hasExplicitDefaultValue = true, saved = false,
+                    });
+                    continue;
+                }
+                for (var k = 0; k < p.bits.Count; k++)
+                {
+                    maParams.parameters.Add(new ParameterConfig
+                    {
+                        nameOrPrefix = p.bits[k], syncType = ParameterSyncType.Bool, localOnly = false,
+                        defaultValue = (p.DefaultCode >> k) & 1, hasExplicitDefaultValue = true, saved = false,
+                    });
+                }
+            }
+
+            // FX
+            var ac = new AnimatorController { name = $"AVMP_Groups_{module.name}" };
+            ac.AddParameter("IsLocal", AnimatorControllerParameterType.Bool);
+            foreach (var g in groups) ac.AddParameter(g.localParameter, AnimatorControllerParameterType.Int);
+            foreach (var b in packs.SelectMany(p => p.bits)) ac.AddParameter(b, AnimatorControllerParameterType.Bool);
+            foreach (var p in packs.Where(p => p.UsesInt)) ac.AddParameter(p.intParameter, AnimatorControllerParameterType.Int);
+            for (var i = 0; i < packs.Count; i++)
+            {
+                AddEncoder(ac, packs[i], $"AVMP {module.name} #{i} Encode");
+                AddDecoder(ac, packs[i], $"AVMP {module.name} #{i}", parts, shapes);
+            }
+            var merge = new GameObject("FX");
+            merge.transform.SetParent(holder.transform, false);
+            var ma = merge.AddComponent<ModularAvatarMergeAnimator>();
+            ma.animator = ac;
+            ma.layerType = VRCAvatarDescriptor.AnimLayerType.FX;
+            ma.pathMode = MergeAnimatorPathMode.Absolute;
+            ma.matchAvatarWriteDefaults = false;
+
+            // 部分の最初の表示
+            foreach (var g in groups)
+                for (var j = 0; j < g.members.Count; j++)
+                    if (parts[g.members[j]] != null) parts[g.members[j]].gameObject.SetActive(g.DefaultIndex == j + 1);
+
+            // Menu: 組の項目は、組の int に自分の番号を入れる
+            foreach (var g in groups)
+            {
+                for (var j = 0; j < g.members.Count; j++)
+                {
+                    var t = g.members[j];
+                    if (parts[t] == null) continue;
+                    var label = string.IsNullOrEmpty(t.label) ? parts[t].name : t.label;
+                    var go = new GameObject(label);
+                    var mi = go.AddComponent<ModularAvatarMenuItem>();
+                    mi.Control = new VRCExpressionsMenu.Control
+                    {
+                        name = label,
+                        type = VRCExpressionsMenu.Control.ControlType.Toggle,
+                        parameter = new VRCExpressionsMenu.Control.Parameter { name = g.localParameter },
+                        value = j + 1,
+                    };
+                    mi.label = label;
+                    mi.isSynced = false;
+                    mi.isSaved = t.saved;
+                    _items.Add((t.menuPath ?? "", go));
+                }
+            }
+        }
+
+        static AnimatorStateMachine NewLayer(AnimatorController ac, string name)
+        {
+            var sm = new AnimatorStateMachine { name = name, hideFlags = HideFlags.HideInHierarchy };
+            ac.AddLayer(new AnimatorControllerLayer { name = name, stateMachine = sm, defaultWeight = 1 });
+            return sm;
+        }
+
+        static AnimatorStateTransition Any(AnimatorStateMachine sm, AnimatorState to)
+        {
+            var tr = sm.AddAnyStateTransition(to);
+            tr.hasExitTime = false;
+            tr.duration = 0;
+            tr.canTransitionToSelf = false;
+            return tr;
+        }
+
+        /// <summary>本人の側だけ: 組の int の組み合わせ → 番号の同期 bool(か同期 int)。</summary>
+        static void AddEncoder(AnimatorController ac, AvmpTogglePack pack, string name)
+        {
+            var sm = NewLayer(ac, name);
+            var idle = sm.AddState("Idle");
+            idle.writeDefaultValues = false;
+            sm.defaultState = idle;
+            for (var code = 0; code < pack.States; code++)
+            {
+                var st = sm.AddState($"Code {code}");
+                st.writeDefaultValues = false;
+                var driver = st.AddStateMachineBehaviour<VRCAvatarParameterDriver>();
+                driver.localOnly = true;
+                driver.parameters = pack.UsesInt
+                    ? new List<VRC_AvatarParameterDriver.Parameter> { new VRC_AvatarParameterDriver.Parameter { type = VRC_AvatarParameterDriver.ChangeType.Set, name = pack.intParameter, value = code } }
+                    : pack.bits.Select((b, k) => new VRC_AvatarParameterDriver.Parameter
+                    {
+                        type = VRC_AvatarParameterDriver.ChangeType.Set, name = b, value = (code >> k) & 1,
+                    }).ToList();
+                var tr = Any(sm, st);
+                tr.AddCondition(AnimatorConditionMode.If, 0, "IsLocal");
+                var digits = pack.Decode(code);
+                for (var i = 0; i < pack.groups.Count; i++) tr.AddCondition(AnimatorConditionMode.Equals, digits[i], pack.groups[i].localParameter);
+            }
+        }
+
+        /// <summary>全員の側: 番号の同期 bool(か同期 int) → 部分の表示と BlendShape。</summary>
+        void AddDecoder(AnimatorController ac, AvmpTogglePack pack, string name,
+            Dictionary<AvmpGeneratedToggle, Transform> parts, Dictionary<AvmpGeneratedToggle, List<AvmpToggleShape>> shapes)
+        {
+            var sm = NewLayer(ac, name);
+            // BlendShape の「表示していない時」の値は、今の値
+            var offValues = new Dictionary<(string, string), float>();
+            foreach (var sh in pack.groups.SelectMany(g => g.members).SelectMany(m => shapes[m]))
+            {
+                if (offValues.ContainsKey((sh.rendererPath, sh.shapeName))) continue;
+                var smr = _avatarRoot.transform.Find(sh.rendererPath)?.GetComponent<SkinnedMeshRenderer>();
+                var index = smr != null && smr.sharedMesh != null ? smr.sharedMesh.GetBlendShapeIndex(sh.shapeName) : -1;
+                offValues[(sh.rendererPath, sh.shapeName)] = index >= 0 ? smr.GetBlendShapeWeight(index) : 0;
+            }
+            for (var code = 0; code < pack.States; code++)
+            {
+                var digits = pack.Decode(code);
+                var clip = new AnimationClip { name = $"{name} {code}" };
+                var values = new Dictionary<(string, string), float>(offValues);
+                for (var i = 0; i < pack.groups.Count; i++)
+                {
+                    var g = pack.groups[i];
+                    for (var j = 0; j < g.members.Count; j++)
+                    {
+                        var part = parts[g.members[j]];
+                        if (part == null) continue;
+                        var on = digits[i] == j + 1;
+                        Curve(clip, part.gameObject, typeof(GameObject), "m_IsActive", on ? 1 : 0);
+                        if (!on) continue;
+                        foreach (var sh in shapes[g.members[j]]) values[(sh.rendererPath, sh.shapeName)] = sh.value;
+                    }
+                }
+                foreach (var kv in values)
+                {
+                    var r = _avatarRoot.transform.Find(kv.Key.Item1);
+                    if (r != null) Curve(clip, r.gameObject, typeof(SkinnedMeshRenderer), "blendShape." + kv.Key.Item2, kv.Value);
+                }
+                var st = sm.AddState($"Code {code}");
+                st.writeDefaultValues = false;
+                st.motion = clip;
+                if (code == pack.DefaultCode) sm.defaultState = st;
+                var tr = Any(sm, st);
+                if (pack.UsesInt) tr.AddCondition(AnimatorConditionMode.Equals, code, pack.intParameter);
+                else for (var k = 0; k < pack.bits.Count; k++)
+                    tr.AddCondition(((code >> k) & 1) == 1 ? AnimatorConditionMode.If : AnimatorConditionMode.IfNot, 0, pack.bits[k]);
+            }
+        }
+
+        void Curve(AnimationClip clip, GameObject target, System.Type type, string property, float value)
+        {
+            var path = AnimationUtility.CalculateTransformPath(target.transform, _avatarRoot.transform);
+            AnimationUtility.SetEditorCurve(clip, EditorCurveBinding.FloatCurve(path, type, property), AnimationCurve.Constant(0, 1f / 60, value));
         }
 
         /// <summary>部分の外にある Shape Changer から、同じ BlendShape の Set を外す。</summary>

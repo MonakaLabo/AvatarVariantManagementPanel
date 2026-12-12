@@ -1610,6 +1610,90 @@ static class AvmpTestRunner
                 var bindings = tFx == null ? new List<EditorCurveBinding>() : tFx.animationClips.SelectMany(AnimationUtility.GetCurveBindings).ToList();
                 Check(bindings.Any(b => b.path == "TestOutfit/Jacket" && b.propertyName == "m_IsActive") && bindings.Any(b => b.path == "Body" && b.propertyName == "blendShape.Shrink_Arm"),
                     $"outfit menu build: FX shows the part and writes the Shrink ({string.Join(", ", bindings.Select(b => b.path + ":" + b.propertyName).Distinct().Take(20))})");
+                {
+                    // 作ったトグルは、ビルドしなくても Menu の木に出て、ドラッグで移せる
+                    AvmpMenuOrderModel.ForgetSceneMenus();
+                    var tv = tf.variants[0];
+                    IEnumerable<AvmpMenuNode> All(AvmpMenuNode n) => new[] { n }.Concat(n.children.SelectMany(All));
+                    var tree = AvmpMenuOrderModel.Tree(tf, tv);
+                    var jNode = All(tree).FirstOrDefault(n => n.row != null && n.path == "衣装/TestOutfit" && n.row.names.Contains("Jacket"));
+                    var cNode = All(tree).FirstOrDefault(n => n.row != null && n.path == "" && n.row.names.Contains("衣装"));
+                    Check(jNode != null && cNode != null && cNode.menuPath == "衣装", $"outfit menu tree: the generated toggle and its sub menus are in the tree ({string.Join(", ", All(tree).Where(n => n.row != null).Select(n => n.path + ":" + string.Join("|", n.row.names)))})");
+                    var dropped = jNode != null && AvmpMenuOrderModel.Drop(tf, tv, jNode, "", 0);
+                    var tBuilt2 = BuildAvatar(tf, "t", created, MakeMenu(("Other", "OtherParam")), go => MakeOutfit(go));
+                    Check(dropped && tBuilt2.expressionsMenu.controls.Select(c => c.name).SequenceEqual(new[] { "Jacket", "Other" }),
+                        $"outfit menu tree: dropping the toggle at the top of the root moves it there, the emptied sub menus go away ({string.Join(", ", tBuilt2.expressionsMenu.controls.Select(c => c.name))})");
+                }
+                {
+                    // 排他の組の詰め方: 2 択(3 状態)の組 3 つは 27 状態 = 5 bit にまとめ、3 択(4 状態)は分けたまま 2 bit
+                    var pm = ScriptableObject.CreateInstance<AvatarModule>();
+                    pm.name = "PackTest";
+                    foreach (var gname in new[] { "A", "B", "C" })
+                        for (var k = 0; k < 2; k++) pm.toggles.Add(new AvmpGeneratedToggle { label = gname + k, group = gname });
+                    for (var k = 0; k < 3; k++) pm.toggles.Add(new AvmpGeneratedToggle { label = "D" + k, group = "D", defaultOn = k == 1 });
+                    var pGroups = MonakaLabo.AVMP.Editor.Toggles.AvmpTogglePacking.Groups(pm);
+                    var pPacks = MonakaLabo.AVMP.Editor.Toggles.AvmpTogglePacking.Pack(pm, pGroups);
+                    Check(pPacks.Count == 2 && pPacks.Sum(x => x.bits.Count) == 7 && pPacks.Any(x => x.States == 27 && x.bits.Count == 5) && pPacks.Any(x => x.States == 4 && x.bits.Count == 2)
+                          && MonakaLabo.AVMP.Editor.Toggles.AvmpTogglePacking.SeparateBits(pGroups) == 8 && MonakaLabo.AVMP.Editor.Toggles.AvmpTogglePacking.NaiveBits(pGroups) == 9,
+                        $"toggle groups: packed into the fewest bits ({string.Join(" / ", pPacks.Select(x => string.Join("+", x.groups.Select(g => g.name)) + ":" + x.States + "=" + x.bits.Count))})");
+                    var p27 = pPacks.First(x => x.States == 27);
+                    Check(Enumerable.Range(0, 27).All(c => p27.Encode(p27.Decode(c)) == c) && pGroups.First(g => g.name == "D").DefaultIndex == 2,
+                        "toggle groups: codes round-trip, the default item is remembered");
+                    Check(AvmpValidator.ModuleBits(pm).synced == 7, $"toggle groups: bits are counted as packed ({AvmpValidator.ModuleBits(pm)})");
+                    var iPacks = MonakaLabo.AVMP.Editor.Toggles.AvmpTogglePacking.Pack(pm, pGroups, AvmpTogglePackMode.Int);
+                    Check(iPacks.Count == 1 && iPacks[0].States == 108 && iPacks[0].UsesInt && iPacks[0].SyncedBits == 8 && iPacks[0].bits.Count == 0,
+                        $"toggle groups: int mode puts all groups into one int ({string.Join(" / ", iPacks.Select(x => x.States + ":" + x.intParameter))})");
+                    pm.togglePackMode = AvmpTogglePackMode.Int;
+                    Check(AvmpValidator.ModuleBits(pm).synced == 8, $"toggle groups: int mode is counted as 8 bits ({AvmpValidator.ModuleBits(pm)})");
+                    Object.DestroyImmediate(pm);
+                }
+                {
+                    // 排他の組のビルド: Menu は同期しない int、FX が同期 bool に変換して表示を決める
+                    tf.menuOrders.Clear();
+                    om.toggles.Clear();
+                    om.toggles.Add(new AvmpGeneratedToggle { partPath = "Jacket", label = "Jacket", group = "Top", defaultOn = true, menuPath = "衣装/TestOutfit",
+                        shapes = { new AvmpToggleShape { rendererPath = "Body", shapeName = "Shrink_Arm", value = 100 } } });
+                    om.toggles.Add(new AvmpGeneratedToggle { partPath = "Hat", label = "Hat", group = "Top", menuPath = "衣装/TestOutfit" });
+                    var gBuilt = BuildAvatar(tf, "t", created, MakeMenu(("Other", "OtherParam")), go => MakeOutfit(go));
+                    var gp = gBuilt.expressionParameters.parameters;
+                    var local = gp.FirstOrDefault(x => x.name == "AVMP/TestOutfit/Top");
+                    var syncedBits = gp.Where(x => x.name.StartsWith("AVMP/TestOutfit/#")).ToList();
+                    Check(local != null && local.valueType == VRCExpressionParameters.ValueType.Int && !local.networkSynced && local.defaultValue == 1
+                          && syncedBits.Count == 2 && syncedBits.All(x => x.valueType == VRCExpressionParameters.ValueType.Bool && x.networkSynced),
+                        $"toggle groups build: a local int for the menu and 2 synced bools ({string.Join(", ", gp.Select(x => $"{x.name}:{x.valueType}:{x.networkSynced}"))})");
+                    var gSub = gBuilt.expressionsMenu.controls.FirstOrDefault(c => c.name == "衣装")?.subMenu?.controls.FirstOrDefault(c => c.name == "TestOutfit")?.subMenu;
+                    var gj = gSub?.controls.FirstOrDefault(c => c.name == "Jacket");
+                    var gh = gSub?.controls.FirstOrDefault(c => c.name == "Hat");
+                    Check(gj != null && gh != null && gj.parameter.name == "AVMP/TestOutfit/Top" && gj.value == 1 && gh.parameter.name == "AVMP/TestOutfit/Top" && gh.value == 2,
+                        "toggle groups build: the menu items set the group's int to their number");
+                    var gFx = gBuilt.baseAnimationLayers.First(l => l.type == VRCAvatarDescriptor.AnimLayerType.FX).animatorController as AnimatorController;
+                    var decode = gFx?.layers.FirstOrDefault(l => l.name == "AVMP TestOutfit #0");
+                    var encode = gFx?.layers.FirstOrDefault(l => l.name == "AVMP TestOutfit #0 Encode");
+                    var dClips = decode?.stateMachine.states.Select(x => x.state.motion).OfType<AnimationClip>().ToList() ?? new List<AnimationClip>();
+                    var dBind = dClips.SelectMany(AnimationUtility.GetCurveBindings).Select(b => b.path + ":" + b.propertyName).Distinct().ToList();
+                    var drivers = encode?.stateMachine.states.SelectMany(x => x.state.behaviours).OfType<VRCAvatarParameterDriver>().ToList() ?? new List<VRCAvatarParameterDriver>();
+                    Check(decode != null && dClips.Count == 3 && dBind.Contains("TestOutfit/Jacket:m_IsActive") && dBind.Contains("TestOutfit/Hat:m_IsActive") && dBind.Contains("Body:blendShape.Shrink_Arm"),
+                        $"toggle groups build: the display layer has a state per code with the parts and the Shrink ({string.Join(", ", gFx?.layers.Select(l => l.name) ?? new string[0])} / {string.Join(", ", dBind)})");
+                    Check(encode != null && drivers.Count == 3 && drivers.All(d => d.localOnly && d.parameters.Count == 2),
+                        $"toggle groups build: the encode layer drives the synced bools locally ({drivers.Count})");
+                    // 番号 1(Jacket)の表示: Jacket だけ表示し、Shrink_Arm を入れる
+                    var c1 = dClips.FirstOrDefault(c => c.name.EndsWith(" 1"));
+                    float Val(AnimationClip c, string path, System.Type t, string prop) => AnimationUtility.GetEditorCurve(c, EditorCurveBinding.FloatCurve(path, t, prop))?.Evaluate(0) ?? -1;
+                    Check(c1 != null && Val(c1, "TestOutfit/Jacket", typeof(GameObject), "m_IsActive") == 1 && Val(c1, "TestOutfit/Hat", typeof(GameObject), "m_IsActive") == 0
+                          && Val(c1, "Body", typeof(SkinnedMeshRenderer), "blendShape.Shrink_Arm") == 100,
+                        "toggle groups build: code 1 shows only Jacket with its Shrink");
+                    // int で同期する
+                    om.togglePackMode = AvmpTogglePackMode.Int;
+                    var iBuilt = BuildAvatar(tf, "t", created, MakeMenu(("Other", "OtherParam")), go => MakeOutfit(go));
+                    var ip = iBuilt.expressionParameters.parameters.Where(x => x.name.StartsWith("AVMP/TestOutfit/#")).ToList();
+                    var iFx = iBuilt.baseAnimationLayers.First(l => l.type == VRCAvatarDescriptor.AnimLayerType.FX).animatorController as AnimatorController;
+                    var iDecode = iFx?.layers.FirstOrDefault(l => l.name == "AVMP TestOutfit #0");
+                    var iConds = iDecode?.stateMachine.anyStateTransitions.SelectMany(t => t.conditions).ToList() ?? new List<AnimatorCondition>();
+                    Check(ip.Count == 1 && ip[0].valueType == VRCExpressionParameters.ValueType.Int && ip[0].networkSynced
+                          && iConds.Count == 3 && iConds.All(c => c.mode == AnimatorConditionMode.Equals && c.parameter == ip[0].name),
+                        $"toggle groups build: int mode syncs one int and the display layer reads it ({string.Join(", ", ip.Select(x => x.name + ":" + x.valueType))} / {iConds.Count})");
+                    om.togglePackMode = AvmpTogglePackMode.Bits;
+                }
                 foreach (var o in new Object[] { tf, om }) Object.DestroyImmediate(o);
             }
 

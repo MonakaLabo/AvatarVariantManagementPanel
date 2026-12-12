@@ -122,9 +122,18 @@ namespace MonakaLabo.AVMP.Editor.Validation
             {
                 foreach (var p in Collect(m.prefab)) yield return p;
             }
-            foreach (var t in m.toggles.Where(t => !string.IsNullOrEmpty(t.parameter)))
+            foreach (var t in m.toggles.Where(t => string.IsNullOrEmpty(t.group) && !string.IsNullOrEmpty(t.parameter)))
             {
                 yield return new AvmpParameter { name = t.parameter, type = AvmpParameterType.Bool, synced = t.synced, saved = t.saved, defaultValue = t.defaultOn ? 1 : 0 };
+            }
+            // 排他の組: Menu で操作する int(同期しない)と、詰めた番号の同期 bool
+            var groups = Toggles.AvmpTogglePacking.Groups(m);
+            foreach (var g in groups)
+                yield return new AvmpParameter { name = g.localParameter, type = AvmpParameterType.Int, synced = false, saved = true, defaultValue = g.DefaultIndex };
+            foreach (var pack in Toggles.AvmpTogglePacking.Pack(m, groups))
+            {
+                if (pack.UsesInt) yield return new AvmpParameter { name = pack.intParameter, type = AvmpParameterType.Int, synced = true, saved = false };
+                foreach (var b in pack.bits) yield return new AvmpParameter { name = b, type = AvmpParameterType.Bool, synced = true, saved = false };
             }
         }
     }

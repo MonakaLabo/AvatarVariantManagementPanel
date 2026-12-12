@@ -45,6 +45,14 @@ namespace MonakaLabo.AVMP.Editor.Build
                     Add(r != null ? r.targetPath : PathOfAsset(family, inst.installTargetMenu), InstallerNames(inst));
                 }
             }
+            // 衣装メニューウィザードで作ったトグル(ビルド時に作る。作る Sub Menu も、親の階層の項目として出す)
+            foreach (var t in m.toggles.Where(t => !string.IsNullOrEmpty(t.parameter) || !string.IsNullOrEmpty(t.group)))
+            {
+                var path = t.menuPath ?? "";
+                var segments = path.Length == 0 ? new string[0] : path.Split('/');
+                for (var i = 0; i < segments.Length; i++) Add(string.Join("/", segments.Take(i)), new[] { segments[i] });
+                Add(path, new[] { string.IsNullOrEmpty(t.label) ? System.IO.Path.GetFileName(t.partPath ?? "") : t.label });
+            }
             return result;
         }
 

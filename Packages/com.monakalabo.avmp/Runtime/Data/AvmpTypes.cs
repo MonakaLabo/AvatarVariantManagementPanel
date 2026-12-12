@@ -149,10 +149,21 @@ namespace MonakaLabo.AVMP
         public bool defaultOn = true;
         public bool saved = true;
         public bool synced = true;
+        [Tooltip("排他の組の名前(同じ名前のトグルは、どれか 1 つだけを表示する。空欄なら組にしない)")]
+        public string group;
         [Tooltip("入れる Menu の階層(Sub Menu の名前を / で区切る。空欄ならルート。無ければ作る)")]
         public string menuPath;
         [Tooltip("表示している間に書き込む BlendShape(Shrink など)")]
         public List<AvmpToggleShape> shapes = new List<AvmpToggleShape>();
+    }
+
+    /// <summary>排他の組の同期のしかた。</summary>
+    public enum AvmpTogglePackMode
+    {
+        /// <summary>同期 bool に詰めて bit を最少にする(切り替えの瞬間、ほかの人には一瞬別の組み合わせが見えることがある)。</summary>
+        Bits,
+        /// <summary>同期 int(8 bit)に詰める(値が一度に切り替わるので、一瞬のずれはない)。</summary>
+        Int,
     }
 
     public enum AvmpBaseMode
