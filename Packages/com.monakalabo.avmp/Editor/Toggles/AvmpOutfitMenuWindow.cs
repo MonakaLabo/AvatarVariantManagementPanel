@@ -26,30 +26,54 @@ namespace MonakaLabo.AVMP.Editor.Toggles
 
         static readonly string[] StepTitles = { "今あるメニュー", "作るトグル", "詰め方", "Shrink", "置き場所", "完了" };
 
-        /// <summary>作るトグルの下書き(部分 1 つにつき 1 行)。</summary>
+        /// <summary>部分 1 つ。item が null なら、トグルを作らない。</summary>
         class Row
         {
             public AvmpPartReport part;
-            public bool include;
+            public Item item;
+            public bool check;
+            public bool Direct => part.control == AvmpPartControl.Direct;
+        }
+
+        /// <summary>作るトグル 1 つ(Menu の項目 1 つ)。オブジェクトグループなら、複数の部分を一緒に出し入れする。</summary>
+        class Item
+        {
             public string label;
             public string parameter;
             public bool defaultOn;
-            public bool saved;
-            public bool synced;
-            /// <summary>排他の組の名前(空なら組にしない)。</summary>
+            public bool saved = true;
+            public bool synced = true;
+            /// <summary>排他グループの名前(空なら単独のトグル)。</summary>
             public string group = "";
-            /// <summary>一緒に出し入れする先(この行は、その項目の部分として出し入れする)。</summary>
-            public Row linkTo;
+            public bool isObjectGroup;
+            public bool check;
+            public readonly List<Row> parts = new List<Row>();
             public readonly List<AvmpToggleShape> shapes = new List<AvmpToggleShape>();
+        }
+
+        /// <summary>カード 1 枚(部分か、オブジェクトグループ)。</summary>
+        struct Card
+        {
+            public Row row;
+            public Item item;
+            public bool Check { get => item != null ? item.check : row.check; set { if (item != null) item.check = value; else row.check = value; } }
         }
 
         AvmpOutfitReport _report;
         string _problem;
         readonly List<Row> _rows = new List<Row>();
+        readonly List<Item> _items = new List<Item>();
+        /// <summary>排他グループ(空の組も残す)。</summary>
+        readonly List<string> _groups = new List<string>();
         string _menuPath;
         AvmpTogglePackMode _packMode;
         Vector2 _scroll;
         bool _showActiveShapes;
+        /// <summary>選んでいるもの(設定を下に出す)。</summary>
+        Row _selRow;
+        Item _selItem;
+        string _selGroup;
+        readonly HashSet<string> _closed = new HashSet<string>();
 
         AvmpVariant Variant => family?.variants.FirstOrDefault(v => v.id == variantId);
 
@@ -66,10 +90,14 @@ namespace MonakaLabo.AVMP.Editor.Toggles
             return w;
         }
 
+        void OnDisable() => AvmpPartThumbnail.Clear();
+
         /// <summary>開いている編集用 scene の衣装を分析して、下書きを作り直す。</summary>
         public void Analyze()
         {
             _rows.Clear();
+            _items.Clear();
+            _groups.Clear();
             _report = null;
             _problem = null;
             if (family == null || module == null) return;
@@ -83,71 +111,128 @@ namespace MonakaLabo.AVMP.Editor.Toggles
         public void Load(AvmpOutfitReport report)
         {
             _rows.Clear();
+            _items.Clear();
+            _groups.Clear();
+            _selRow = null;
+            _selItem = null;
+            _selGroup = null;
+            AvmpPartThumbnail.Clear();
             _report = report;
             _packMode = module.togglePackMode;
             _menuPath = module.toggles.Select(t => t.menuPath).FirstOrDefault(p => !string.IsNullOrEmpty(p)) ?? $"衣装/{module.name}";
-            foreach (var p in _report.parts)
+            foreach (var p in _report.parts) _rows.Add(new Row { part = p });
+
+            // 保存してあるトグル
+            foreach (var t in module.toggles)
             {
-                var row = new Row
+                var rows = t.AllParts().Select(path => _rows.FirstOrDefault(r => r.part.partPath == path && !r.Direct)).Where(r => r != null && r.item == null).ToList();
+                if (rows.Count == 0) continue;
+                var item = new Item
                 {
-                    part = p,
-                    // アバター本体の部分(髪など)は、出し入れしないことが多いので最初は選ばない
-                    include = p.toggle != null || (p.Missing && report.instance != null && report.instance.GetComponent<VRC.SDK3.Avatars.Components.VRCAvatarDescriptor>() == null),
-                    label = p.toggle?.label ?? p.gameObject.name,
-                    parameter = p.toggle?.parameter ?? AvmpToggleBuilder.DefaultParameter(module, p.gameObject.name),
-                    defaultOn = p.toggle?.defaultOn ?? p.gameObject.activeSelf,
-                    saved = p.toggle?.saved ?? true,
-                    synced = p.toggle?.synced ?? true,
-                    group = p.toggle?.group ?? "",
+                    label = t.label, parameter = t.parameter, defaultOn = t.defaultOn, saved = t.saved, synced = t.synced,
+                    group = t.group ?? "", isObjectGroup = t.extraParts != null && t.extraParts.Count > 0,
                 };
-                var follower = p.toggle != null && (p.toggle.partPath ?? "") != p.partPath;
-                if (p.toggle != null) { if (!follower) row.shapes.AddRange(p.toggle.shapes.Select(Clone)); }
-                else row.shapes.AddRange(p.shapeCandidates.Where(c => NameMatches(p.gameObject.name, c.shapeName)).Select(Clone));
-                _rows.Add(row);
+                item.shapes.AddRange(t.shapes.Select(Clone));
+                foreach (var r in rows) { item.parts.Add(r); r.item = item; }
+                _items.Add(item);
             }
-            // 一緒に出し入れする部分は、まとめ先の行につなぐ
-            foreach (var row in _rows.Where(x => x.part.toggle != null && (x.part.toggle.partPath ?? "") != x.part.partPath))
-                row.linkTo = _rows.FirstOrDefault(x => x.part.partPath == (row.part.toggle.partPath ?? ""));
+            // 出し入れできない部分(アバター本体の部分は、出し入れしないことが多いので最初は作らない)
+            var avatarRoot = report.instance != null && report.instance.GetComponent<VRC.SDK3.Avatars.Components.VRCAvatarDescriptor>() != null;
+            foreach (var r in _rows.Where(r => r.item == null && r.part.Missing && !avatarRoot)) NewSingle(r);
+            foreach (var g in _items.Select(i => i.group).Where(g => !string.IsNullOrEmpty(g)).Distinct()) _groups.Add(g);
         }
 
-        /// <summary>部分を、ほかの部分と一緒に出し入れする(撮影・テスト用)。</summary>
+        /// <summary>部分だけのトグルを作る。</summary>
+        Item NewSingle(Row r)
+        {
+            var item = new Item
+            {
+                label = r.part.gameObject.name,
+                parameter = AvmpToggleBuilder.DefaultParameter(module, r.part.gameObject.name),
+                defaultOn = r.part.gameObject.activeSelf,
+            };
+            item.shapes.AddRange(r.part.shapeCandidates.Where(c => NameMatches(r.part.gameObject.name, c.shapeName)).Select(Clone));
+            item.parts.Add(r);
+            r.item = item;
+            _items.Add(item);
+            return item;
+        }
+
+        /// <summary>部分を項目へ移す(元の項目が単独の部分で空になれば、その BlendShape ごと移して消す)。</summary>
+        void MoveRow(Row r, Item to)
+        {
+            var from = r.item;
+            if (from == to) return;
+            if (from != null)
+            {
+                from.parts.Remove(r);
+                if (!from.isObjectGroup && from.parts.Count == 0)
+                {
+                    if (to != null)
+                        foreach (var sh in from.shapes.Where(sh => !to.shapes.Any(x => x.rendererPath == sh.rendererPath && x.shapeName == sh.shapeName))) to.shapes.Add(sh);
+                    _items.Remove(from);
+                    if (_selItem == from) _selItem = null;
+                }
+            }
+            r.item = to;
+            if (to != null) to.parts.Add(r);
+        }
+
+        string NewName(string prefix, IEnumerable<string> used)
+        {
+            var set = new HashSet<string>(used);
+            var n = 1;
+            while (set.Contains(prefix + n)) n++;
+            return prefix + n;
+        }
+
+        /// <summary>オブジェクトグループを作る。</summary>
+        Item NewObjectGroup()
+        {
+            var name = NewName("objgroup", _items.Select(i => i.label));
+            var item = new Item { label = name, parameter = AvmpToggleBuilder.DefaultParameter(module, name), isObjectGroup = true, defaultOn = true };
+            _items.Add(item);
+            return item;
+        }
+
+        string NewGroup()
+        {
+            var name = NewName("excgroup", _groups);
+            _groups.Add(name);
+            return name;
+        }
+
+        /// <summary>部分を、ほかの部分と一緒に出し入れする(撮影・テスト用)。まとめ先の項目をオブジェクトグループにする。</summary>
         public void SetDraftLink(string partName, string leaderName)
         {
             var row = _rows.FirstOrDefault(x => x.part.gameObject.name == partName);
             var leader = _rows.FirstOrDefault(x => x.part.gameObject.name == leaderName);
-            if (row == null || leader == null || row == leader || row.part.control == AvmpPartControl.Direct) return;
-            row.include = leader.include = true;
-            Link(row, leader);
+            if (row == null || leader == null || row == leader || row.Direct || leader.Direct) return;
+            var item = leader.item ?? NewSingle(leader);
+            item.isObjectGroup = true;
+            MoveRow(row, item);
         }
 
-        /// <summary>行を、まとめ先の項目につなぐ(つながっていた行と BlendShape も、まとめ先へ移す)。</summary>
-        void Link(Row row, Row leader)
-        {
-            if (leader != null)
-            {
-                foreach (var f in _rows.Where(x => x.linkTo == row)) f.linkTo = leader;
-                foreach (var sh in row.shapes.Where(sh => !leader.shapes.Any(x => x.rendererPath == sh.rendererPath && x.shapeName == sh.shapeName)))
-                    leader.shapes.Add(sh);
-                row.shapes.Clear();
-            }
-            row.linkTo = leader;
-        }
-
-        /// <summary>行の、有効なまとめ先(まとめ先が選ばれていなければ null)。</summary>
-        Row Leader(Row r) =>
-            r.linkTo != null && r.linkTo != r && r.linkTo.include && r.linkTo.part.control != AvmpPartControl.Direct && r.linkTo.linkTo == null ? r.linkTo : null;
-
-        /// <summary>この項目と一緒に出し入れする行。</summary>
-        IEnumerable<Row> Followers(Row r) => _rows.Where(x => x.include && x.part.control != AvmpPartControl.Direct && Leader(x) == r);
-
-        /// <summary>部分を排他の組に入れる(撮影・テスト用)。</summary>
+        /// <summary>部分を排他グループに入れる(撮影・テスト用)。</summary>
         public void SetDraftGroup(string partName, string group)
         {
             var row = _rows.FirstOrDefault(r => r.part.gameObject.name == partName);
-            if (row == null || row.part.control == AvmpPartControl.Direct) return;
-            row.include = true;
-            row.group = group;
+            if (row == null || row.Direct) return;
+            (row.item ?? NewSingle(row)).group = group;
+            if (!_groups.Contains(group)) _groups.Add(group);
         }
+
+        /// <summary>部分か排他グループを選ぶ(撮影・テスト用)。</summary>
+        public void SelectDraft(string name)
+        {
+            if (_groups.Contains(name)) { Select(group: name); return; }
+            var og = _items.FirstOrDefault(i => i.isObjectGroup && i.label == name);
+            if (og != null) { Select(item: og); return; }
+            Select(row: _rows.FirstOrDefault(r => r.part.gameObject.name == name));
+        }
+
+        /// <summary>トグルにする項目(部分が 1 つ以上ある物)。</summary>
+        IEnumerable<Item> Included() => _items.Where(i => i.parts.Count > 0);
 
         static AvmpToggleShape Clone(AvmpToggleShape s) => new AvmpToggleShape { rendererPath = s.rendererPath, shapeName = s.shapeName, value = s.value };
 
@@ -218,6 +303,7 @@ namespace MonakaLabo.AVMP.Editor.Toggles
                 }
             }
             EditorGUILayout.EndScrollView();
+            if (_report != null && step == Step.Toggles) DrawSelection();
             DrawNavigation();
             CompletedGuiCount++;
         }
@@ -299,101 +385,410 @@ namespace MonakaLabo.AVMP.Editor.Toggles
 
         // ======================= 2. 作るトグル =======================
 
+        const float CardW = 200, CardH = 76, Gap = 6;
+
         void DrawToggles()
         {
-            Heading("ステップ 2 / 5  作るトグル", "トグルを作る部分を選びます。最初から出し入れできる部分は、そのままで使えます。");
-            foreach (var r in _rows)
+            Heading("ステップ 2 / 5  作るトグル",
+                "カードを右クリックして、排他グループ(どれか 1 つだけ表示)やオブジェクトグループ(一緒に出し入れ)に入れます。チェックしたカードは、まとめて入れます。クリックすると、下に設定が出ます。");
+
+            // 単独のトグルと、オブジェクトグループ(排他グループに入っていない物)
+            var top = new List<Card>();
+            foreach (var i in Included().Concat(_items.Where(x => x.isObjectGroup && x.parts.Count == 0)).Where(x => string.IsNullOrEmpty(x.group)))
             {
-                using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+                if (i.isObjectGroup) top.Add(new Card { item = i });
+                else top.Add(new Card { row = i.parts[0] });
+            }
+            AvmpGui.SubHeading($"トグル({top.Count})");
+            DrawGrid(top, 0);
+
+            // 排他グループ
+            EditorGUILayout.Space(6);
+            if (Fold("#groups", $"排他グループ({_groups.Count})", 0, null))
+            {
+                if (_groups.Count == 0) Hint("何もない所を右クリックして「新しい排他グループを作る」で作れます。", 1);
+                foreach (var g in _groups.ToList())
                 {
-                    using (new EditorGUI.DisabledScope(r.part.control == AvmpPartControl.Direct))
-                    {
-                        r.include = EditorGUILayout.ToggleLeft(r.part.control == AvmpPartControl.Direct ? $"{r.part.gameObject.name}(出し入れ済み)" : r.part.gameObject.name, r.include && r.part.control != AvmpPartControl.Direct, EditorStyles.boldLabel);
-                    }
-                    if (!r.include || r.part.control == AvmpPartControl.Direct) continue;
-                    EditorGUI.indentLevel++;
-                    DrawLink(r);
-                    if (Leader(r) != null)
-                    {
-                        EditorGUI.indentLevel--;
-                        continue;
-                    }
-                    r.label = EditorGUILayout.TextField("項目名", r.label);
-                    DrawGroup(r);
-                    var grouped = !string.IsNullOrEmpty(r.group);
-                    r.defaultOn = EditorGUILayout.Toggle(grouped ? "最初に表示する項目" : "最初は表示", r.defaultOn);
-                    if (!grouped) r.parameter = EditorGUILayout.TextField("パラメータ", r.parameter);
-                    r.saved = EditorGUILayout.Toggle("Saved", r.saved);
-                    if (!grouped) r.synced = EditorGUILayout.Toggle("Synced", r.synced);
-                    EditorGUI.indentLevel--;
+                    var members = _items.Where(i => i.group == g && (i.parts.Count > 0 || i.isObjectGroup)).ToList();
+                    if (!Fold("g:" + g, $"{g}({members.Count})", 1, () => GroupMenu(g), () => Select(group: g), _selGroup == g)) continue;
+                    if (members.Count == 0) Hint("カードを右クリックして「排他グループに入れる」で入れます。", 2);
+                    DrawGrid(members.Select(i => i.isObjectGroup ? new Card { item = i } : new Card { row = i.parts[0] }).ToList(), 2);
                 }
             }
+
+            // オブジェクトグループ
+            var objectGroups = _items.Where(i => i.isObjectGroup).ToList();
+            EditorGUILayout.Space(6);
+            if (Fold("#objects", $"オブジェクトグループ({objectGroups.Count})", 0, null))
+            {
+                if (objectGroups.Count == 0) Hint("何もない所を右クリックして「新しいオブジェクトグループを作る」で作れます。", 1);
+                foreach (var og in objectGroups)
+                {
+                    if (!Fold("o:" + og.GetHashCode(), $"{og.label}({og.parts.Count})", 1, () => CardMenu(new Card { item = og }), () => Select(item: og), _selItem == og)) continue;
+                    if (og.parts.Count == 0) Hint("カードを右クリックして「オブジェクトグループに入れる」で入れます。", 2);
+                    DrawGrid(og.parts.Select(r => new Card { row = r }).ToList(), 2, og);
+                }
+            }
+
+            // トグルを作らない部分・出し入れ済みの部分
+            var unused = _rows.Where(r => r.item == null && !r.Direct).ToList();
+            EditorGUILayout.Space(6);
+            if (Fold("#unused", $"トグルを作らない部分({unused.Count})", 0, null))
+                DrawGrid(unused.Select(r => new Card { row = r }).ToList(), 1);
+            var direct = _rows.Where(r => r.Direct).ToList();
+            if (direct.Count > 0 && Fold("#direct", $"出し入れ済みの部分({direct.Count})", 0, null))
+                DrawGrid(direct.Select(r => new Card { row = r }).ToList(), 1);
+
             DrawBits();
+
+            // 何もない所の右クリック
+            var e = Event.current;
+            if (e.type == EventType.ContextClick)
+            {
+                var menu = new GenericMenu();
+                menu.AddItem(new GUIContent("新しい排他グループを作る"), false, () => AddToGroup(Checked(), NewGroup()));
+                menu.AddItem(new GUIContent("新しいオブジェクトグループを作る"), false, () => AddToObjectGroup(Checked(), NewObjectGroup()));
+                if (Checked().Count > 0)
+                {
+                    menu.AddSeparator("");
+                    menu.AddItem(new GUIContent("チェックを全て外す"), false, ClearChecks);
+                }
+                menu.ShowAsContext();
+                e.Use();
+            }
         }
 
-        /// <summary>「一緒に出し入れ」: ほかの項目を選ぶと、この部分はその項目と一緒に出し入れする。</summary>
-        void DrawLink(Row r)
+        static void Hint(string text, int depth)
         {
-            var followers = Followers(r).ToList();
-            if (followers.Count > 0)
+            using (new EditorGUILayout.HorizontalScope())
             {
-                EditorGUILayout.LabelField("一緒に出し入れ", string.Join(", ", followers.Select(f => f.part.gameObject.name)));
+                GUILayout.Space(depth * 16 + 4);
+                EditorGUILayout.LabelField(text, EditorStyles.wordWrappedMiniLabel);
+            }
+        }
+
+        /// <summary>見出し(開閉・クリックで選ぶ・右クリックでメニュー)。</summary>
+        bool Fold(string key, string label, int depth, System.Action menu, System.Action select = null, bool selected = false)
+        {
+            var rect = GUILayoutUtility.GetRect(10, 20, GUILayout.ExpandWidth(true));
+            rect.xMin += depth * 16;
+            if (selected) EditorGUI.DrawRect(rect, new Color(0.24f, 0.37f, 0.59f, 0.6f));
+            var open = !_closed.Contains(key);
+            var e = Event.current;
+            var arrow = new Rect(rect.x, rect.y, 16, rect.height);
+            if (e.type == EventType.MouseDown && rect.Contains(e.mousePosition) && e.button == 0)
+            {
+                if (arrow.Contains(e.mousePosition) || select == null) open = !open;
+                else select();
+                e.Use();
+                Repaint();
+            }
+            if (e.type == EventType.ContextClick && rect.Contains(e.mousePosition) && menu != null)
+            {
+                menu();
+                e.Use();
+            }
+            if (e.type == EventType.Repaint)
+            {
+                EditorStyles.foldout.Draw(arrow, false, false, open, false);
+                EditorStyles.boldLabel.Draw(new Rect(rect.x + 16, rect.y, rect.width - 16, rect.height), label, false, false, false, false);
+            }
+            if (open) _closed.Remove(key); else _closed.Add(key);
+            return open;
+        }
+
+        void DrawGrid(List<Card> cards, int depth, Item inGroup = null)
+        {
+            if (cards.Count == 0)
+            {
+                Hint("(ありません)", depth);
                 return;
             }
-            var leaders = Included().Where(x => x != r).ToList();
-            var names = new[] { "なし(単独の項目)" }.Concat(leaders.Select(x => x.label == x.part.gameObject.name ? x.label : $"{x.label}({x.part.gameObject.name})")).ToArray();
-            var current = Leader(r) == null ? 0 : leaders.IndexOf(Leader(r)) + 1;
-            var next = EditorGUILayout.Popup(new GUIContent("一緒に出し入れ", "ほかの項目を選ぶと、この部分はその項目と一緒に出し入れします(別の Object を 1 つのトグルで動かす)。"), current, names);
-            if (next != current) Link(r, next == 0 ? null : leaders[next - 1]);
+            var indent = depth * 16 + 4;
+            var width = Mathf.Max(CardW, position.width - 30 - indent);
+            var cols = Mathf.Max(1, (int)((width + Gap) / (CardW + Gap)));
+            for (var i = 0; i < cards.Count; i += cols)
+            {
+                var line = GUILayoutUtility.GetRect(width, CardH + Gap, GUILayout.ExpandWidth(true));
+                for (var c = 0; c < cols && i + c < cards.Count; c++)
+                    DrawCard(new Rect(line.x + indent + c * (CardW + Gap), line.y, CardW, CardH), cards[i + c], inGroup);
+            }
         }
 
-        /// <summary>「排他の組」: なし / 今ある組 / 新しい組 から選ぶ。組を選んでいれば、組の名前を変えられる。</summary>
-        void DrawGroup(Row r)
+        void DrawCard(Rect rect, Card card, Item inGroup)
         {
-            var existing = Included().Select(x => x.group).Where(g => !string.IsNullOrEmpty(g)).Distinct().ToList();
-            var names = new List<string> { "なし(単独のトグル)" };
-            names.AddRange(existing.Select(g => $"「{g}」({Included().Count(x => x.group == g)} 個)"));
-            names.Add("新しい組を作る");
-            var current = string.IsNullOrEmpty(r.group) ? 0 : existing.IndexOf(r.group) + 1;
-            var next = EditorGUILayout.Popup(new GUIContent("排他の組", "同じ組の項目は、どれか 1 つだけを表示します(持ち方違いの同じバッグなど)。"), current, names.ToArray());
-            if (next != current)
+            var e = Event.current;
+            var row = card.row;
+            var item = card.item;
+            var disabled = row != null && row.Direct;
+            var dim = disabled || (row != null && row.item == null);
+            var selected = item != null ? _selItem == item : _selRow == row && _selItem == null;
+            var checkRect = new Rect(rect.x + 4, rect.y + 4, 16, 16);
+            var foldRect = new Rect(rect.x + 4, rect.yMax - 18, rect.width - 64, 16);
+
+            if (e.type == EventType.Repaint)
             {
-                if (next == 0) r.group = "";
-                else if (next <= existing.Count) r.group = existing[next - 1];
-                else
+                EditorGUI.DrawRect(rect, selected ? new Color(0.24f, 0.37f, 0.59f) : new Color(0.22f, 0.22f, 0.22f));
+                var border = selected ? new Color(0.45f, 0.62f, 0.95f) : new Color(0.1f, 0.1f, 0.1f);
+                EditorGUI.DrawRect(new Rect(rect.x, rect.y, rect.width, 1), border);
+                EditorGUI.DrawRect(new Rect(rect.x, rect.yMax - 1, rect.width, 1), border);
+                EditorGUI.DrawRect(new Rect(rect.x, rect.y, 1, rect.height), border);
+                EditorGUI.DrawRect(new Rect(rect.xMax - 1, rect.y, 1, rect.height), border);
+            }
+            var old = GUI.color;
+            if (dim) GUI.color = new Color(1, 1, 1, 0.5f);
+
+            // 画像
+            var objects = item != null ? item.parts.Select(r => r.part.gameObject) : new[] { row.part.gameObject };
+            var thumbRect = new Rect(rect.xMax - 60, rect.y + 6, 56, rect.height - 12);
+            if (e.type == EventType.Repaint)
+            {
+                var tex = AvmpPartThumbnail.Get(objects);
+                if (tex != null) GUI.DrawTexture(thumbRect, tex, ScaleMode.ScaleToFit);
+            }
+
+            // 名前とチェック
+            if (!disabled) card.Check = GUI.Toggle(checkRect, card.Check, GUIContent.none);
+            var name = item != null ? item.label : row.part.gameObject.name;
+            var nameStyle = new GUIStyle(EditorStyles.boldLabel) { wordWrap = true, clipping = TextClipping.Clip };
+            GUI.Label(new Rect(rect.x + (disabled ? 6 : 22), rect.y + 3, rect.width - (disabled ? 6 : 22) - 62, 34), new GUIContent(name, row != null ? AnimationUtility.CalculateTransformPath(row.part.gameObject.transform, _report.instance != null ? _report.instance.transform : null) : null), nameStyle);
+
+            // 下の行: オブジェクトグループは中の数、部分は状態
+            if (item != null)
+            {
+                var key = "o:" + item.GetHashCode();
+                var open = !_closed.Contains(key);
+                if (GUI.Button(foldRect, $"{(open ? "▼" : "▶")} グループオブジェクト({item.parts.Count})", EditorStyles.miniLabel))
                 {
-                    var n = 1;
-                    while (existing.Contains($"組{n}")) n++;
-                    r.group = $"組{n}";
+                    if (open) _closed.Add(key); else _closed.Remove(key);
+                    _closed.Remove("#objects");
                 }
             }
-            if (string.IsNullOrEmpty(r.group)) return;
-            EditorGUI.indentLevel++;
-            var renamed = EditorGUILayout.DelayedTextField("組の名前", r.group);
-            if (!string.IsNullOrEmpty(renamed) && renamed != r.group && !existing.Contains(renamed))
+            else
             {
-                var old = r.group;
-                foreach (var x in _rows.Where(x => x.group == old)) x.group = renamed;
+                string state = null;
+                if (disabled) state = "出し入れ済み";
+                else if (row.item == null) state = "トグルを作らない";
+                else if (row.item.parts.Count > 0 && row.item.parts[0] == row && row.item.label != row.part.gameObject.name && !row.item.isObjectGroup) state = $"項目名: {row.item.label}";
+                if (state != null) GUI.Label(foldRect, state, EditorStyles.miniLabel);
             }
-            EditorGUI.indentLevel--;
+            GUI.color = old;
+
+            // クリックで選ぶ、右クリックでメニュー
+            if (e.type == EventType.MouseDown && e.button == 0 && rect.Contains(e.mousePosition) && !checkRect.Contains(e.mousePosition))
+            {
+                if (item != null) Select(item: item);
+                else Select(row: row);
+                e.Use();
+                Repaint();
+            }
+            if (e.type == EventType.ContextClick && rect.Contains(e.mousePosition))
+            {
+                if (!disabled) CardMenu(card, inGroup);
+                e.Use();
+            }
+        }
+
+        void Select(Row row = null, Item item = null, string group = null)
+        {
+            _selRow = row;
+            _selItem = item;
+            _selGroup = group;
+            GUI.FocusControl(null);
+        }
+
+        List<Card> Checked()
+        {
+            var list = new List<Card>();
+            list.AddRange(_rows.Where(r => r.check && !r.Direct).Select(r => new Card { row = r }));
+            list.AddRange(_items.Where(i => i.check && i.isObjectGroup).Select(i => new Card { item = i }));
+            return list;
+        }
+
+        void ClearChecks()
+        {
+            foreach (var r in _rows) r.check = false;
+            foreach (var i in _items) i.check = false;
+        }
+
+        /// <summary>右クリックしたカードと、チェックしたカード。</summary>
+        List<Card> Targets(Card clicked)
+        {
+            var list = Checked();
+            if (!list.Any(c => c.row == clicked.row && c.item == clicked.item)) list.Add(clicked);
+            return list;
+        }
+
+        void CardMenu(Card clicked, Item inGroup = null)
+        {
+            var targets = Targets(clicked);
+            var many = targets.Count > 1 ? $"({targets.Count} 枚)" : "";
+            var menu = new GenericMenu();
+            foreach (var g in _groups) menu.AddItem(new GUIContent($"排他グループに入れる{many}/{g}"), false, () => AddToGroup(targets, g));
+            if (_groups.Count > 0) menu.AddSeparator($"排他グループに入れる{many}/");
+            menu.AddItem(new GUIContent($"排他グループに入れる{many}/新しい排他グループ"), false, () => AddToGroup(targets, NewGroup()));
+            var ogs = _items.Where(i => i.isObjectGroup && i != clicked.item).ToList();
+            foreach (var og in ogs) menu.AddItem(new GUIContent($"オブジェクトグループに入れる{many}/{og.label}"), false, () => AddToObjectGroup(targets, og));
+            if (ogs.Count > 0) menu.AddSeparator($"オブジェクトグループに入れる{many}/");
+            menu.AddItem(new GUIContent($"オブジェクトグループに入れる{many}/新しいオブジェクトグループ"), false, () => AddToObjectGroup(targets, NewObjectGroup()));
+            menu.AddSeparator("");
+            var item = clicked.item ?? clicked.row?.item;
+            if (item != null && !string.IsNullOrEmpty(item.group))
+                menu.AddItem(new GUIContent($"排他グループ「{item.group}」から外す"), false, () => { item.group = ""; });
+            if (inGroup != null && clicked.row != null)
+                menu.AddItem(new GUIContent($"オブジェクトグループ「{inGroup.label}」から外す"), false, () => MoveRow(clicked.row, NewSingleFor(clicked.row)));
+            if (clicked.item != null)
+                menu.AddItem(new GUIContent("オブジェクトグループを解く"), false, () => Dissolve(clicked.item));
+            if (clicked.row != null && clicked.row.item == null)
+                menu.AddItem(new GUIContent("トグルを作る"), false, () => { foreach (var r in Rows(targets).Where(r => r.item == null)) NewSingle(r); ClearChecks(); });
+            else
+                menu.AddItem(new GUIContent($"トグルを作らない{many}"), false, () => { NoToggle(targets); ClearChecks(); });
+            menu.ShowAsContext();
+        }
+
+        void GroupMenu(string g)
+        {
+            var menu = new GenericMenu();
+            menu.AddItem(new GUIContent("名前や最初に表示する項目を変える"), false, () => Select(group: g));
+            menu.AddItem(new GUIContent($"排他グループ「{g}」を消す(中の項目は単独のトグルに戻る)"), false, () =>
+            {
+                foreach (var i in _items.Where(i => i.group == g)) i.group = "";
+                _groups.Remove(g);
+                if (_selGroup == g) _selGroup = null;
+            });
+            menu.ShowAsContext();
+        }
+
+        /// <summary>カードの部分(オブジェクトグループなら中の部分全て)。</summary>
+        static IEnumerable<Row> Rows(IEnumerable<Card> cards) => cards.SelectMany(c => c.item != null ? c.item.parts.ToList() : new List<Row> { c.row }).Where(r => r != null && !r.Direct).Distinct().ToList();
+
+        void AddToGroup(List<Card> targets, string group)
+        {
+            foreach (var c in targets)
+            {
+                var item = c.item ?? c.row.item ?? NewSingle(c.row);
+                item.group = group;
+            }
+            _closed.Remove("#groups");
+            _closed.Remove("g:" + group);
+            Select(group: group);
+            ClearChecks();
+            Repaint();
+        }
+
+        void AddToObjectGroup(List<Card> targets, Item og)
+        {
+            foreach (var r in Rows(targets)) MoveRow(r, og);
+            foreach (var c in targets.Where(c => c.item != null && c.item != og && c.item.parts.Count == 0)) _items.Remove(c.item);
+            _closed.Remove("#objects");
+            _closed.Remove("o:" + og.GetHashCode());
+            Select(item: og);
+            ClearChecks();
+            Repaint();
+        }
+
+        /// <summary>オブジェクトグループから外した部分の、単独のトグル(BlendShape は移さない)。</summary>
+        Item NewSingleFor(Row r)
+        {
+            var item = new Item
+            {
+                label = r.part.gameObject.name,
+                parameter = AvmpToggleBuilder.DefaultParameter(module, r.part.gameObject.name),
+                defaultOn = r.part.gameObject.activeSelf,
+            };
+            _items.Add(item);
+            return item;
+        }
+
+        void Dissolve(Item og)
+        {
+            foreach (var r in og.parts.ToList()) MoveRow(r, NewSingleFor(r));
+            _items.Remove(og);
+            if (_selItem == og) _selItem = null;
+        }
+
+        void NoToggle(List<Card> targets)
+        {
+            foreach (var c in targets.Where(c => c.item != null).ToList())
+            {
+                foreach (var r in c.item.parts.ToList()) MoveRow(r, null);
+                _items.Remove(c.item);
+            }
+            foreach (var r in targets.Where(c => c.item == null).Select(c => c.row)) MoveRow(r, null);
+        }
+
+        /// <summary>選んでいるものの設定(スクロールの外、ウィンドウの下に出す)。</summary>
+        void DrawSelection()
+        {
+            if (_selGroup != null && !_groups.Contains(_selGroup)) _selGroup = null;
+            if (_selItem != null && !_items.Contains(_selItem)) _selItem = null;
+            if (_selRow == null && _selItem == null && _selGroup == null) return;
+            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            {
+                if (_selGroup != null)
+                {
+                    var g = _selGroup;
+                    EditorGUILayout.LabelField($"排他グループ「{g}」", EditorStyles.boldLabel);
+                    var renamed = EditorGUILayout.DelayedTextField("名前", g);
+                    if (!string.IsNullOrEmpty(renamed) && renamed != g && !_groups.Contains(renamed))
+                    {
+                        foreach (var i in _items.Where(i => i.group == g)) i.group = renamed;
+                        _groups[_groups.IndexOf(g)] = renamed;
+                        _selGroup = renamed;
+                        _closed.Remove("g:" + renamed);
+                    }
+                    var members = Included().Where(i => i.group == _selGroup).ToList();
+                    var names = new[] { "なし(全て非表示)" }.Concat(members.Select(i => i.label)).ToArray();
+                    var current = members.FindIndex(i => i.defaultOn) + 1;
+                    var next = EditorGUILayout.Popup("最初に表示する項目", current, names);
+                    if (next != current) for (var k = 0; k < members.Count; k++) members[k].defaultOn = k == next - 1;
+                    return;
+                }
+                if (_selItem == null && _selRow.item == null)
+                {
+                    EditorGUILayout.LabelField(_selRow.part.gameObject.name, EditorStyles.boldLabel);
+                    EditorGUILayout.LabelField(_selRow.Direct ? "最初から出し入れできる部分です。" : "この部分は、トグルを作りません。右クリックの「トグルを作る」で作れます。", EditorStyles.wordWrappedMiniLabel);
+                    return;
+                }
+                var item = _selItem ?? _selRow.item;
+                EditorGUILayout.LabelField(item.isObjectGroup ? $"オブジェクトグループ: {string.Join(", ", item.parts.Select(r => r.part.gameObject.name))}" : item.parts.FirstOrDefault()?.part.gameObject.name ?? "", EditorStyles.boldLabel);
+                item.label = EditorGUILayout.TextField(item.isObjectGroup ? "名前(Menu の項目名)" : "Menu の項目名", item.label);
+                var grouped = !string.IsNullOrEmpty(item.group);
+                if (grouped)
+                {
+                    EditorGUILayout.LabelField("排他グループ", item.group);
+                    item.defaultOn = EditorGUILayout.Toggle("最初に表示する項目", item.defaultOn);
+                    if (item.defaultOn) foreach (var o in _items.Where(o => o != item && o.group == item.group)) o.defaultOn = false;
+                }
+                else
+                {
+                    item.defaultOn = EditorGUILayout.Toggle("最初は表示", item.defaultOn);
+                    item.parameter = EditorGUILayout.TextField("パラメータ", item.parameter);
+                }
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    item.saved = EditorGUILayout.ToggleLeft("Saved", item.saved, GUILayout.Width(90));
+                    if (!grouped) item.synced = EditorGUILayout.ToggleLeft("Synced", item.synced, GUILayout.Width(90));
+                }
+            }
         }
 
         /// <summary>下書きのトグル(保存する形)。</summary>
-        List<AvmpGeneratedToggle> Draft() => Included().Select(r => new AvmpGeneratedToggle
+        List<AvmpGeneratedToggle> Draft() => Included().Select(i => new AvmpGeneratedToggle
         {
-            partPath = r.part.partPath,
-            extraParts = Followers(r).Select(f => f.part.partPath).ToList(),
-            label = r.label,
-            parameter = r.parameter,
-            defaultOn = r.defaultOn,
-            saved = r.saved,
-            synced = string.IsNullOrEmpty(r.group) ? r.synced : true,
-            group = r.group ?? "",
+            partPath = i.parts[0].part.partPath,
+            extraParts = i.parts.Skip(1).Select(r => r.part.partPath).ToList(),
+            label = i.label,
+            parameter = i.parameter,
+            defaultOn = i.defaultOn,
+            saved = i.saved,
+            synced = string.IsNullOrEmpty(i.group) ? i.synced : true,
+            group = i.group ?? "",
             menuPath = _menuPath ?? "",
-            shapes = r.shapes.Select(Clone).ToList(),
+            shapes = i.shapes.Select(Clone).ToList(),
         }).ToList();
 
-        /// <summary>このトグルが使う同期ビット数と、排他の組の詰め方。</summary>
+        /// <summary>このトグルが使う同期ビット数と、排他グループの詰め方。</summary>
         void DrawBits()
         {
             var draft = Draft();
@@ -401,15 +796,9 @@ namespace MonakaLabo.AVMP.Editor.Toggles
             var groups = AvmpTogglePacking.Groups(module, draft);
             var packs = AvmpTogglePacking.Pack(module, groups, _packMode);
             var packed = packs.Sum(p => p.SyncedBits);
-            var lines = new List<string> { $"このトグルの同期ビット数: {single + packed} bit(単独のトグル {single} + 排他の組 {packed})" };
-            if (groups.Count > 0)
-            {
-                foreach (var p in packs)
-                    lines.Add($"・{string.Join(" と ", p.groups.Select(g => $"「{g.name}」({g.members.Count} 個)"))} → {p.States} 通りを {(p.UsesInt ? "int 1 つ(8 bit)" : $"{p.bits.Count} bit")}");
-                lines.Add($"(項目ごとに bool なら {AvmpTogglePacking.NaiveBits(groups)} bit、組ごとに 2 進数なら {AvmpTogglePacking.SeparateBits(groups)} bit)");
-                foreach (var g in groups.Where(g => g.members.Count(m => m.defaultOn) > 1))
-                    lines.Add($"「{g.name}」は「最初に表示する項目」が複数あります。最初の 1 つだけを表示します。");
-            }
+            var lines = new List<string> { $"このトグルの同期ビット数: {single + packed} bit(単独のトグル {single} + 排他グループ {packed})" };
+            foreach (var g in groups.Where(g => g.members.Count(m => m.defaultOn) > 1))
+                lines.Add($"「{g.name}」は「最初に表示する項目」が複数あります。最初の 1 つだけを表示します。");
             var v = Variant;
             if (v != null)
             {
@@ -425,18 +814,15 @@ namespace MonakaLabo.AVMP.Editor.Toggles
             AvmpGui.Callout(AvmpCalloutKind.Note, string.Join("\n", lines));
         }
 
-        /// <summary>トグルにする項目(ほかの項目と一緒に出し入れする行は除く)。</summary>
-        IEnumerable<Row> Included() => _rows.Where(r => r.include && r.part.control != AvmpPartControl.Direct && Leader(r) == null);
-
         // ======================= 3. 詰め方 =======================
 
         void DrawCompress()
         {
-            Heading("ステップ 3 / 5  詰め方", "排他の組を同期するしかたを選びます。どちらも、Menu では同期しない int を操作し、FX が同期するパラメータに変換します。");
+            Heading("ステップ 3 / 5  詰め方", "排他グループを同期するしかたを選びます。どちらも、Menu では同期しない int を操作し、FX が同期するパラメータに変換します。");
             var groups = AvmpTogglePacking.Groups(module, Draft());
             if (groups.Count == 0)
             {
-                AvmpGui.Callout(AvmpCalloutKind.Note, "排他の組がないので、選ぶものはありません。そのまま次へ進んでください。");
+                AvmpGui.Callout(AvmpCalloutKind.Note, "排他グループがないので、選ぶものはありません。そのまま次へ進んでください。");
                 return;
             }
             Option(AvmpTogglePackMode.Bits, "bit数を最小にする",
@@ -483,7 +869,7 @@ namespace MonakaLabo.AVMP.Editor.Toggles
                 using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
                 {
                     EditorGUILayout.LabelField(r.label, EditorStyles.boldLabel);
-                    var members = new[] { r }.Concat(Followers(r)).ToList();
+                    var members = r.parts;
                     var linked = members.SelectMany(m => m.part.linkedShapes).ToList();
                     if (linked.Count > 0)
                         EditorGUILayout.LabelField("連動済み(部分の Shape Changer): " + string.Join(", ", linked.Select(s => s.shapeName).Distinct()), EditorStyles.miniLabel);
@@ -519,9 +905,8 @@ namespace MonakaLabo.AVMP.Editor.Toggles
             foreach (var r in rows)
             {
                 var shapes = r.shapes.Count > 0 ? $" / Shrink: {string.Join(", ", r.shapes.Select(s => s.shapeName))}" : "";
-                if (!string.IsNullOrEmpty(r.group)) shapes += $" / 排他の組「{r.group}」";
-                var with = Followers(r).Select(f => f.part.gameObject.name).ToList();
-                if (with.Count > 0) shapes += $" / 一緒に出し入れ: {string.Join(", ", with)}";
+                if (!string.IsNullOrEmpty(r.group)) shapes += $" / 排他グループ「{r.group}」";
+                if (r.isObjectGroup) shapes += $" / {string.Join(", ", r.parts.Select(f => f.part.gameObject.name))}";
                 EditorGUILayout.LabelField($"・{(string.IsNullOrEmpty(_menuPath) ? "" : _menuPath + "/")}{r.label}({(r.defaultOn ? "最初は表示" : "最初は非表示")}{shapes})", EditorStyles.wordWrappedLabel);
             }
             DrawBits();
@@ -540,7 +925,7 @@ namespace MonakaLabo.AVMP.Editor.Toggles
             if (rows.Any(r => string.IsNullOrEmpty(r.label))) return "項目名が空のトグルがあります。";
             var singles = rows.Where(r => string.IsNullOrEmpty(r.group)).ToList();
             if (singles.Any(r => string.IsNullOrEmpty(r.parameter))) return "パラメータが空のトグルがあります。";
-            if (rows.Any(r => (r.group ?? "").Contains("/"))) return "排他の組の名前に / は使えません。";
+            if (rows.Any(r => (r.group ?? "").Contains("/"))) return "排他グループの名前に / は使えません。";
             var dup = singles.GroupBy(r => r.parameter).FirstOrDefault(g => g.Count() > 1);
             if (dup != null) return $"パラメータ「{dup.Key}」が重複しています。";
             if (!string.IsNullOrEmpty(_menuPath) && _menuPath.Split('/').Any(string.IsNullOrEmpty)) return "Menu の階層に空の名前があります。";
@@ -562,7 +947,34 @@ namespace MonakaLabo.AVMP.Editor.Toggles
         void DrawDone()
         {
             Heading("完了", $"「{module.name}」にトグルを {module.toggles.Count} 個保存しました。");
-            AvmpGui.Callout(AvmpCalloutKind.Note, "ビルド時に MA のトグルとして追加します。scene と Prefab は変更していません。Menu の並びは、AVMP ウィンドウの Menu で変更できます。");
+            AvmpGui.Callout(AvmpCalloutKind.Note, "ビルド時に MA のトグルとして追加します。scene と Prefab は変更していません。");
+            EditorGUILayout.Space(8);
+            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            {
+                EditorGUILayout.LabelField("続けて、Menu の並び順を整理しますか？", EditorStyles.boldLabel);
+                EditorGUILayout.LabelField("作ったトグルは、もう scene の詳細の「Menu の並び」に出ています。ドラッグで並び順や入れる Menu を変更できます。", EditorStyles.wordWrappedMiniLabel);
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    GUILayout.FlexibleSpace();
+                    using (new EditorGUI.DisabledScope(Variant == null))
+                    {
+                        if (GUILayout.Button("Menu の並びを開く", GUILayout.Width(160), GUILayout.Height(24)))
+                        {
+                            OpenMenuOrder();
+                            Close();
+                            GUIUtility.ExitGUI();
+                        }
+                    }
+                }
+            }
+        }
+
+        /// <summary>scene の詳細を開いて、「Menu の並び」までスクロールする。</summary>
+        public void OpenMenuOrder()
+        {
+            var w = Windows.AvmpWindow.OpenDetail(family, Windows.AvmpWindow.DetailKind.Scene, null, variantId);
+            w.scrollToMenuOrder = true;
+            w.Repaint();
         }
 
         void DrawNavigation()

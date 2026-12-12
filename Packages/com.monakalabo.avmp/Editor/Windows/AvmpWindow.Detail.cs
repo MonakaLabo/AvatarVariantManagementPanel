@@ -17,6 +17,8 @@ namespace MonakaLabo.AVMP.Editor.Windows
 
         public DetailKind detail;
         public AvatarModule detailModule;
+        /// <summary>次の描画で「Menu の並び」までスクロールする(衣装メニューウィザードから開いたとき)。</summary>
+        [System.NonSerialized] public bool scrollToMenuOrder;
 
         Vector2 _scrollDetail;
         string _renameText;

@@ -1720,6 +1720,17 @@ static class AvmpTestRunner
                     {
                         lWin.Load(MonakaLabo.AVMP.Editor.Toggles.AvmpOutfitAnalyzer.Analyze(aAvatar, oOutfit, om));
                         lWin.SetDraftLink("Strap", "Jacket");
+                        var lRepaint0 = typeof(EditorWindow).GetMethod("RepaintImmediately", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                        lWin.step = MonakaLabo.AVMP.Editor.Toggles.AvmpOutfitMenuWindow.Step.Toggles;
+                        var selOk = true;
+                        foreach (var sel in new[] { "Jacket", "Strap", "Hat" })
+                        {
+                            lWin.SelectDraft(sel);
+                            var before = MonakaLabo.AVMP.Editor.Toggles.AvmpOutfitMenuWindow.CompletedGuiCount;
+                            lRepaint0?.Invoke(lWin, null);
+                            selOk &= MonakaLabo.AVMP.Editor.Toggles.AvmpOutfitMenuWindow.CompletedGuiCount > before;
+                        }
+                        Check(selOk, "outfit menu window: draws the settings of a selected card");
                         var lRepaint = typeof(EditorWindow).GetMethod("RepaintImmediately", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
                         var lOk = true;
                         foreach (MonakaLabo.AVMP.Editor.Toggles.AvmpOutfitMenuWindow.Step st in System.Enum.GetValues(typeof(MonakaLabo.AVMP.Editor.Toggles.AvmpOutfitMenuWindow.Step)))
@@ -1731,6 +1742,17 @@ static class AvmpTestRunner
                         }
                         Check(lOk, "outfit menu window: draws every step with linked parts");
                         lWin.Save();
+                        // 完了から「Menu の並びを開く」: scene の詳細が開き、Menu の並びまでスクロールする
+                        lWin.OpenMenuOrder();
+                        var detailWin = Resources.FindObjectsOfTypeAll<AvmpWindow>().FirstOrDefault(x => x.detailOnly);
+                        Check(detailWin != null && detailWin.detail == AvmpWindow.DetailKind.Scene && detailWin.selectedVariantId == "l" && detailWin.family == lf && detailWin.scrollToMenuOrder,
+                            "outfit menu window: the done step opens the scene's menu order");
+                        if (detailWin != null)
+                        {
+                            lRepaint?.Invoke(detailWin, null);
+                            Check(!detailWin.scrollToMenuOrder, "outfit menu window: the scene detail scrolls to the menu order");
+                            detailWin.Close();
+                        }
                     }
                     finally { lWin.Close(); Object.DestroyImmediate(lf); }
                     var lj = om.toggles.FirstOrDefault(x => x.partPath == "Jacket");
