@@ -178,6 +178,8 @@ static class AvmpWindowShot
                 if (a[4].Length > 0) ow.step = (MonakaLabo.AVMP.Editor.Toggles.AvmpOutfitMenuWindow.Step)Enum.Parse(typeof(MonakaLabo.AVMP.Editor.Toggles.AvmpOutfitMenuWindow.Step), a[4]);
                 // 8列目: 排他の組(部分=組 を ; 区切り)
                 if (a.Length > 7) foreach (var pg in a[7].Split(';').Where(x => x.Contains("="))) ow.SetDraftGroup(pg.Split('=')[0], pg.Split('=')[1]);
+                // 9列目: 一緒に出し入れ(部分=まとめ先 を ; 区切り)
+                if (a.Length > 8) foreach (var pl in a[8].Split(';').Where(x => x.Contains("="))) ow.SetDraftLink(pl.Split('=')[0], pl.Split('=')[1]);
                 g = ow;
             }
             else if (a[3] == "PartState")
