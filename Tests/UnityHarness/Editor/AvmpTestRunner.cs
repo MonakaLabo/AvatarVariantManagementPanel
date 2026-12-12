@@ -1833,6 +1833,18 @@ static class AvmpTestRunner
                     Check(lSub != null && lSub.controls.Count(c => c.name == "Jacket") == 1 && !lSub.controls.Any(c => c.name == "Strap")
                           && lBind.Contains("TestOutfit/Jacket:m_IsActive") && lBind.Contains("TestOutfit/Strap:m_IsActive"),
                         $"link parts build: one menu item toggles both parts ({string.Join(", ", lSub?.controls.Select(c => c.name) ?? new string[0])} / {string.Join(", ", lBind.Where(b => b.Contains("TestOutfit")))})");
+                    // アイコン: 保存のときに部分の画像から作り(背景は透明)、ビルドで Menu の項目に付ける
+                    var ljIconPath = lj.autoIcon != null ? AssetDatabase.GetAssetPath(lj.autoIcon) : "";
+                    var ljPixels = lj.autoIcon != null ? AssetDatabase.LoadAssetAtPath<Texture2D>(ljIconPath) : null;
+                    var ljImporter = AssetImporter.GetAtPath(ljIconPath) as TextureImporter;
+                    Check(lj.autoIcon != null && ljIconPath.StartsWith("Assets/AVMPscenes/Icons/") && ljImporter != null && ljImporter.alphaIsTransparency && ljImporter.DoesSourceTextureHaveAlpha(),
+                        $"icons: saving makes a transparent icon from the parts ({ljIconPath})");
+                    var ljControl = lSub?.controls.FirstOrDefault(c => c.name == "Jacket");
+                    Check(ljControl != null && ljControl.icon != null && ljControl.icon == lj.Icon, "icons: the built menu item has the toggle's icon");
+                    var pickIcon = new Texture2D(4, 4);
+                    lj.icon = pickIcon;
+                    Check(lj.Icon == pickIcon, "icons: a picked icon wins over the made one");
+                    lj.icon = null;
                     // 排他の組の項目にまとめても、両方を出し入れする
                     lj.group = "Top";
                     var lgBuilt = BuildAvatar(tf, "t", created, MakeMenu(("Other", "OtherParam")), go => OutfitWithStrap(go));

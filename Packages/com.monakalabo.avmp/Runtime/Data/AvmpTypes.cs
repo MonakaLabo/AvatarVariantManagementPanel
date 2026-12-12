@@ -158,6 +158,13 @@ namespace MonakaLabo.AVMP
 
         [Tooltip("一緒に出し入れするほかの部分(Module のインスタンスからの相対パス)")]
         public List<string> extraParts = new List<string>();
+        [Tooltip("Menu のアイコン(選んだ画像。空欄なら autoIcon を使う)")]
+        public Texture2D icon;
+        [Tooltip("部分の画像から自動で作ったアイコン")]
+        public Texture2D autoIcon;
+
+        /// <summary>Menu に付けるアイコン(選んだ画像、なければ自動で作った画像)。</summary>
+        public Texture2D Icon => icon != null ? icon : autoIcon;
 
         /// <summary>このトグルで出し入れする部分(partPath と extraParts)。</summary>
         public IEnumerable<string> AllParts()

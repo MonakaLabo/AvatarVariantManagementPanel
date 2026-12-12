@@ -52,6 +52,7 @@ namespace MonakaLabo.AVMP.Editor.Toggles
                     type = VRCExpressionsMenu.Control.ControlType.Toggle,
                     parameter = new VRCExpressionsMenu.Control.Parameter { name = t.parameter },
                     value = 1,
+                    icon = t.Icon,
                 };
                 mi.label = label;
                 mi.isSynced = t.synced;
@@ -210,6 +211,7 @@ namespace MonakaLabo.AVMP.Editor.Toggles
                         type = VRCExpressionsMenu.Control.ControlType.Toggle,
                         parameter = new VRCExpressionsMenu.Control.Parameter { name = g.localParameter },
                         value = j + 1,
+                        icon = t.Icon,
                     };
                     mi.label = label;
                     mi.isSynced = false;
