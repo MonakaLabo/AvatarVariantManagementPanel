@@ -1775,7 +1775,14 @@ static class AvmpTestRunner
                             lOk &= MonakaLabo.AVMP.Editor.Toggles.AvmpOutfitMenuWindow.CompletedGuiCount > before;
                         }
                         Check(lOk, "outfit menu window: draws every step with linked parts");
+                        // 前に作っていたトグル(goggle)が前回のビルドのメニューに残っていても、保存すると忘れる
+                        om.toggles.Add(new AvmpGeneratedToggle { partPath = "Gone", label = "goggle", parameter = "AVMP/TestOutfit/goggle", menuPath = "衣装/TestOutfit" });
+                        lf.variants[0].lastBuildMenus = new List<AvmpMenuSnapshot> { new AvmpMenuSnapshot { path = "衣装/TestOutfit", names = new List<string> { "Jacket", "goggle", "VRCFuryThing" } } };
                         lWin.Save();
+                        var leftNames = lf.variants[0].lastBuildMenus[0].names;
+                        var goggleRows = AvmpMenuOrderModel.Rows(lf, lf.variants[0], "衣装/TestOutfit").Where(x => x.names.Contains("goggle")).ToList();
+                        Check(!leftNames.Contains("goggle") && leftNames.Contains("VRCFuryThing") && goggleRows.Count == 0,
+                            $"outfit menu window: a removed toggle is not left in the menu order until the next build ({string.Join(",", leftNames)})");
                         // 完了から「Menu の並びを開く」: scene の詳細が開き、Menu の並びまでスクロールする
                         lWin.OpenMenuOrder();
                         var detailWin = Resources.FindObjectsOfTypeAll<AvmpWindow>().FirstOrDefault(x => x.detailOnly);

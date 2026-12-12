@@ -1113,10 +1113,35 @@ namespace MonakaLabo.AVMP.Editor.Toggles
         public void Save()
         {
             Undo.RecordObject(module, "AVMP: 衣装メニュー");
-            module.toggles = Draft();
+            Undo.RecordObject(family, "AVMP: 衣装メニュー");
+            var draft = Draft();
+            // 消した・まとめたトグル(と使わなくなった Sub Menu)は、前回のビルドのメニューからも忘れる
+            AvmpMenuOrderModel.ForgetBuiltItems(family, Gone(module.toggles, draft));
+            module.toggles = draft;
             module.togglePackMode = _packMode;
             EditorUtility.SetDirty(module);
             AssetDatabase.SaveAssets();
+        }
+
+        /// <summary>前のトグルにあって、新しいトグルに無い Menu の項目(項目名と、作っていた Sub Menu)。</summary>
+        static IEnumerable<(string path, string name)> Gone(List<AvmpGeneratedToggle> before, List<AvmpGeneratedToggle> after)
+        {
+            var now = new HashSet<(string, string)>();
+            foreach (var t in after)
+            {
+                var path = t.menuPath ?? "";
+                now.Add((path, t.label));
+                var parts = path.Split(new[] { '/' }, System.StringSplitOptions.RemoveEmptyEntries);
+                for (var i = 0; i < parts.Length; i++) now.Add((string.Join("/", parts.Take(i)), parts[i]));
+            }
+            foreach (var t in before)
+            {
+                var path = t.menuPath ?? "";
+                if (!now.Contains((path, t.label))) yield return (path, t.label);
+                var parts = path.Split(new[] { '/' }, System.StringSplitOptions.RemoveEmptyEntries);
+                for (var i = 0; i < parts.Length; i++)
+                    if (!now.Contains((string.Join("/", parts.Take(i)), parts[i]))) yield return (string.Join("/", parts.Take(i)), parts[i]);
+            }
         }
 
         // ======================= 5. 完了 =======================

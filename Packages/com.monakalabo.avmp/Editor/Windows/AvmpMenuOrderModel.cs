@@ -119,6 +119,22 @@ namespace MonakaLabo.AVMP.Editor.Windows
         /// <summary>覚えている scene のメニューを捨てる(テスト用)。</summary>
         public static void ForgetSceneMenus() => _sceneMenus.Clear();
 
+        /// <summary>
+        /// 前回のビルドで見えたメニューから、項目を忘れる(衣装メニューウィザードで消した・まとめたトグルが、
+        /// 次にビルドするまで「Module ではない項目」として残らないように)。今もある項目は scene のメニューから出るので、消しても困らない。
+        /// </summary>
+        public static void ForgetBuiltItems(AvatarFamily family, IEnumerable<(string path, string name)> items)
+        {
+            var list = items.Where(i => !string.IsNullOrEmpty(i.name)).ToList();
+            if (list.Count == 0) return;
+            foreach (var v in family.variants)
+            {
+                foreach (var s in v.lastBuildMenus ?? new List<AvmpMenuSnapshot>())
+                    s.names.RemoveAll(n => list.Any(i => (i.path ?? "") == (s.path ?? "") && i.name == n));
+            }
+            ForgetSceneMenus();
+        }
+
         /// <summary>並びを出すメニュー(項目を入れる物が 2 つ以上あるか、並びを決めてあるもの)。</summary>
         public static List<string> Targets(AvatarFamily family, AvmpVariant v)
         {
