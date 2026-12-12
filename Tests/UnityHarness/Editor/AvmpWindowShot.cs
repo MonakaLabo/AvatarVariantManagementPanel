@@ -180,6 +180,8 @@ static class AvmpWindowShot
                 if (a.Length > 7) foreach (var pg in a[7].Split(';').Where(x => x.Contains("="))) ow.SetDraftGroup(pg.Split('=')[0], pg.Split('=')[1]);
                 // 9列目: 一緒に出し入れ(部分=まとめ先 を ; 区切り)
                 if (a.Length > 8) foreach (var pl in a[8].Split(';').Where(x => x.Contains("="))) ow.SetDraftLink(pl.Split('=')[0], pl.Split('=')[1]);
+                // 10列目: 選ぶ部分・グループ
+                if (a.Length > 9 && a[9].Length > 0) ow.SelectDraft(a[9]);
                 g = ow;
             }
             else if (a[3] == "PartState")

@@ -30,6 +30,14 @@ namespace MonakaLabo.AVMP.Editor.Windows
             Section("Menu の並び",
                 "項目をドラッグして、並び順(時計回り)と入れる Menu を変更します。右クリックで Sub Menu を追加できます。",
                 "ビルド時に適用するので、再生成は不要です。", AvmpManual.Menu);
+            // 衣装メニューウィザードから来たときは、ここまでスクロールする
+            if (scrollToMenuOrder && Event.current.type == EventType.Repaint)
+            {
+                scrollToMenuOrder = false;
+                _scrollDetail.y = Mathf.Max(0, GUILayoutUtility.GetLastRect().y - 40);
+                _menuTree?.ExpandRoot();
+                Repaint();
+            }
 
             if (_menuTreeState == null) _menuTreeState = new TreeViewState();
             if (_menuTree == null) _menuTree = new AvmpMenuTreeView(_menuTreeState, () => { _menuTreeStale = true; Repaint(); });
