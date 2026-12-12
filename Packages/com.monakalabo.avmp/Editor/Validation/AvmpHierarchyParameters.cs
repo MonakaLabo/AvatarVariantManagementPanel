@@ -115,19 +115,21 @@ namespace MonakaLabo.AVMP.Editor.Validation
         }
 
         /// <summary>Module のパラメータ(定義 + Prefab 内の MA)。</summary>
-        public static IEnumerable<AvmpParameter> OfModule(AvatarModule m, AvmpVariant variant = null)
+        public static IEnumerable<AvmpParameter> OfModule(AvatarModule m, AvmpVariant variant = null, AvatarFamily family = null)
         {
             foreach (var p in m.parameters) yield return variant != null ? variant.Effective(p) : p;
             if (m.prefab != null)
             {
                 foreach (var p in Collect(m.prefab)) yield return p;
             }
-            foreach (var t in m.toggles.Where(t => string.IsNullOrEmpty(t.group) && !string.IsNullOrEmpty(t.parameter)))
+            // scene で作らないトグル(無効にした子 Module の部分だけのもの)は数えない
+            var toggles = Toggles.AvmpTogglePacking.ActiveToggles(family, m, variant);
+            foreach (var t in toggles.Where(t => string.IsNullOrEmpty(t.group) && !string.IsNullOrEmpty(t.parameter)))
             {
                 yield return new AvmpParameter { name = t.parameter, type = AvmpParameterType.Bool, synced = t.synced, saved = t.saved, defaultValue = t.defaultOn ? 1 : 0 };
             }
             // 排他の組: Menu で操作する int(同期しない)と、詰めた番号の同期 bool
-            var groups = Toggles.AvmpTogglePacking.Groups(m);
+            var groups = Toggles.AvmpTogglePacking.Groups(m, toggles);
             foreach (var g in groups)
                 yield return new AvmpParameter { name = g.localParameter, type = AvmpParameterType.Int, synced = false, saved = true, defaultValue = g.DefaultIndex };
             foreach (var pack in Toggles.AvmpTogglePacking.Pack(m, groups))

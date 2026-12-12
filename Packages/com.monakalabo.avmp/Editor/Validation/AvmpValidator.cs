@@ -98,7 +98,7 @@ namespace MonakaLabo.AVMP.Editor.Validation
             var excluded = new HashSet<AvatarModule>(variant.excludedCommon);
             foreach (var m in family.commonModules.Where(m => m != null && !excluded.Contains(m)))
             {
-                foreach (var p in AvmpHierarchyParameters.OfModule(m, variant)) yield return (p, true);
+                foreach (var p in AvmpHierarchyParameters.OfModule(m, variant, family)) yield return (p, true);
             }
 
             var useFamilyBase = family.baseMode == AvmpBaseMode.OverrideDescriptor && family.baseParameters != null
@@ -108,7 +108,7 @@ namespace MonakaLabo.AVMP.Editor.Validation
 
             foreach (var m in variant.modules.Where(m => m != null && !family.commonModules.Contains(m)))
             {
-                foreach (var p in AvmpHierarchyParameters.OfModule(m, variant)) yield return (p, false);
+                foreach (var p in AvmpHierarchyParameters.OfModule(m, variant, family)) yield return (p, false);
             }
             foreach (var p in variant.sceneParameters) yield return (p, false);
         }

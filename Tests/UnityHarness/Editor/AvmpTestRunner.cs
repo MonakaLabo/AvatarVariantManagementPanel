@@ -99,6 +99,31 @@ static class AvmpTestRunner
             Save(outfit, "Outfit.module");
 
             // --- Family ---
+            // 無効にした子 Module の部分だけのトグルは、その scene の Menu・同期ビット数に出さない(A, B の排他グループ + C)
+            {
+                var dOutfit = ScriptableObject.CreateInstance<AvatarModule>();
+                dOutfit.name = "DisOutfit";
+                dOutfit.toggles.Add(new AvmpGeneratedToggle { partPath = "A", label = "A", group = "g", menuPath = "衣装/DisOutfit" });
+                dOutfit.toggles.Add(new AvmpGeneratedToggle { partPath = "B", label = "B", group = "g", menuPath = "衣装/DisOutfit" });
+                dOutfit.toggles.Add(new AvmpGeneratedToggle { partPath = "C", label = "C", parameter = "AVMP/DisOutfit/C", synced = true, menuPath = "衣装/DisOutfit" });
+                AvatarModule Child(string part) { var c = ScriptableObject.CreateInstance<AvatarModule>(); c.name = part; c.parent = dOutfit; c.partPath = part; return c; }
+                var dA = Child("A"); var dB = Child("B"); var dC = Child("C");
+                var dFamily = ScriptableObject.CreateInstance<AvatarFamily>();
+                var dOn = new AvmpVariant { id = "on", displayName = "On", modules = { dOutfit, dA, dB, dC } };
+                var dOff = new AvmpVariant { id = "off", displayName = "Off", modules = { dOutfit, dC } };
+                dFamily.variants.Add(dOn); dFamily.variants.Add(dOff);
+                var onNames = MonakaLabo.AVMP.Editor.Build.AvmpMenuContent.Of(dFamily, dOutfit, dOn).TryGetValue("衣装/DisOutfit", out var on1) ? on1 : new List<string>();
+                var offNames = MonakaLabo.AVMP.Editor.Build.AvmpMenuContent.Of(dFamily, dOutfit, dOff).TryGetValue("衣装/DisOutfit", out var off1) ? off1 : new List<string>();
+                Check(onNames.Count == 3 && offNames.Count == 1 && offNames[0] == "C",
+                    $"toggles: a disabled child module's toggles are not in that scene's menu (on: {string.Join(",", onNames)} / off: {string.Join(",", offNames)})");
+                var offParams = AvmpHierarchyParameters.OfModule(dOutfit, dOff, dFamily).Select(x => x.name).ToList();
+                var onParams = AvmpHierarchyParameters.OfModule(dOutfit, dOn, dFamily).Select(x => x.name).ToList();
+                Check(offParams.Count == 1 && offParams[0] == "AVMP/DisOutfit/C" && onParams.Count > 1,
+                    $"toggles: a disabled child module's toggles use no parameters in that scene ({string.Join(",", offParams)})");
+                var rowNames = AvmpMenuOrderModel.Rows(dFamily, dOff, "衣装/DisOutfit").SelectMany(x => x.names).ToList();
+                Check(!rowNames.Contains("A") && !rowNames.Contains("B") && rowNames.Contains("C"),
+                    $"toggles: the scene's menu order does not list a disabled child module's toggles ({string.Join(",", rowNames)})");
+            }
             var family = ScriptableObject.CreateInstance<AvatarFamily>();
             family.baseMode = AvmpBaseMode.OverrideDescriptor;
             family.baseFx = baseFx;

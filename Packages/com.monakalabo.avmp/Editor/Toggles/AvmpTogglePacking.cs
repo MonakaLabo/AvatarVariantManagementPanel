@@ -93,6 +93,24 @@ namespace MonakaLabo.AVMP.Editor.Toggles
             return groups;
         }
 
+        /// <summary>
+        /// scene で作るトグル。無効にした子 Module の部分しか出し入れしないトグルは、ビルドで作らないので除く
+        /// (family か variant が null なら全部)。
+        /// </summary>
+        public static List<AvmpGeneratedToggle> ActiveToggles(AvatarFamily family, AvatarModule module, AvmpVariant variant) =>
+            ActiveToggles(family, module, variant, module?.toggles);
+
+        public static List<AvmpGeneratedToggle> ActiveToggles(AvatarFamily family, AvatarModule module, AvmpVariant variant, List<AvmpGeneratedToggle> toggles)
+        {
+            if (module == null || toggles == null) return new List<AvmpGeneratedToggle>();
+            if (family == null || variant == null) return toggles;
+            var active = new HashSet<AvatarModule>(family.ResolveModules(variant));
+            var off = family.Children(module).Where(c => !c.IsState && !active.Contains(c) && !string.IsNullOrEmpty(c.partPath)).Select(c => c.partPath).ToList();
+            if (off.Count == 0) return toggles;
+            bool Gone(string p) => off.Any(o => p == o || p.StartsWith(o + "/"));
+            return toggles.Where(t => t.AllParts().Any(p => !Gone(p))).ToList();
+        }
+
         /// <summary>分け方を全部試す組の数の上限(これより多ければ、順に足していく)。</summary>
         public const int ExhaustiveLimit = 9;
 

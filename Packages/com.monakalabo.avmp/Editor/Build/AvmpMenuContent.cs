@@ -19,7 +19,8 @@ namespace MonakaLabo.AVMP.Editor.Build
         static readonly string[] PageLinkNames = { "More", "Next", "次へ" };
 
         /// <summary>Module が入れる項目: 階層 → 項目の名前(入る順)。</summary>
-        public static Dictionary<string, List<string>> Of(AvatarFamily family, AvatarModule m)
+        /// <summary>Module が入れる Menu の項目(階層ごと)。variant を渡すと、その scene で作らないトグルを除く。</summary>
+        public static Dictionary<string, List<string>> Of(AvatarFamily family, AvatarModule m, AvmpVariant variant = null)
         {
             var result = new Dictionary<string, List<string>>();
             void Add(string path, IEnumerable<string> names)
@@ -46,7 +47,7 @@ namespace MonakaLabo.AVMP.Editor.Build
                 }
             }
             // 衣装メニューウィザードで作ったトグル(ビルド時に作る。作る Sub Menu も、親の階層の項目として出す)
-            foreach (var t in m.toggles.Where(t => !string.IsNullOrEmpty(t.parameter) || !string.IsNullOrEmpty(t.group)))
+            foreach (var t in Toggles.AvmpTogglePacking.ActiveToggles(family, m, variant).Where(t => !string.IsNullOrEmpty(t.parameter) || !string.IsNullOrEmpty(t.group)))
             {
                 var path = t.menuPath ?? "";
                 var segments = path.Length == 0 ? new string[0] : path.Split('/');
