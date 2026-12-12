@@ -894,6 +894,12 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 if (src == null) menu.AddDisabledItem(new GUIContent("この scene の状態を全 scene に反映…(左で scene を選んでください)"));
                 else menu.AddItem(new GUIContent($"「{SceneName(src)}」の状態(BlendShape・マテリアル)を全 scene に反映…"), false, () => AvmpPartStateWindow.Open(family, m, src));
             }
+            if ((m.prefab != null || m.IsAvatarParts) && !m.IsChild)
+            {
+                var src = CardTarget;
+                if (src == null) menu.AddDisabledItem(new GUIContent("衣装メニューウィザード…(左で scene を選んでください)"));
+                else menu.AddItem(new GUIContent("衣装メニューウィザード…"), false, () => Toggles.AvmpOutfitMenuWindow.Open(family, m, src));
+            }
             menu.AddItem(new GUIContent("書き出し…"), false, () => Share.AvmpExportWindow.Open(family, m));
             menu.AddSeparator("");
             menu.AddItem(new GUIContent("Family から除去(アセットは残す)…"), false, () =>

@@ -104,6 +104,7 @@ namespace MonakaLabo.AVMP.Editor.Build
                 Object.DestroyImmediate(inst);
             }
 
+            var toggles = new Toggles.AvmpToggleBuilder(avatarRoot, null);
             foreach (var module in family.ResolveModules(variant))
             {
                 var go = new GameObject($"AVMP_{module.name}");
@@ -133,11 +134,14 @@ namespace MonakaLabo.AVMP.Editor.Build
 
                 // 子 Module: 無効な部分を取り除く
                 if (instance != null) EditScene.AvmpParts.ApplyForBuild(family, instance, module, wanted);
+                // 衣装メニューウィザードで作った出し入れ
+                toggles.Add(module, instance != null ? instance : module.IsAvatarParts ? avatarRoot : null);
             }
             // Family から除去した子 Module の部分は、編集用 scene で隠したままでも元に戻す
             EditScene.AvmpParts.ReleaseRemoved(family, avatarRoot, null, false);
             // アバター本体の部分(最初から付いている服など): 無効な部分を取り除く
             foreach (var parent in EditScene.AvmpParts.AvatarParents(family)) EditScene.AvmpParts.ApplyForBuild(family, avatarRoot, parent, wanted);
+            toggles.Install();
 
             Object.DestroyImmediate(binding);
             return (family, variant);

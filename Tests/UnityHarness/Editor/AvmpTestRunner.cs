@@ -1461,6 +1461,158 @@ static class AvmpTestRunner
                 foreach (var o in new Object[] { bf, bm, gone }) Object.DestroyImmediate(o);
             }
 
+            // --- 衣装メニュー: 部分の出し入れの分析と、ビルドで作るトグル ---
+            {
+                var om = ScriptableObject.CreateInstance<AvatarModule>();
+                om.name = "TestOutfit";
+                var hatClip = new AnimationClip();
+                AnimationUtility.SetEditorCurve(hatClip, EditorCurveBinding.FloatCurve("TestOutfit/Hat", typeof(GameObject), "m_IsActive"), AnimationCurve.Constant(0, 0, 0));
+                AssetDatabase.CreateAsset(hatClip, $"{Dir}/HatOff.anim");
+                var hatFx = MakeController("FX_Hat", "Hat", "Hat");
+                hatFx.layers[0].stateMachine.states[0].state.motion = hatClip;
+                om.layers.Add(new AvmpLayer { controller = hatFx });
+
+                Mesh MakeMesh(params string[] shapes)
+                {
+                    var mesh = new Mesh { vertices = new[] { Vector3.zero, Vector3.right, Vector3.up }, triangles = new[] { 0, 1, 2 } };
+                    foreach (var sh in shapes) mesh.AddBlendShapeFrame(sh, 100, new Vector3[3], null, null);
+                    return mesh;
+                }
+                GameObject MakeOutfit(GameObject avatar)
+                {
+                    var body = new GameObject("Body");
+                    body.transform.SetParent(avatar.transform, false);
+                    body.AddComponent<SkinnedMeshRenderer>().sharedMesh = MakeMesh("Shrink_Arm", "Shrink_Leg");
+                    var outfitGo = new GameObject("TestOutfit");
+                    outfitGo.transform.SetParent(avatar.transform, false);
+                    outfitGo.AddComponent<AvmpModuleInstance>().module = om;
+                    var armature = new GameObject("Armature");
+                    armature.transform.SetParent(outfitGo.transform, false);
+                    var hips = new GameObject("Hips");
+                    hips.transform.SetParent(armature.transform, false);
+                    GameObject Part(string n)
+                    {
+                        var p = new GameObject(n);
+                        p.transform.SetParent(outfitGo.transform, false);
+                        var smr = p.AddComponent<SkinnedMeshRenderer>();
+                        smr.sharedMesh = MakeMesh();
+                        smr.rootBone = hips.transform;
+                        return p;
+                    }
+                    Part("Jacket");
+                    var skirt = Part("Skirt");
+                    Part("Hat");
+                    // Skirt: 衣装に最初からある出し入れ + Shrink の連動
+                    var menuGo = new GameObject("SkirtToggle");
+                    menuGo.transform.SetParent(outfitGo.transform, false);
+                    var item = menuGo.AddComponent<nadena.dev.modular_avatar.core.ModularAvatarMenuItem>();
+                    item.Control = new VRCExpressionsMenu.Control { name = "Skirt", type = VRCExpressionsMenu.Control.ControlType.Toggle, parameter = new VRCExpressionsMenu.Control.Parameter { name = "SkirtOn" }, value = 1 };
+                    var skirtRef = new nadena.dev.modular_avatar.core.AvatarObjectReference();
+                    skirtRef.Set(skirt);
+                    menuGo.AddComponent<nadena.dev.modular_avatar.core.ModularAvatarObjectToggle>().Objects =
+                        new List<nadena.dev.modular_avatar.core.ToggledObject> { new nadena.dev.modular_avatar.core.ToggledObject { Object = skirtRef, Active = true } };
+                    nadena.dev.modular_avatar.core.ChangedShape Shape(string n)
+                    {
+                        var r = new nadena.dev.modular_avatar.core.AvatarObjectReference();
+                        r.Set(body);
+                        return new nadena.dev.modular_avatar.core.ChangedShape { Object = r, ShapeName = n, ChangeType = nadena.dev.modular_avatar.core.ShapeChangeType.Set, Value = 100 };
+                    }
+                    skirt.AddComponent<nadena.dev.modular_avatar.core.ModularAvatarShapeChanger>().Shapes = new List<nadena.dev.modular_avatar.core.ChangedShape> { Shape("Shrink_Leg") };
+                    // 衣装のルート: 導入した時点で効く Shrink(どの部分のものか分からない)
+                    outfitGo.AddComponent<nadena.dev.modular_avatar.core.ModularAvatarShapeChanger>().Shapes = new List<nadena.dev.modular_avatar.core.ChangedShape> { Shape("Shrink_Arm") };
+                    return outfitGo;
+                }
+
+                var aAvatar = new GameObject("AnalyzeAvatar");
+                created.Add(aAvatar);
+                aAvatar.AddComponent<VRCAvatarDescriptor>();
+                var oOutfit = MakeOutfit(aAvatar);
+                var rep = MonakaLabo.AVMP.Editor.Toggles.AvmpOutfitAnalyzer.Analyze(aAvatar, oOutfit, om);
+                string PartText(MonakaLabo.AVMP.Editor.Toggles.AvmpPartReport p) =>
+                    $"{p.partPath}:{p.control}[{string.Join("|", p.controlledBy)}] linked {string.Join("|", p.linkedShapes.Select(s => s.shapeName))} cand {string.Join("|", p.shapeCandidates.Select(s => s.shapeName))}";
+                var repText = string.Join(" / ", rep.parts.Select(PartText));
+                Check(rep.parts.Select(p => p.partPath).SequenceEqual(new[] { "Jacket", "Skirt", "Hat" }), $"outfit menu: parts are the renderers, not the armature or the menu ({repText})");
+                var pSkirt = rep.parts.FirstOrDefault(p => p.partPath == "Skirt");
+                var pHat = rep.parts.FirstOrDefault(p => p.partPath == "Hat");
+                var pJacket = rep.parts.FirstOrDefault(p => p.partPath == "Jacket");
+                Check(pSkirt != null && pSkirt.control == MonakaLabo.AVMP.Editor.Toggles.AvmpPartControl.Direct && pSkirt.controlledBy.Any(c => c.Contains("MA Object Toggle: Skirt"))
+                      && pSkirt.linkedShapes.Select(s => s.shapeName).SequenceEqual(new[] { "Shrink_Leg" }), $"outfit menu: an MA Object Toggle counts, its Shape Changer is linked ({repText})");
+                Check(pHat != null && pHat.control == MonakaLabo.AVMP.Editor.Toggles.AvmpPartControl.Direct && pHat.controlledBy.Any(c => c.Contains("FX_Hat")), $"outfit menu: an FX animation counts ({repText})");
+                Check(pJacket != null && pJacket.Missing && pJacket.shapeCandidates.Select(s => s.shapeName).SequenceEqual(new[] { "Shrink_Arm" }) && pJacket.shapeCandidates[0].rendererPath == "Body",
+                    $"outfit menu: a part without a toggle is missing, the root's Shrink is a candidate, another part's is not ({repText})");
+                Check(rep.menuItems.Any(m => m.label == "SkirtToggle") && rep.fxLayers.Any(l => l.label == "FX_Hat / Hat"), "outfit menu: lists the outfit's menu items and FX layers");
+
+                {
+                    // アバター本体の部分: 素体(Shape Changer の書き込み先)と Module のインスタンスは部分にしない
+                    var bag = new GameObject("Bag");
+                    bag.transform.SetParent(aAvatar.transform, false);
+                    bag.AddComponent<MeshFilter>();
+                    bag.AddComponent<MeshRenderer>();
+                    var bodyRep = MonakaLabo.AVMP.Editor.Toggles.AvmpOutfitAnalyzer.Analyze(aAvatar, aAvatar, null);
+                    Check(bodyRep.parts.Select(p => p.partPath).SequenceEqual(new[] { "Bag" }) && bodyRep.parts[0].Missing,
+                        $"outfit menu: avatar body parts skip the body mesh and module instances ({string.Join(", ", bodyRep.parts.Select(p => p.partPath))})");
+                    Object.DestroyImmediate(bag);
+                }
+                om.toggles.Add(new AvmpGeneratedToggle
+                {
+                    partPath = "Jacket", label = "Jacket", parameter = MonakaLabo.AVMP.Editor.Toggles.AvmpToggleBuilder.DefaultParameter(om, "Jacket"),
+                    defaultOn = true, menuPath = "衣装/TestOutfit",
+                    shapes = { new AvmpToggleShape { rendererPath = "Body", shapeName = "Shrink_Arm", value = 100 } },
+                });
+                var rep2 = MonakaLabo.AVMP.Editor.Toggles.AvmpOutfitAnalyzer.Analyze(aAvatar, oOutfit, om);
+                Check(rep2.parts.First(p => p.partPath == "Jacket").control == MonakaLabo.AVMP.Editor.Toggles.AvmpPartControl.Generated && !rep2.MissingParts.Any(),
+                    "outfit menu: a generated toggle fills the gap");
+                Check(AvmpValidator.ModuleBits(om) == (1, 1), $"outfit menu: the toggle's parameter is counted ({AvmpValidator.ModuleBits(om)})");
+                {
+                    // ウィザード: 全ステップを描画し、保存すると下書きが Module に入る
+                    var wf = ScriptableObject.CreateInstance<AvatarFamily>();
+                    wf.modules.Add(om);
+                    wf.variants.Add(new AvmpVariant { id = "w", modules = { om } });
+                    var win = MonakaLabo.AVMP.Editor.Toggles.AvmpOutfitMenuWindow.Open(wf, om, wf.variants[0]);
+                    try
+                    {
+                        var wRepaint = typeof(EditorWindow).GetMethod("RepaintImmediately", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                        var before0 = MonakaLabo.AVMP.Editor.Toggles.AvmpOutfitMenuWindow.CompletedGuiCount;
+                        wRepaint?.Invoke(win, null);
+                        Check(MonakaLabo.AVMP.Editor.Toggles.AvmpOutfitMenuWindow.CompletedGuiCount > before0, "outfit menu window: draws without an open scene");
+                        win.Load(rep2);
+                        foreach (MonakaLabo.AVMP.Editor.Toggles.AvmpOutfitMenuWindow.Step st in System.Enum.GetValues(typeof(MonakaLabo.AVMP.Editor.Toggles.AvmpOutfitMenuWindow.Step)))
+                        {
+                            win.step = st;
+                            var before = MonakaLabo.AVMP.Editor.Toggles.AvmpOutfitMenuWindow.CompletedGuiCount;
+                            wRepaint?.Invoke(win, null);
+                            Check(MonakaLabo.AVMP.Editor.Toggles.AvmpOutfitMenuWindow.CompletedGuiCount > before, $"outfit menu window: draws step {st}");
+                        }
+                        win.Save();
+                        var saved = om.toggles.SingleOrDefault();
+                        Check(saved != null && saved.partPath == "Jacket" && saved.parameter == "AVMP/TestOutfit/Jacket" && saved.menuPath == "衣装/TestOutfit"
+                              && saved.shapes.Select(x => x.shapeName).SequenceEqual(new[] { "Shrink_Arm" }),
+                            $"outfit menu window: saving keeps the existing toggle ({string.Join(", ", om.toggles.Select(x => x.partPath + ":" + x.menuPath))})");
+                    }
+                    finally { win.Close(); Object.DestroyImmediate(wf); }
+                }
+
+                var tf = ScriptableObject.CreateInstance<AvatarFamily>();
+                tf.modules.Add(om);
+                tf.variants.Add(new AvmpVariant { id = "t", modules = { om } });
+                var tMenu = MakeMenu(("Other", "OtherParam"));
+                var tBuilt = BuildAvatar(tf, "t", created, tMenu, go => MakeOutfit(go));
+                var tParams = tBuilt.expressionParameters.parameters.Where(p => p.name == "AVMP/TestOutfit/Jacket").ToList();
+                Check(tParams.Count == 1 && tParams[0].valueType == VRCExpressionParameters.ValueType.Bool && tParams[0].defaultValue == 1 && tParams[0].networkSynced && tParams[0].saved,
+                    $"outfit menu build: the parameter is added ({string.Join(", ", tBuilt.expressionParameters.parameters.Select(p => p.name))})");
+                var clothes = tBuilt.expressionsMenu.controls.FirstOrDefault(c => c.name == "衣装");
+                var outfitSub = clothes?.subMenu?.controls.FirstOrDefault(c => c.name == "TestOutfit");
+                var jacketItem = outfitSub?.subMenu?.controls.FirstOrDefault(c => c.name == "Jacket");
+                Check(jacketItem != null && jacketItem.type == VRCExpressionsMenu.Control.ControlType.Toggle && jacketItem.parameter.name == "AVMP/TestOutfit/Jacket"
+                      && tBuilt.expressionsMenu.controls.Any(c => c.name == "Other"),
+                    $"outfit menu build: the toggle is in the new sub menus ({string.Join(", ", tBuilt.expressionsMenu.controls.Select(c => c.name))})");
+                var tFx = tBuilt.baseAnimationLayers.First(l => l.type == VRCAvatarDescriptor.AnimLayerType.FX).animatorController as AnimatorController;
+                var bindings = tFx == null ? new List<EditorCurveBinding>() : tFx.animationClips.SelectMany(AnimationUtility.GetCurveBindings).ToList();
+                Check(bindings.Any(b => b.path == "TestOutfit/Jacket" && b.propertyName == "m_IsActive") && bindings.Any(b => b.path == "Body" && b.propertyName == "blendShape.Shrink_Arm"),
+                    $"outfit menu build: FX shows the part and writes the Shrink ({string.Join(", ", bindings.Select(b => b.path + ":" + b.propertyName).Distinct().Take(20))})");
+                foreach (var o in new Object[] { tf, om }) Object.DestroyImmediate(o);
+            }
+
             // --- v0.9: 入れ外しの設定の写しと戻し ---
             {
                 var snap = AvmpSettingsSnapshotUtil.Capture(family);
