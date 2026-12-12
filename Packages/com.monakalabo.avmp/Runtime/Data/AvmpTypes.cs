@@ -123,6 +123,38 @@ namespace MonakaLabo.AVMP
         public bool synced;
     }
 
+    /// <summary>トグルで書き込む BlendShape(Shrink など)。</summary>
+    [Serializable]
+    public class AvmpToggleShape
+    {
+        [Tooltip("SkinnedMeshRenderer の、アバタールートからのパス")]
+        public string rendererPath;
+        public string shapeName;
+        public float value = 100;
+    }
+
+    /// <summary>
+    /// 衣装メニューウィザードで作る出し入れ 1 つ。ビルド時に MA Menu Item・Object Toggle・Shape Changer にする。
+    /// </summary>
+    [Serializable]
+    public class AvmpGeneratedToggle
+    {
+        [Tooltip("出し入れする部分の、Module のインスタンスのルートからのパス(空欄ならインスタンス全体。アバター本体の部分ならアバタールートから)")]
+        public string partPath;
+        [Tooltip("Menu の項目名")]
+        public string label;
+        [Tooltip("使うパラメータの名前")]
+        public string parameter;
+        [Tooltip("最初は表示するか")]
+        public bool defaultOn = true;
+        public bool saved = true;
+        public bool synced = true;
+        [Tooltip("入れる Menu の階層(Sub Menu の名前を / で区切る。空欄ならルート。無ければ作る)")]
+        public string menuPath;
+        [Tooltip("表示している間に書き込む BlendShape(Shrink など)")]
+        public List<AvmpToggleShape> shapes = new List<AvmpToggleShape>();
+    }
+
     public enum AvmpBaseMode
     {
         /// <summary>Descriptor に設定済みの FX/Menu/Params をそのまま使う。</summary>

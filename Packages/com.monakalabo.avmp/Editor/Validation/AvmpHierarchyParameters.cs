@@ -122,6 +122,10 @@ namespace MonakaLabo.AVMP.Editor.Validation
             {
                 foreach (var p in Collect(m.prefab)) yield return p;
             }
+            foreach (var t in m.toggles.Where(t => !string.IsNullOrEmpty(t.parameter)))
+            {
+                yield return new AvmpParameter { name = t.parameter, type = AvmpParameterType.Bool, synced = t.synced, saved = t.saved, defaultValue = t.defaultOn ? 1 : 0 };
+            }
         }
     }
 }

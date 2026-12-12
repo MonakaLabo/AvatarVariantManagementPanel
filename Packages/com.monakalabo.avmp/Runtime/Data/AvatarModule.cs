@@ -52,6 +52,10 @@ namespace MonakaLabo.AVMP
         [Tooltip("状態の Module の時、書き込むマテリアル(スロットごと)")]
         public List<AvmpMaterialSlot> materials = new List<AvmpMaterialSlot>();
 
+        [Header("出し入れのトグル")]
+        [Tooltip("衣装メニューウィザードで作った出し入れ(ビルド時に MA のトグルにする)")]
+        public List<AvmpGeneratedToggle> toggles = new List<AvmpGeneratedToggle>();
+
         /// <summary>状態の Module(部分の値を書き込む子 Module)か。</summary>
         public bool IsState => stateOnly && parent != null;
 
