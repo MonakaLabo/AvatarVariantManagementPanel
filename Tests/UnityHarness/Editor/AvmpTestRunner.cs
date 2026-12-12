@@ -207,21 +207,22 @@ static class AvmpTestRunner
                 Check(MenuNames(Gim(d0)).SequenceEqual(new[] { "A1", "Other", "B1", "B2" }) && mv.lastBuildMenus.Any(s => s.path == "Gimicks" && s.names.Contains("Other")),
                     "menu order: without an order nothing moves, and the menu is recorded");
 
-                // 画面の行: Module 2 つと、Module ではない項目(前回のビルドで見えた Other)
+                // 画面の行: Module の項目は 1 つずつ。Module ではない項目(前回のビルドで見えた Other)も
                 var rows = AvmpMenuOrderModel.Rows(mf, mv, "Gimicks");
-                Check(rows.Select(r => r.Label).SequenceEqual(new[] { "ModA", "Other", "ModB" }), $"menu order: rows are modules and other items, in the menu's order ({string.Join(",", rows.Select(r => r.Label))})");
+                Check(rows.Select(r => r.Label).SequenceEqual(new[] { "A1", "Other", "B1", "B2" }) && rows[2].module == mB, $"menu order: rows are module items one by one and other items, in the menu's order ({string.Join(",", rows.Select(r => r.Label))})");
                 Check(AvmpMenuOrderModel.Targets(mf, mv).Contains("Gimicks"), "menu order: Gimicks is a target");
-                // ModB を一番上へ、SPS をルートから移す
+                // B1・B2 を一番上へ、SPS をルートから移す
                 AvmpMenuOrderModel.MoveTo(mf, mv, "Gimicks", 2, 0);
+                AvmpMenuOrderModel.MoveTo(mf, mv, "Gimicks", 3, 1);
                 AvmpMenuOrderModel.AddMove(mf, mv, "Gimicks", "", "SPS");
-                Check(AvmpMenuOrderModel.Rows(mf, mv, "Gimicks").Select(r => r.Label).SequenceEqual(new[] { "ModB", "ModA", "Other", "SPS(ルート から移動)" }),
+                Check(AvmpMenuOrderModel.Rows(mf, mv, "Gimicks").Select(r => r.Label).SequenceEqual(new[] { "B1", "B2", "A1", "Other", "SPS(ルート から移動)" }),
                     $"menu order: move up and move-from ({string.Join(",", AvmpMenuOrderModel.Rows(mf, mv, "Gimicks").Select(r => r.Label))})");
                 // ドラッグ: SPS を一番上へ、また一番下へ
-                AvmpMenuOrderModel.MoveTo(mf, mv, "Gimicks", 3, 0);
+                AvmpMenuOrderModel.MoveTo(mf, mv, "Gimicks", 4, 0);
                 var dragUp = string.Join(",", AvmpMenuOrderModel.Rows(mf, mv, "Gimicks").Select(r => r.itemName ?? r.module.name));
-                AvmpMenuOrderModel.MoveTo(mf, mv, "Gimicks", 0, 3);
+                AvmpMenuOrderModel.MoveTo(mf, mv, "Gimicks", 0, 4);
                 var dragDown = string.Join(",", AvmpMenuOrderModel.Rows(mf, mv, "Gimicks").Select(r => r.itemName ?? r.module.name));
-                Check(dragUp == "SPS,ModB,ModA,Other" && dragDown == "ModB,ModA,Other,SPS", $"menu order: drag to any position ({dragUp} / {dragDown})");
+                Check(dragUp == "SPS,B1,B2,A1,Other" && dragDown == "B1,B2,A1,Other,SPS", $"menu order: drag to any position ({dragUp} / {dragDown})");
                 Check(!AvmpMenuOrderModel.Rows(mf, mv, "").Any(r => r.itemName == "SPS"), "menu order: an item moved away is not listed in its old menu");
                 Check(AvmpMenuOrderModel.Plain("<color=#ff8080>撫で</color><b>音</b>") == "撫で音" && AvmpMenuOrderModel.Plain("a<b") == "a<b" && AvmpMenuOrderModel.Plain("<color=red></color>") == "<color=red></color>",
                     "menu order: rich text tags are removed from labels");
@@ -234,7 +235,7 @@ static class AvmpTestRunner
 
                 // scene に入っていない Module は飛ばす(並びはそのまま)
                 mv.modules.Remove(mB);
-                Check(AvmpMenuOrderModel.Rows(mf, mv, "Gimicks").Select(r => r.Label).SequenceEqual(new[] { "ModA", "Other", "SPS(ルート から移動)" }), "menu order: a scene only shows its own modules");
+                Check(AvmpMenuOrderModel.Rows(mf, mv, "Gimicks").Select(r => r.Label).SequenceEqual(new[] { "A1", "Other", "SPS(ルート から移動)" }), "menu order: a scene only shows its own modules");
                 mv.modules.Add(mB);
 
                 // 8 個を超えたら「次へ」でページに分ける(順番はつないだまま)
@@ -243,7 +244,7 @@ static class AvmpTestRunner
                 mv.modules.Add(mC);
                 var d2 = MakeDesc();
                 Gim(d2).controls.AddRange(new[] { "C1", "C2", "C3", "C4", "C5" }.Select(n => new VRCExpressionsMenu.Control { name = n, type = VRCExpressionsMenu.Control.ControlType.Toggle }));
-                AvmpMenuOrderModel.Move(mf, mv, "Gimicks", 4, -1); // ModC(最後)を SPS の上へ
+                AvmpMenuOrderModel.MoveTo(mf, mv, "Gimicks", 4, 9); // SPS を最後(C1〜C5 の下)へ
                 Orderer().Apply(d2, mf, mv);
                 var g2 = Gim(d2);
                 Check(g2.controls.Count == 8 && g2.controls[7].name == "More" && g2.controls[7].subMenu != null,
@@ -261,20 +262,22 @@ static class AvmpTestRunner
                 Check(MenuNames(Gim(d3)).SequenceEqual(new[] { "A1", "Other", "B1", "B2" }) && d3.expressionsMenu.controls.Any(c => c.name == "SPS"), "menu order: clearing restores the hierarchy order");
 
                 // scene ごとに別の Module になっている同じギミック(項目の名前が同じ)は、並びの同じ位置に置く
-                AvmpMenuOrderModel.MoveTo(mf, mv, "Gimicks", 2, 0); // ModB を一番上へ(ModB, ModA, …)
+                AvmpMenuOrderModel.MoveTo(mf, mv, "Gimicks", 2, 0); // B1・B2 を一番上へ(B1, B2, A1, …)
+                AvmpMenuOrderModel.MoveTo(mf, mv, "Gimicks", 3, 1);
                 var mB2 = MenuModule("ModB2", "B1", "B2");
                 mf.modules.Add(mB2);
                 var mv2 = new AvmpVariant { id = "m2", displayName = "M2", modules = { mB2 } };
                 mf.variants.Add(mv2);
-                var rows2 = string.Join(",", AvmpMenuOrderModel.Rows(mf, mv2, "Gimicks").Take(2).Select(r => r.Label));
+                var rows2List = AvmpMenuOrderModel.Rows(mf, mv2, "Gimicks").Take(3).ToList();
+                var rows2 = string.Join(",", rows2List.Select(r => r.Label)) + (rows2List.Take(2).All(r => r.module == mB2) ? "" : "(not ModB2)");
                 var d4 = MakeDesc();
                 Orderer().Apply(d4, mf, mv2);
-                Check(rows2 == "ModB2,ModA" && MenuNames(Gim(d4)).Take(3).SequenceEqual(new[] { "B1", "B2", "A1" }),
+                Check(rows2 == "B1,B2,A1" && MenuNames(Gim(d4)).Take(3).SequenceEqual(new[] { "B1", "B2", "A1" }),
                     $"menu order: same item names take the same place ({rows2} / {string.Join(",", MenuNames(Gim(d4)))})");
-                AvmpMenuOrderModel.MoveTo(mf, mv2, "Gimicks", 1, 0); // ModA を一番上へ(並びに ModB2 が入る)
+                AvmpMenuOrderModel.MoveTo(mf, mv2, "Gimicks", 2, 0); // A1 を一番上へ(並びに ModB2 の項目が入る)
                 var seen2 = string.Join(",", AvmpMenuOrderModel.Rows(mf, mv2, "Gimicks").Select(r => r.Label));
                 var seen1 = string.Join(",", AvmpMenuOrderModel.Rows(mf, mv, "Gimicks").Take(2).Select(r => r.Label));
-                Check(seen2.StartsWith("ModA,ModB2") && seen1 == "ModB,ModA", $"menu order: dragging in the other scene keeps both orders ({seen2} / {seen1})");
+                Check(seen2.StartsWith("A1,B1,B2") && seen1.StartsWith("B1"), $"menu order: dragging in the other scene keeps both orders ({seen2} / {seen1})");
                 mf.variants.Remove(mv2);
                 AvmpMenuOrderModel.Clear(mf, "Gimicks");
 
@@ -306,7 +309,7 @@ static class AvmpTestRunner
                 // ツリー: 作った Sub Menu の下に移した項目、既にある Sub Menu の下に中身
                 string TreeText(AvmpMenuNode n) => (n.row == null ? "Root" : string.Join("+", n.row.names)) + (n.children.Count > 0 ? "[" + string.Join(",", n.children.Select(TreeText)) + "]" : "");
                 var tree = AvmpMenuOrderModel.Tree(mf, mv);
-                Check(TreeText(tree) == "Root[Gimicks[Other,B1+B2,C1+C2+C3+C4+C5],Others[SPS,Face,A1]]", $"menu tree: sub menus hold their items ({TreeText(tree)})");
+                Check(TreeText(tree) == "Root[Gimicks[Other,B1,B2,C1,C2,C3,C4,C5],Others[SPS,Face,A1]]", $"menu tree: sub menus hold their items ({TreeText(tree)})");
                 // 既にある Sub Menu を丸ごと、作った Sub Menu の先頭へ
                 var gimNode = tree.children.First(c => c.row.names[0] == "Gimicks");
                 var othersNode = tree.children.First(c => c.row.newSubMenu);
@@ -322,7 +325,7 @@ static class AvmpTestRunner
                 var redone = TreeText(AvmpMenuOrderModel.Tree(mf, mv));
                 Check(undone == beforeDrop && redone == afterDrop && afterDrop != beforeDrop, $"menu tree: one undo reverts a drop, redo brings it back ({undone} / {redone})");
                 tree = AvmpMenuOrderModel.Tree(mf, mv);
-                Check(TreeText(tree) == "Root[Others[Gimicks[Other,B1+B2,C1+C2+C3+C4+C5],SPS,Face,A1]]", $"menu tree: the moved sub menu keeps its contents ({TreeText(tree)})");
+                Check(TreeText(tree) == "Root[Others[Gimicks[Other,B1,B2,C1,C2,C3,C4,C5],SPS,Face,A1]]", $"menu tree: the moved sub menu keeps its contents ({TreeText(tree)})");
                 var d6 = MakeDesc();
                 Orderer().Apply(d6, mf, mv);
                 var others6 = d6.expressionsMenu.controls.FirstOrDefault(c => c.name == "Others")?.subMenu;
@@ -335,11 +338,28 @@ static class AvmpTestRunner
                 var faceNode = AvmpMenuOrderModel.Tree(mf, mv).children[0].children.First(c => c.row.names[0] == "Face");
                 AvmpMenuOrderModel.Drop(mf, mv, faceNode, "Others", 0);
                 tree = AvmpMenuOrderModel.Tree(mf, mv);
-                Check(TreeText(tree) == "Root[Others[Face,Gimicks[A1,Other,B1+B2,C1+C2+C3+C4+C5],SPS]]", $"menu tree: drop back and reorder ({TreeText(tree)})");
+                Check(TreeText(tree) == "Root[Others[Face,Gimicks[A1,Other,B1,B2,C1,C2,C3,C4,C5],SPS]]", $"menu tree: drop back and reorder ({TreeText(tree)})");
                 AvmpMenuOrderModel.Clear(mf, "Gimicks");
                 AvmpMenuOrderModel.RemoveSubMenu(mf, "", "Others");
                 Check(!AvmpMenuOrderModel.Targets(mf, mv).Contains("Others") && AvmpMenuOrderModel.Find(mf, "Others") == null && AvmpMenuOrderModel.Rows(mf, mv, "Gimicks").Any(r => r.module == mA),
                     "menu order: removing the sub menu puts the items back");
+                {
+                    // 古い並び(Module まるごとの項目)も、その位置で項目ごとに並べ替えられる
+                    AvmpMenuOrderModel.Clear(mf, "Gimicks");
+                    mf.menuOrders.Add(new AvmpMenuOrder { path = "Gimicks", items = { new AvmpMenuOrderItem { module = mB } } });
+                    var legacyRows = string.Join(",", AvmpMenuOrderModel.Rows(mf, mv, "Gimicks").Take(2).Select(r => r.Label));
+                    var dl = MakeDesc();
+                    Orderer().Apply(dl, mf, mv);
+                    var legacyBuild = string.Join(",", MenuNames(Gim(dl)).Take(2));
+                    AvmpMenuOrderModel.MoveTo(mf, mv, "Gimicks", 1, 0); // B2 を B1 の上へ
+                    var split = AvmpMenuOrderModel.Find(mf, "Gimicks").items;
+                    var dl2 = MakeDesc();
+                    Orderer().Apply(dl2, mf, mv);
+                    Check(legacyRows == "B1,B2" && legacyBuild == "B1,B2" && !split.Any(i => i.module != null && string.IsNullOrEmpty(i.itemName))
+                          && MenuNames(Gim(dl2)).Take(3).SequenceEqual(new[] { "B2", "B1", "A1" }),
+                        $"menu order: an old whole-module order still works and splits into items ({legacyRows} / {legacyBuild} / {string.Join(",", MenuNames(Gim(dl2)))})");
+                    AvmpMenuOrderModel.Clear(mf, "Gimicks");
+                }
                 AvmpMenuOrderModel.Clear(mf, "");
 
                 // scene から消した項目は、前回のビルドの記録からも出さない(ビルドで増えた項目は出す。scene が開いていなければ全部出す)
@@ -1623,6 +1643,20 @@ static class AvmpTestRunner
                     var tBuilt2 = BuildAvatar(tf, "t", created, MakeMenu(("Other", "OtherParam")), go => MakeOutfit(go));
                     Check(dropped && tBuilt2.expressionsMenu.controls.Select(c => c.name).SequenceEqual(new[] { "Jacket", "Other" }),
                         $"outfit menu tree: dropping the toggle at the top of the root moves it there, the emptied sub menus go away ({string.Join(", ", tBuilt2.expressionsMenu.controls.Select(c => c.name))})");
+                    // 同じ Module のトグルも 1 つずつの行で、並べ替えられる
+                    tf.menuOrders.Clear();
+                    om.toggles.Add(new AvmpGeneratedToggle { partPath = "Hat", label = "Cap", parameter = "AVMP/TestOutfit/Cap", menuPath = "衣装/TestOutfit" });
+                    AvmpMenuOrderModel.ForgetSceneMenus();
+                    var subNode = All(AvmpMenuOrderModel.Tree(tf, tv)).FirstOrDefault(n => n.menuPath == "衣装/TestOutfit");
+                    var subRows = subNode?.children.Select(c => string.Join("|", c.row.names)).ToList() ?? new List<string>();
+                    var capNode = subNode?.children.FirstOrDefault(c => c.row.names.Contains("Cap"));
+                    var capDropped = capNode != null && AvmpMenuOrderModel.Drop(tf, tv, capNode, "衣装/TestOutfit", 0);
+                    var tBuilt3 = BuildAvatar(tf, "t", created, MakeMenu(("Other", "OtherParam")), go => MakeOutfit(go));
+                    var sub3 = tBuilt3.expressionsMenu.controls.FirstOrDefault(c => c.name == "衣装")?.subMenu?.controls.FirstOrDefault(c => c.name == "TestOutfit")?.subMenu;
+                    Check(subRows.SequenceEqual(new[] { "Jacket", "Cap" }) && capDropped && sub3 != null && sub3.controls.Select(c => c.name).SequenceEqual(new[] { "Cap", "Jacket" }),
+                        $"outfit menu tree: toggles of one module are separate rows and can be reordered ({string.Join(", ", subRows)} / {(sub3 != null ? string.Join(", ", sub3.controls.Select(c => c.name)) : "none")})");
+                    om.toggles.RemoveAll(t => t.label == "Cap");
+                    tf.menuOrders.Clear();
                 }
                 {
                     // 排他の組の詰め方: 2 択(3 状態)の組 3 つは 27 状態 = 5 bit にまとめ、3 択(4 状態)は分けたまま 2 bit

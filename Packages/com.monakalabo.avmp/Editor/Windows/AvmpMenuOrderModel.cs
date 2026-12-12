@@ -19,14 +19,18 @@ namespace MonakaLabo.AVMP.Editor.Windows
         public List<string> names = new List<string>();
         public bool isCommon;
 
-        public string Label => module != null ? module.name
+        public string Label => module != null ? itemName ?? module.name
             : moveFrom ? $"{itemName}({AvmpMenuOrderModel.PathLabel(fromPath)} から移動)"
             : newSubMenu ? $"{itemName}(新しい Sub Menu)" : itemName;
 
+        /// <summary>
+        /// 並びの項目がこの行か。Module の項目は 1 つずつ(module と itemName)。
+        /// itemName が空の古い項目(Module まるごと)は、どの行とも一致しない(位置は IndexIn が名前で探す)。
+        /// </summary>
         public bool Matches(AvmpMenuOrderItem i) =>
-            module != null ? i.module == module : i.module == null && i.itemName == itemName && i.moveFrom == moveFrom && i.newSubMenu == newSubMenu;
+            module != null ? i.module == module && i.itemName == itemName : i.module == null && i.itemName == itemName && i.moveFrom == moveFrom && i.newSubMenu == newSubMenu;
 
-        public AvmpMenuOrderItem ToItem() => new AvmpMenuOrderItem { module = module, itemName = module != null ? null : itemName, moveFrom = moveFrom, fromPath = fromPath, newSubMenu = newSubMenu };
+        public AvmpMenuOrderItem ToItem() => new AvmpMenuOrderItem { module = module, itemName = itemName, moveFrom = moveFrom, fromPath = fromPath, newSubMenu = newSubMenu };
     }
 
     /// <summary>メニューのツリーの 1 つ(ルートか、Menu の行)。</summary>
@@ -156,9 +160,9 @@ namespace MonakaLabo.AVMP.Editor.Windows
             foreach (var m in Modules(family, v))
             {
                 if (!AvmpMenuContent.Of(family, m).TryGetValue(path, out var all)) continue;
-                var names = all.Where(n => !movedAway.Contains(n)).ToList();
-                if (names.Count == 0) continue;
-                rows.Add(new AvmpMenuOrderRow { module = m, names = names, isCommon = family.commonModules.Contains(m) });
+                // Module の項目も 1 つずつ並べ替えられるように、項目ごとに 1 行
+                foreach (var name in all.Where(n => !movedAway.Contains(n)))
+                    rows.Add(new AvmpMenuOrderRow { module = m, itemName = name, names = { name }, isCommon = family.commonModules.Contains(m) });
             }
             // Module ではない項目(前回のビルドで見えた物)
             var order = Find(family, path);
@@ -214,7 +218,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
         /// <summary>並びの項目がメニューに入れる名前。</summary>
         public static HashSet<string> ItemNames(AvatarFamily family, string path, AvmpMenuOrderItem i)
         {
-            if (i.module == null) return new HashSet<string> { i.itemName ?? "" };
+            if (i.module == null || !string.IsNullOrEmpty(i.itemName)) return new HashSet<string> { i.itemName ?? "" };
             return AvmpMenuContent.Of(family, i.module).TryGetValue(path ?? "", out var names) ? new HashSet<string>(names) : new HashSet<string>();
         }
 
@@ -441,7 +445,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             var from = node.path ?? "";
             var r = node.row;
             bool Same(AvmpMenuOrderRow x) => r.newSubMenu ? x.newSubMenu && x.itemName == r.itemName
-                : r.module != null ? x.module == r.module || x.names.Intersect(r.names).Any()
+                : r.module != null ? x.module == r.module && x.itemName == r.itemName || x.names.Intersect(r.names).Any()
                 : x.names.Intersect(r.names).Any();
 
             if (from != toPath)
@@ -533,6 +537,16 @@ namespace MonakaLabo.AVMP.Editor.Windows
             {
                 order = new AvmpMenuOrder { path = path ?? "" };
                 family.menuOrders.Add(order);
+            }
+            // 古い並び(Module まるごとの項目)は、その位置に項目 1 つずつの物を入れてから消す(ほかの scene の名前も残す)
+            foreach (var legacy in order.items.Where(i => i.module != null && string.IsNullOrEmpty(i.itemName) && !i.moveFrom && !i.newSubMenu).ToList())
+            {
+                var at = order.items.IndexOf(legacy);
+                var names = AvmpMenuContent.Of(family, legacy.module).TryGetValue(path ?? "", out var all) ? all : new List<string>();
+                var add = names.Where(n => !order.items.Any(i => i.module == legacy.module && i.itemName == n))
+                    .Select(n => new AvmpMenuOrderItem { module = legacy.module, itemName = n }).ToList();
+                order.items.InsertRange(at + 1, add);
+                order.items.Remove(legacy);
             }
             foreach (var r in rows.Where(r => !order.items.Any(r.Matches)))
             {
