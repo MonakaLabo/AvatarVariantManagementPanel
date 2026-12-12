@@ -49,6 +49,9 @@ namespace MonakaLabo.AVMP.Editor.Toggles
             public bool check;
             public readonly List<Row> parts = new List<Row>();
             public readonly List<AvmpToggleShape> shapes = new List<AvmpToggleShape>();
+            /// <summary>選んだアイコン(空なら保存のときに部分の画像から作る)。</summary>
+            public Texture2D icon;
+            public Texture2D autoIcon;
         }
 
         /// <summary>カード 1 枚(部分か、オブジェクトグループ)。</summary>
@@ -131,6 +134,7 @@ namespace MonakaLabo.AVMP.Editor.Toggles
                 {
                     label = t.label, parameter = t.parameter, defaultOn = t.defaultOn, saved = t.saved, synced = t.synced,
                     group = t.group ?? "", isObjectGroup = t.extraParts != null && t.extraParts.Count > 0,
+                    icon = t.icon, autoIcon = t.autoIcon,
                 };
                 item.shapes.AddRange(t.shapes.Select(Clone));
                 foreach (var r in rows) { item.parts.Add(r); r.item = item; }
@@ -947,6 +951,7 @@ namespace MonakaLabo.AVMP.Editor.Toggles
                     item.saved = EditorGUILayout.ToggleLeft("Saved", item.saved, GUILayout.Width(90));
                     if (!grouped) item.synced = EditorGUILayout.ToggleLeft("Synced", item.synced, GUILayout.Width(90));
                 }
+                DrawIconField(item);
             }
         }
 
@@ -963,6 +968,8 @@ namespace MonakaLabo.AVMP.Editor.Toggles
             group = i.group ?? "",
             menuPath = _menuPath ?? "",
             shapes = i.shapes.Select(Clone).ToList(),
+            icon = i.icon,
+            autoIcon = i.autoIcon,
         }).ToList();
 
         /// <summary>このトグルが使う同期ビット数と、排他グループの詰め方。</summary>
@@ -1112,6 +1119,7 @@ namespace MonakaLabo.AVMP.Editor.Toggles
         {
             Undo.RecordObject(module, "AVMP: 衣装メニュー");
             Undo.RecordObject(family, "AVMP: 衣装メニュー");
+            MakeAutoIcons();
             var draft = Draft();
             // 消した・まとめたトグル(と使わなくなった Sub Menu)は、前回のビルドのメニューからも忘れる
             AvmpMenuOrderModel.ForgetBuiltItems(family, Gone(module.toggles, draft));
@@ -1119,6 +1127,48 @@ namespace MonakaLabo.AVMP.Editor.Toggles
             module.togglePackMode = _packMode;
             EditorUtility.SetDirty(module);
             AssetDatabase.SaveAssets();
+        }
+
+        /// <summary>アイコンの欄。空なら、保存のときに部分の画像から作るものを小さく見せる。</summary>
+        void DrawIconField(Item item)
+        {
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                item.icon = (Texture2D)EditorGUILayout.ObjectField("アイコン", item.icon, typeof(Texture2D), false, GUILayout.Height(EditorGUIUtility.singleLineHeight));
+                var shown = item.icon != null ? item.icon : item.autoIcon != null ? item.autoIcon : AvmpPartThumbnail.Get(item.parts.Select(r => r.part.gameObject), 64);
+                var rect = GUILayoutUtility.GetRect(36, 36, GUILayout.Width(36), GUILayout.Height(36));
+                if (shown != null) GUI.DrawTexture(rect, shown, ScaleMode.ScaleToFit);
+            }
+            if (item.icon == null)
+                EditorGUILayout.LabelField("空欄なら、保存するときに部分の画像からアイコンを作ります。", EditorStyles.wordWrappedMiniLabel);
+        }
+
+        /// <summary>撮影用: 保存せずにアイコンだけ作る。</summary>
+        public void MakeIconsForShot() => MakeAutoIcons();
+
+        /// <summary>アイコンを選んでいない項目に、部分の画像からアイコンを作る(Assets/AVMPscenes/Icons/{Module}/)。</summary>
+        void MakeAutoIcons()
+        {
+            var folder = $"{AvmpEditSceneGenerator.DefaultFolder}/Icons/{FileName(module.name)}";
+            foreach (var item in Included())
+            {
+                if (item.icon != null) continue;
+                var key = string.Join("|", item.parts.Select(r => r.part.partPath));
+                var path = $"{folder}/{FileName(item.label)}_{(uint)key.GetHashCode():x8}.png";
+                var made = AvmpPartThumbnail.SaveIcon(item.parts.Select(r => r.part.gameObject), path);
+                if (made == null) continue;
+                // 前に作ったアイコン(名前や部分を変えて場所が変わった物)は消す
+                var old = item.autoIcon != null ? AssetDatabase.GetAssetPath(item.autoIcon) : null;
+                if (!string.IsNullOrEmpty(old) && old != path && old.StartsWith(folder + "/")) AssetDatabase.DeleteAsset(old);
+                item.autoIcon = made;
+            }
+        }
+
+        static string FileName(string name)
+        {
+            var s = string.IsNullOrEmpty(name) ? "item" : name;
+            foreach (var c in System.IO.Path.GetInvalidFileNameChars()) s = s.Replace(c, '_');
+            return s.Replace('/', '_');
         }
 
         /// <summary>保存してあるトグルが、この scene で使う同期ビット数(scene の合計から引いて、作り中のものに置き換える)。</summary>
