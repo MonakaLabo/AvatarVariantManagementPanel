@@ -162,7 +162,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
 
                 var r2 = n.row;
                 var kind = r2 == null ? "" : r2.module == null ? (r2.moveFrom ? "移行" : r2.newSubMenu ? "新しい Sub Menu(ダブルクリックで名前を変更)" : "Module ではない") : r2.isCommon ? "共通" : "scene";
-                var tip = r2 == null ? "" : AvmpMenuOrderModel.Plain(r2.Label) + (r2.module != null ? " — " + string.Join(", ", r2.names) : "") + "\n" + kind;
+                var tip = r2 == null ? "" : AvmpMenuOrderModel.Plain(r2.Label) + (r2.module != null ? " — Module: " + r2.module.name : "") + "\n" + kind;
                 var style = n.menuPath != null ? EditorStyles.boldLabel : EditorStyles.label;
                 var size = style.CalcSize(new GUIContent(label));
                 var labelRect = new Rect(x, rect.y, Mathf.Min(size.x, rect.xMax - x), rect.height);

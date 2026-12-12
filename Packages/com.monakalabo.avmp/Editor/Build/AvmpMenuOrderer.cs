@@ -128,7 +128,7 @@ namespace MonakaLabo.AVMP.Editor.Build
                 var taken = new HashSet<VRCExpressionsMenu.Control>();
                 foreach (var item in order.items)
                 {
-                    if (item.module != null)
+                    if (item.module != null && string.IsNullOrEmpty(item.itemName))
                     {
                         // 入っていない Module でも、名前が同じ項目はこの位置に置く(scene ごとに別の Module になっている同じギミックなど)
                         if (!AvmpMenuContent.Of(family, item.module).TryGetValue(order.path ?? "", out var names)) continue;
