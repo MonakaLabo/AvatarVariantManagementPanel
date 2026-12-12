@@ -14,7 +14,7 @@ namespace MonakaLabo.AVMP.Editor.Toggles
     /// </summary>
     public class AvmpOutfitMenuWindow : EditorWindow
     {
-        public enum Step { Current, Toggles, Shrink, Place, Done }
+        public enum Step { Current, Toggles, Compress, Shrink, Place, Done }
 
         public AvatarFamily family;
         public AvatarModule module;
@@ -24,7 +24,7 @@ namespace MonakaLabo.AVMP.Editor.Toggles
         /// <summary>テスト用: OnGUI が例外なく最後まで描画された回数。</summary>
         public static int CompletedGuiCount;
 
-        static readonly string[] StepTitles = { "今あるメニュー", "作るトグル", "Shrink", "置き場所", "完了" };
+        static readonly string[] StepTitles = { "今あるメニュー", "作るトグル", "詰め方", "Shrink", "置き場所", "完了" };
 
         /// <summary>作るトグルの下書き(部分 1 つにつき 1 行)。</summary>
         class Row
@@ -36,6 +36,8 @@ namespace MonakaLabo.AVMP.Editor.Toggles
             public bool defaultOn;
             public bool saved;
             public bool synced;
+            /// <summary>排他の組の名前(空なら組にしない)。</summary>
+            public string group = "";
             public readonly List<AvmpToggleShape> shapes = new List<AvmpToggleShape>();
         }
 
@@ -43,6 +45,7 @@ namespace MonakaLabo.AVMP.Editor.Toggles
         string _problem;
         readonly List<Row> _rows = new List<Row>();
         string _menuPath;
+        AvmpTogglePackMode _packMode;
         Vector2 _scroll;
         bool _showActiveShapes;
 
@@ -79,6 +82,7 @@ namespace MonakaLabo.AVMP.Editor.Toggles
         {
             _rows.Clear();
             _report = report;
+            _packMode = module.togglePackMode;
             _menuPath = module.toggles.Select(t => t.menuPath).FirstOrDefault(p => !string.IsNullOrEmpty(p)) ?? $"衣装/{module.name}";
             foreach (var p in _report.parts)
             {
@@ -92,11 +96,21 @@ namespace MonakaLabo.AVMP.Editor.Toggles
                     defaultOn = p.toggle?.defaultOn ?? p.gameObject.activeSelf,
                     saved = p.toggle?.saved ?? true,
                     synced = p.toggle?.synced ?? true,
+                    group = p.toggle?.group ?? "",
                 };
                 if (p.toggle != null) row.shapes.AddRange(p.toggle.shapes.Select(Clone));
                 else row.shapes.AddRange(p.shapeCandidates.Where(c => NameMatches(p.gameObject.name, c.shapeName)).Select(Clone));
                 _rows.Add(row);
             }
+        }
+
+        /// <summary>部分を排他の組に入れる(撮影・テスト用)。</summary>
+        public void SetDraftGroup(string partName, string group)
+        {
+            var row = _rows.FirstOrDefault(r => r.part.gameObject.name == partName);
+            if (row == null || row.part.control == AvmpPartControl.Direct) return;
+            row.include = true;
+            row.group = group;
         }
 
         static AvmpToggleShape Clone(AvmpToggleShape s) => new AvmpToggleShape { rendererPath = s.rendererPath, shapeName = s.shapeName, value = s.value };
@@ -161,6 +175,7 @@ namespace MonakaLabo.AVMP.Editor.Toggles
                 {
                     case Step.Current: DrawCurrent(); break;
                     case Step.Toggles: DrawToggles(); break;
+                    case Step.Compress: DrawCompress(); break;
                     case Step.Shrink: DrawShrink(); break;
                     case Step.Place: DrawPlace(); break;
                     default: DrawDone(); break;
@@ -208,7 +223,7 @@ namespace MonakaLabo.AVMP.Editor.Toggles
 
         void DrawCurrent()
         {
-            Heading("ステップ 1 / 4  今あるメニュー",
+            Heading("ステップ 1 / 5  今あるメニュー",
                 $"「{module.name}」に最初から入っている Menu と FX、部分ごとの出し入れを調べました。");
 
             AvmpGui.SubHeading("Menu");
@@ -250,7 +265,7 @@ namespace MonakaLabo.AVMP.Editor.Toggles
 
         void DrawToggles()
         {
-            Heading("ステップ 2 / 4  作るトグル", "トグルを作る部分を選びます。最初から出し入れできる部分は、そのままで使えます。");
+            Heading("ステップ 2 / 5  作るトグル", "トグルを作る部分を選びます。最初から出し入れできる部分は、そのままで使えます。");
             foreach (var r in _rows)
             {
                 using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
@@ -262,31 +277,113 @@ namespace MonakaLabo.AVMP.Editor.Toggles
                     if (!r.include || r.part.control == AvmpPartControl.Direct) continue;
                     EditorGUI.indentLevel++;
                     r.label = EditorGUILayout.TextField("項目名", r.label);
-                    r.parameter = EditorGUILayout.TextField("パラメータ", r.parameter);
-                    r.defaultOn = EditorGUILayout.Toggle("最初は表示", r.defaultOn);
+                    r.group = EditorGUILayout.TextField(new GUIContent("排他の組", "同じ名前を入れた部分は、どれか 1 つだけを表示します(持ち方違いの同じバッグなど)。空欄なら単独のトグルです。"), r.group ?? "");
+                    var grouped = !string.IsNullOrEmpty(r.group);
+                    r.defaultOn = EditorGUILayout.Toggle(grouped ? "最初に表示する項目" : "最初は表示", r.defaultOn);
+                    if (!grouped) r.parameter = EditorGUILayout.TextField("パラメータ", r.parameter);
                     r.saved = EditorGUILayout.Toggle("Saved", r.saved);
-                    r.synced = EditorGUILayout.Toggle("Synced", r.synced);
+                    if (!grouped) r.synced = EditorGUILayout.Toggle("Synced", r.synced);
                     EditorGUI.indentLevel--;
                 }
+            }
+            DrawBits();
+        }
+
+        /// <summary>下書きのトグル(保存する形)。</summary>
+        List<AvmpGeneratedToggle> Draft() => Included().Select(r => new AvmpGeneratedToggle
+        {
+            partPath = r.part.partPath,
+            label = r.label,
+            parameter = r.parameter,
+            defaultOn = r.defaultOn,
+            saved = r.saved,
+            synced = string.IsNullOrEmpty(r.group) ? r.synced : true,
+            group = r.group ?? "",
+            menuPath = _menuPath ?? "",
+            shapes = r.shapes.Select(Clone).ToList(),
+        }).ToList();
+
+        /// <summary>このトグルが使う同期ビット数と、排他の組の詰め方。</summary>
+        void DrawBits()
+        {
+            var draft = Draft();
+            var single = draft.Count(t => string.IsNullOrEmpty(t.group) && t.synced);
+            var groups = AvmpTogglePacking.Groups(module, draft);
+            var packs = AvmpTogglePacking.Pack(module, groups, _packMode);
+            var packed = packs.Sum(p => p.SyncedBits);
+            var lines = new List<string> { $"このトグルの同期ビット数: {single + packed} bit(単独のトグル {single} + 排他の組 {packed})" };
+            if (groups.Count > 0)
+            {
+                foreach (var p in packs)
+                    lines.Add($"・{string.Join(" と ", p.groups.Select(g => $"「{g.name}」({g.members.Count} 個)"))} → {p.States} 通りを {(p.UsesInt ? "int 1 つ(8 bit)" : $"{p.bits.Count} bit")}");
+                lines.Add($"(項目ごとに bool なら {AvmpTogglePacking.NaiveBits(groups)} bit、組ごとに 2 進数なら {AvmpTogglePacking.SeparateBits(groups)} bit)");
+                foreach (var g in groups.Where(g => g.members.Count(m => m.defaultOn) > 1))
+                    lines.Add($"「{g.name}」は「最初に表示する項目」が複数あります。最初の 1 つだけを表示します。");
             }
             var v = Variant;
             if (v != null)
             {
-                var add = Included().Count(r => r.synced && r.part.toggle == null);
-                var bits = AvmpValidator.EstimateSyncedBits(family, v);
+                var old = module.toggles.Count(t => string.IsNullOrEmpty(t.group) && t.synced && !string.IsNullOrEmpty(t.parameter))
+                          + AvmpTogglePacking.Pack(module, AvmpTogglePacking.Groups(module)).Sum(p => p.SyncedBits);
+                var bits = AvmpValidator.EstimateSyncedBits(family, v) - old + single + packed;
+                lines.Add($"scene の合計: {bits} / {AvmpValidator.MaxSyncedBits}");
                 EditorGUILayout.Space(4);
-                AvmpGui.Callout(bits + add > AvmpValidator.MaxSyncedBits ? AvmpCalloutKind.Caution : AvmpCalloutKind.Note,
-                    $"同期ビット数: {bits} + {add} = {bits + add} / {AvmpValidator.MaxSyncedBits}");
+                AvmpGui.Callout(bits > AvmpValidator.MaxSyncedBits ? AvmpCalloutKind.Caution : AvmpCalloutKind.Note, string.Join("\n", lines));
+                return;
             }
+            EditorGUILayout.Space(4);
+            AvmpGui.Callout(AvmpCalloutKind.Note, string.Join("\n", lines));
         }
 
         IEnumerable<Row> Included() => _rows.Where(r => r.include && r.part.control != AvmpPartControl.Direct);
 
-        // ======================= 3. Shrink =======================
+        // ======================= 3. 詰め方 =======================
+
+        void DrawCompress()
+        {
+            Heading("ステップ 3 / 5  詰め方", "排他の組を同期するしかたを選びます。どちらも、Menu では同期しない int を操作し、FX が同期するパラメータに変換します。");
+            var groups = AvmpTogglePacking.Groups(module, Draft());
+            if (groups.Count == 0)
+            {
+                AvmpGui.Callout(AvmpCalloutKind.Note, "排他の組がないので、選ぶものはありません。そのまま次へ進んでください。");
+                return;
+            }
+            Option(AvmpTogglePackMode.Bits, "bit数を最小にする",
+                $"最終の同期ビット数: {FinalBits(AvmpTogglePackMode.Bits)}",
+                "同期 bool に詰めます。切り替えの瞬間、ほかの人には一瞬だけ別の組み合わせが見えることがあります。");
+            Option(AvmpTogglePackMode.Int, "同期を安定させる",
+                $"最終の同期ビット数: {FinalBits(AvmpTogglePackMode.Int)}",
+                "同期 int に詰めます。値が一度に切り替わるので、一瞬のずれはありません。");
+        }
+
+        /// <summary>この詰め方にしたときの、scene の同期ビット数(scene を選んでいなければ、このトグルの分だけ)。</summary>
+        string FinalBits(AvmpTogglePackMode mode)
+        {
+            var draft = Draft();
+            var mine = draft.Count(t => string.IsNullOrEmpty(t.group) && t.synced)
+                       + AvmpTogglePacking.Pack(module, AvmpTogglePacking.Groups(module, draft), mode).Sum(p => p.SyncedBits);
+            var v = Variant;
+            if (v == null) return $"{mine} bit";
+            var old = module.toggles.Count(t => string.IsNullOrEmpty(t.group) && t.synced && !string.IsNullOrEmpty(t.parameter))
+                      + AvmpTogglePacking.Pack(module, AvmpTogglePacking.Groups(module)).Sum(p => p.SyncedBits);
+            return $"{AvmpValidator.EstimateSyncedBits(family, v) - old + mine} / {AvmpValidator.MaxSyncedBits}";
+        }
+
+        void Option(AvmpTogglePackMode mode, string title, string bits, string detail)
+        {
+            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            {
+                if (EditorGUILayout.ToggleLeft(title, _packMode == mode, EditorStyles.boldLabel)) _packMode = mode;
+                EditorGUILayout.LabelField(bits, EditorStyles.boldLabel);
+                EditorGUILayout.LabelField(detail, EditorStyles.wordWrappedMiniLabel);
+            }
+        }
+
+        // ======================= 4. Shrink =======================
 
         void DrawShrink()
         {
-            Heading("ステップ 3 / 4  Shrink",
+            Heading("ステップ 4 / 5  Shrink",
                 "部分を表示している間に書き込む BlendShape(素体の Shrink など)を選びます。候補は、衣装の MA Shape Changer が書き込んでいるものです。");
             var rows = Included().ToList();
             if (rows.Count == 0) EditorGUILayout.LabelField("(トグルを作る部分がありません)", EditorStyles.miniLabel);
@@ -319,7 +416,7 @@ namespace MonakaLabo.AVMP.Editor.Toggles
 
         void DrawPlace()
         {
-            Heading("ステップ 4 / 4  置き場所", "トグルを入れる Menu の階層を決めます。無い Sub Menu はビルド時に作ります。");
+            Heading("ステップ 5 / 5  置き場所", "トグルを入れる Menu の階層を決めます。無い Sub Menu はビルド時に作ります。");
             _menuPath = EditorGUILayout.TextField("Menu の階層", _menuPath);
             EditorGUILayout.LabelField("Sub Menu の名前を / で区切ります。空欄ならルートに入れます。", EditorStyles.miniLabel);
             EditorGUILayout.Space(6);
@@ -329,8 +426,10 @@ namespace MonakaLabo.AVMP.Editor.Toggles
             foreach (var r in rows)
             {
                 var shapes = r.shapes.Count > 0 ? $" / Shrink: {string.Join(", ", r.shapes.Select(s => s.shapeName))}" : "";
+                if (!string.IsNullOrEmpty(r.group)) shapes += $" / 排他の組「{r.group}」";
                 EditorGUILayout.LabelField($"・{(string.IsNullOrEmpty(_menuPath) ? "" : _menuPath + "/")}{r.label}({(r.defaultOn ? "最初は表示" : "最初は非表示")}{shapes})", EditorStyles.wordWrappedLabel);
             }
+            DrawBits();
             var problem = Problem();
             if (problem != null)
             {
@@ -344,8 +443,10 @@ namespace MonakaLabo.AVMP.Editor.Toggles
         {
             var rows = Included().ToList();
             if (rows.Any(r => string.IsNullOrEmpty(r.label))) return "項目名が空のトグルがあります。";
-            if (rows.Any(r => string.IsNullOrEmpty(r.parameter))) return "パラメータが空のトグルがあります。";
-            var dup = rows.GroupBy(r => r.parameter).FirstOrDefault(g => g.Count() > 1);
+            var singles = rows.Where(r => string.IsNullOrEmpty(r.group)).ToList();
+            if (singles.Any(r => string.IsNullOrEmpty(r.parameter))) return "パラメータが空のトグルがあります。";
+            if (rows.Any(r => (r.group ?? "").Contains("/"))) return "排他の組の名前に / は使えません。";
+            var dup = singles.GroupBy(r => r.parameter).FirstOrDefault(g => g.Count() > 1);
             if (dup != null) return $"パラメータ「{dup.Key}」が重複しています。";
             if (!string.IsNullOrEmpty(_menuPath) && _menuPath.Split('/').Any(string.IsNullOrEmpty)) return "Menu の階層に空の名前があります。";
             return null;
@@ -355,17 +456,8 @@ namespace MonakaLabo.AVMP.Editor.Toggles
         public void Save()
         {
             Undo.RecordObject(module, "AVMP: 衣装メニュー");
-            module.toggles = Included().Select(r => new AvmpGeneratedToggle
-            {
-                partPath = r.part.partPath,
-                label = r.label,
-                parameter = r.parameter,
-                defaultOn = r.defaultOn,
-                saved = r.saved,
-                synced = r.synced,
-                menuPath = _menuPath ?? "",
-                shapes = r.shapes.Select(Clone).ToList(),
-            }).ToList();
+            module.toggles = Draft();
+            module.togglePackMode = _packMode;
             EditorUtility.SetDirty(module);
             AssetDatabase.SaveAssets();
         }

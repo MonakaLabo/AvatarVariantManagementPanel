@@ -176,6 +176,8 @@ static class AvmpWindowShot
                 var ov = family.variants.FirstOrDefault(v => v.displayName == a[6] || v.id == a[6]);
                 var ow = MonakaLabo.AVMP.Editor.Toggles.AvmpOutfitMenuWindow.Open(family, om, ov);
                 if (a[4].Length > 0) ow.step = (MonakaLabo.AVMP.Editor.Toggles.AvmpOutfitMenuWindow.Step)Enum.Parse(typeof(MonakaLabo.AVMP.Editor.Toggles.AvmpOutfitMenuWindow.Step), a[4]);
+                // 8列目: 排他の組(部分=組 を ; 区切り)
+                if (a.Length > 7) foreach (var pg in a[7].Split(';').Where(x => x.Contains("="))) ow.SetDraftGroup(pg.Split('=')[0], pg.Split('=')[1]);
                 g = ow;
             }
             else if (a[3] == "PartState")

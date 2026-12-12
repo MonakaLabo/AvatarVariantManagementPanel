@@ -56,6 +56,9 @@ namespace MonakaLabo.AVMP
         [Tooltip("衣装メニューウィザードで作った出し入れ(ビルド時に MA のトグルにする)")]
         public List<AvmpGeneratedToggle> toggles = new List<AvmpGeneratedToggle>();
 
+        [Tooltip("排他の組の同期のしかた(bit を最少にするか、int で一瞬のずれなく同期するか)")]
+        public AvmpTogglePackMode togglePackMode = AvmpTogglePackMode.Bits;
+
         /// <summary>状態の Module(部分の値を書き込む子 Module)か。</summary>
         public bool IsState => stateOnly && parent != null;
 

@@ -461,7 +461,9 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 }
             }
             var rows = Rows(family, v, toPath);
-            var at = rows.FindIndex(Same);
+            // 同じ Module の別の項目(作った Sub Menu など)より、名前が同じ行を先に探す
+            var at = rows.FindIndex(x => !r.newSubMenu && x.names.Intersect(r.names).Any());
+            if (at < 0) at = rows.FindIndex(Same);
             if (at < 0) return true;
             var to = insertAt < 0 || insertAt > rows.Count ? rows.Count - 1 : insertAt > at ? insertAt - 1 : insertAt;
             if (to != at) MoveTo(family, v, toPath, at, to);
