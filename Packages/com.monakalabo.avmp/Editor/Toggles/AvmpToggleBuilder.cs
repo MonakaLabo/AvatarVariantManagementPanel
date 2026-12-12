@@ -92,7 +92,8 @@ namespace MonakaLabo.AVMP.Editor.Toggles
         /// </summary>
         void AddGroups(AvatarModule module, GameObject instance)
         {
-            var groups = AvmpTogglePacking.Groups(module);
+            // 無効にした子 Module の部分しかないトグルは、組に入れない(番号と bit を使わない)
+            var groups = AvmpTogglePacking.Groups(module, module.toggles.Where(t => Resolve(instance, t).Count > 0));
             if (groups.Count == 0) return;
             var packs = AvmpTogglePacking.Pack(module, groups);
 

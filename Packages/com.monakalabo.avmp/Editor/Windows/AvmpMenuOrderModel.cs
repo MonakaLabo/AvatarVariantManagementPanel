@@ -139,7 +139,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
         public static List<string> Targets(AvatarFamily family, AvmpVariant v)
         {
             var paths = new List<string>();
-            foreach (var m in Modules(family, v)) paths.AddRange(AvmpMenuContent.Of(family, m).Keys);
+            foreach (var m in Modules(family, v)) paths.AddRange(AvmpMenuContent.Of(family, m, v).Keys);
             paths.AddRange(family.menuOrders.Where(o => o.items.Count > 0).Select(o => o.path ?? ""));
             paths.AddRange(Snapshots(family, v).Select(s => s.path ?? ""));
             // 作る Sub Menu は、空でも出す(ここへ項目を移すため)
@@ -175,7 +175,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             var movedAway = MovedAway(family, path);
             foreach (var m in Modules(family, v))
             {
-                if (!AvmpMenuContent.Of(family, m).TryGetValue(path, out var all)) continue;
+                if (!AvmpMenuContent.Of(family, m, v).TryGetValue(path, out var all)) continue;
                 // Module の項目も 1 つずつ並べ替えられるように、項目ごとに 1 行
                 foreach (var name in all.Where(n => !movedAway.Contains(n)))
                     rows.Add(new AvmpMenuOrderRow { module = m, itemName = name, names = { name }, isCommon = family.commonModules.Contains(m) });
@@ -530,7 +530,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             var order = Find(family, path);
             // Module が入れる項目も移せる
             var fromModules = Modules(family, v)
-                .SelectMany(m => AvmpMenuContent.Of(family, m).Select(kv => new AvmpMenuSnapshot { path = kv.Key, names = kv.Value }));
+                .SelectMany(m => AvmpMenuContent.Of(family, m, v).Select(kv => new AvmpMenuSnapshot { path = kv.Key, names = kv.Value }));
             return Snapshots(family, v).Concat(fromModules)
                 .Where(s => (s.path ?? "") != (path ?? ""))
                 .SelectMany(s => s.names.Select(n => (path: s.path ?? "", name: n)))

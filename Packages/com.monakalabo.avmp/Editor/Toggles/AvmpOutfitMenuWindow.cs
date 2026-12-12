@@ -968,7 +968,7 @@ namespace MonakaLabo.AVMP.Editor.Toggles
         /// <summary>このトグルが使う同期ビット数と、排他グループの詰め方。</summary>
         void DrawBits()
         {
-            var draft = Draft();
+            var draft = AvmpTogglePacking.ActiveToggles(family, module, Variant, Draft());
             var single = draft.Count(t => string.IsNullOrEmpty(t.group) && t.synced);
             var groups = AvmpTogglePacking.Groups(module, draft);
             var packs = AvmpTogglePacking.Pack(module, groups, _packMode);
@@ -979,8 +979,7 @@ namespace MonakaLabo.AVMP.Editor.Toggles
             var v = Variant;
             if (v != null)
             {
-                var old = module.toggles.Count(t => string.IsNullOrEmpty(t.group) && t.synced && !string.IsNullOrEmpty(t.parameter))
-                          + AvmpTogglePacking.Pack(module, AvmpTogglePacking.Groups(module)).Sum(p => p.SyncedBits);
+                var old = OldBits(v);
                 var bits = AvmpValidator.EstimateSyncedBits(family, v) - old + single + packed;
                 lines.Add($"scene の合計: {bits} / {AvmpValidator.MaxSyncedBits}");
                 EditorGUILayout.Space(4);
@@ -1013,13 +1012,12 @@ namespace MonakaLabo.AVMP.Editor.Toggles
         /// <summary>この詰め方にしたときの、scene の同期ビット数(scene を選んでいなければ、このトグルの分だけ)。</summary>
         string FinalBits(AvmpTogglePackMode mode)
         {
-            var draft = Draft();
+            var draft = AvmpTogglePacking.ActiveToggles(family, module, Variant, Draft());
             var mine = draft.Count(t => string.IsNullOrEmpty(t.group) && t.synced)
                        + AvmpTogglePacking.Pack(module, AvmpTogglePacking.Groups(module, draft), mode).Sum(p => p.SyncedBits);
             var v = Variant;
             if (v == null) return $"{mine} bit";
-            var old = module.toggles.Count(t => string.IsNullOrEmpty(t.group) && t.synced && !string.IsNullOrEmpty(t.parameter))
-                      + AvmpTogglePacking.Pack(module, AvmpTogglePacking.Groups(module)).Sum(p => p.SyncedBits);
+            var old = OldBits(v);
             return $"{AvmpValidator.EstimateSyncedBits(family, v) - old + mine} / {AvmpValidator.MaxSyncedBits}";
         }
 
@@ -1121,6 +1119,14 @@ namespace MonakaLabo.AVMP.Editor.Toggles
             module.togglePackMode = _packMode;
             EditorUtility.SetDirty(module);
             AssetDatabase.SaveAssets();
+        }
+
+        /// <summary>保存してあるトグルが、この scene で使う同期ビット数(scene の合計から引いて、作り中のものに置き換える)。</summary>
+        int OldBits(AvmpVariant v)
+        {
+            var active = AvmpTogglePacking.ActiveToggles(family, module, v);
+            return active.Count(t => string.IsNullOrEmpty(t.group) && t.synced && !string.IsNullOrEmpty(t.parameter))
+                   + AvmpTogglePacking.Pack(module, AvmpTogglePacking.Groups(module, active)).Sum(p => p.SyncedBits);
         }
 
         /// <summary>前のトグルにあって、新しいトグルに無い Menu の項目(項目名と、作っていた Sub Menu)。</summary>
