@@ -558,6 +558,8 @@ namespace MonakaLabo.AVMP.Editor.Windows
                         _pickerOpen = true;
                         EditorGUIUtility.ShowObjectPicker<AvatarModule>(null, false, "", ModulePickerId);
                     });
+                    menu.AddSeparator("");
+                    menu.AddItem(new GUIContent("Modules フォルダーを整理…"), false, () => OrganizeModuleFolders(family));
                     menu.DropDown(ar);
                 }
                 using (new EditorGUI.DisabledScope(family.variants.Count < 2))
@@ -570,6 +572,25 @@ namespace MonakaLabo.AVMP.Editor.Windows
                     }
                 }
             }
+        }
+
+        /// <summary>Module を Module ごとのフォルダへ移す(確かめてから)。</summary>
+        static void OrganizeModuleFolders(AvatarFamily family)
+        {
+            var plan = AvmpModuleFolders.Plan(family);
+            if (plan.Count == 0)
+            {
+                EditorUtility.DisplayDialog("AVMP", "整理する物はありません。Module は、もう Module ごとのフォルダーに入っています。", "OK");
+                return;
+            }
+            var folders = plan.Select(m => System.IO.Path.GetDirectoryName(m.to)?.Replace('\\', '/')).Distinct().ToList();
+            var lines = folders.Take(8).Select(f => $"・{System.IO.Path.GetFileName(f)}/ へ {plan.Count(m => System.IO.Path.GetDirectoryName(m.to)?.Replace('\\', '/') == f)} 個");
+            var more = folders.Count > 8 ? $"\n…ほか {folders.Count - 8} フォルダー" : "";
+            if (!EditorUtility.DisplayDialog("AVMP",
+                    $"Module {plan.Count(m => m.asset is AvatarModule)} 個と、その Module だけが使う Prefab などを、Module ごとのフォルダーへ移します。\n\n{string.Join("\n", lines)}{more}\n\nファイル名と参照はそのままです(scene や Family からの参照は切れません)。",
+                    "移す", "キャンセル")) return;
+            var errors = AvmpModuleFolders.Apply(family, plan);
+            EditorUtility.DisplayDialog("AVMP", errors.Count == 0 ? "整理しました。" : "移せなかった物があります:\n" + string.Join("\n", errors.Take(10)), "OK");
         }
 
         GenericMenu FilterMenu()

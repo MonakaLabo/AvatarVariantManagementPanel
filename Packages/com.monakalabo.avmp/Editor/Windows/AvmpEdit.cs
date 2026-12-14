@@ -307,14 +307,16 @@ namespace MonakaLabo.AVMP.Editor.Windows
         // ---------- Module ----------
 
         /// <summary>Family と同じフォルダの Modules/ に新しい Module を作る。</summary>
-        public static AvatarModule CreateModule(AvatarFamily family, string name)
+        public static AvatarModule CreateModule(AvatarFamily family, string name, AvatarModule parent = null)
         {
-            var dir = Path.GetDirectoryName(AssetDatabase.GetAssetPath(family))?.Replace('\\', '/') ?? "Assets";
-            var modulesDir = $"{dir}/Modules";
-            if (!AssetDatabase.IsValidFolder(modulesDir)) AssetDatabase.CreateFolder(dir, "Modules");
+            // 子 Module は Modules/{親の名前}/ に入れる
+            var modulesDir = AvmpModuleFolders.ModulesFolder(family);
+            AvmpModuleFolders.EnsureFolder(modulesDir);
+            var safe = Regex.Replace(string.IsNullOrWhiteSpace(name) ? "NewModule" : name, @"[\\/:*?""<>|]", "_");
+            // 子 Module は親のフォルダ、それ以外は自分の名前のフォルダ(Modules/{名前}/)に入れる
+            modulesDir = parent != null ? AvmpModuleFolders.ChildFolder(modulesDir, parent) : AvmpModuleFolders.NewModuleFolder(modulesDir, safe);
 
             var module = ScriptableObject.CreateInstance<AvatarModule>();
-            var safe = Regex.Replace(string.IsNullOrWhiteSpace(name) ? "NewModule" : name, @"[\\/:*?""<>|]", "_");
             AssetDatabase.CreateAsset(module, AssetDatabase.GenerateUniqueAssetPath($"{modulesDir}/{safe}.asset"));
             Undo.RegisterCreatedObjectUndo(module, "AVMP: Module を作成");
             AddToLibrary(family, module);
@@ -335,8 +337,11 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 EditorUtility.SetDirty(m);
                 return null;
             }
+            var oldName = m.name;
             var error = AssetDatabase.RenameAsset(path, newName);
-            return string.IsNullOrEmpty(error) ? null : "名前を変更できませんでした: " + error;
+            if (!string.IsNullOrEmpty(error)) return "名前を変更できませんでした: " + error;
+            AvmpModuleFolders.RenameFolder(m, oldName);
+            return null;
         }
 
         public static void SetDescription(AvatarModule m, string description, List<string> tags)
@@ -554,7 +559,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             var existing = new HashSet<string>(family.Children(parent).Where(c => !c.IsState).Select(c => c.partPath));
             foreach (var path in partPaths.Where(p => !string.IsNullOrEmpty(p) && !existing.Contains(p)).Distinct())
             {
-                var child = CreateModule(family, $"{parent.name}_{path.Split('/').Last()}");
+                var child = CreateModule(family, $"{parent.name}_{path.Split('/').Last()}", parent);
                 child.parent = parent;
                 child.partPath = path;
                 EditorUtility.SetDirty(child);

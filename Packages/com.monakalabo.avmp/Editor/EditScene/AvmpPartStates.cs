@@ -166,7 +166,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                 var m = family.Children(parent).FirstOrDefault(c => c.IsState && c.partPath == g.Key);
                 if (m == null)
                 {
-                    m = AvmpEdit.CreateModule(family, $"{parent.name}_{g.Key.Split('/').Last()}");
+                    m = AvmpEdit.CreateModule(family, $"{parent.name}_{g.Key.Split('/').Last()}", parent);
                     m.parent = parent;
                     m.partPath = g.Key;
                     m.stateOnly = true;

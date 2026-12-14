@@ -87,7 +87,7 @@ static class AvmpWindowShot
             return;
         }
         // 4列目が "Export" / "Upload" なら、書き出し・一括アップロードのウィザードを撮る(5列目: ステップ、6列目: Module 名)
-        if (a.Length > 3 && (a[3] == "Export" || a[3] == "Upload" || a[3] == "AvatarParts" || a[3] == "NewScene" || a[3] == "PartState" || a[3] == "OutfitMenu"))
+        if (a.Length > 3 && (a[3] == "Export" || a[3] == "Upload" || a[3] == "AvatarParts" || a[3] == "NewScene" || a[3] == "PartState" || a[3] == "OutfitMenu" || a[3] == "FromScene"))
         {
             PlanShare(family, a);
             return;
@@ -188,6 +188,20 @@ static class AvmpWindowShot
                 if (a.Length > 12 && a[12] == "icons") ow.MakeIconsForShot();
                 g = ow;
             }
+            else if (a[3] == "FromScene")
+            {
+                // 5列目: scene の名前(開く)、6列目: アバターからのパス
+                var fv = family.variants.FirstOrDefault(v => v.displayName == a[4] || v.id == a[4]);
+                var fpath = AssetDatabase.GetAssetPath(fv.sceneHint);
+                var fscene = UnityEngine.SceneManagement.SceneManager.GetSceneByPath(fpath);
+                if (!fscene.isLoaded) UnityEditor.SceneManagement.EditorSceneManager.OpenScene(fpath, UnityEditor.SceneManagement.OpenSceneMode.Additive);
+                var fdesc = MonakaLabo.AVMP.Editor.Windows.AvmpBlueprint.FindLoadedAvatar(family, fv);
+                // 無ければ、撮影用に空のオブジェクトを置く(scene は保存しない)
+                var ft = fdesc.transform.Find(a[5]);
+                if (ft == null) { ft = new GameObject(a[5]).transform; ft.SetParent(fdesc.transform, false); }
+                g = MonakaLabo.AVMP.Editor.Windows.AvmpModuleFromSceneWindow.Open(ft.gameObject);
+                g.Focus();
+            }
             else if (a[3] == "PartState")
             {
                 // 5列目: アバター本体の Module の名前、6列目: 元にする scene の名前(編集用 scene を開いておく)
@@ -210,7 +224,7 @@ static class AvmpWindowShot
             g.position = new Rect(60, 60, float.Parse(a[1]), float.Parse(a[2]));
             g.Repaint();
         });
-        Steps.Enqueue(() => g.Repaint());
+        Steps.Enqueue(() => { g.Focus(); g.Repaint(); });
         Steps.Enqueue(() =>
         {
             var tex = Grab(g, g.position);
