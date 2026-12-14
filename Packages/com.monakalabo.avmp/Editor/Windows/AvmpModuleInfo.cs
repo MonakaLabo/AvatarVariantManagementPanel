@@ -93,11 +93,29 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 totalBits = total,
                 syncedBits = synced,
                 menuParents = MenuParents(family, m),
-                layerCount = m.layers.Count(l => l.controller != null),
+                layerCount = LayerCount(m),
                 isCommon = family.commonModules.Contains(m),
                 references = AvmpEdit.UsedBy(family, m).ToList(),
                 duplicateName = family.AllModules().Count(x => x.name == m.name) > 1,
             };
+        }
+
+        /// <summary>
+        /// アバターに合成されるアニメーターのレイヤーの数。Module の FX と、Prefab の中の MA Merge Animator の分を足す。
+        /// </summary>
+        public static int LayerCount(AvatarModule m) =>
+            m.layers.Where(l => l.controller != null).Sum(l => Count(l.controller))
+            + PrefabMergeAnimators(m).Sum(a => Count(a.animator));
+
+        /// <summary>Prefab の中の MA Merge Animator(アニメーターが設定されているもの)。</summary>
+        public static IEnumerable<ModularAvatarMergeAnimator> PrefabMergeAnimators(AvatarModule m) =>
+            m.prefab == null ? Enumerable.Empty<ModularAvatarMergeAnimator>()
+                : m.prefab.GetComponentsInChildren<ModularAvatarMergeAnimator>(true).Where(a => a.animator != null);
+
+        static int Count(UnityEngine.RuntimeAnimatorController c)
+        {
+            if (c is UnityEngine.AnimatorOverrideController o) c = o.runtimeAnimatorController;
+            return c is UnityEditor.Animations.AnimatorController ac ? ac.layers.Length : (c != null ? 1 : 0);
         }
 
         public static List<AvmpModuleInfo> BuildAll(AvatarFamily family) =>

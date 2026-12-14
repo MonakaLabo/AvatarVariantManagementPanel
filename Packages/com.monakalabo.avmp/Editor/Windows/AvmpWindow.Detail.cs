@@ -312,6 +312,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             Section($"FX({info.layerCount} Layers)", "アバターに合成する Animator Controller。",
                 SelectedVariant != null ? $"{SceneName(SelectedVariant)} を開いている時は、animation の対象の GameObject があるか確認します。" : "一覧で scene のカードを選んでから開くと、その scene に animation の対象の GameObject があるか確認します。");
             DrawLayerEntries(m, SelectedVariant);
+            DrawPrefabMergeAnimators(m);
 
             Section($"Menu({info.MenuLabel})", "Module の Menu の配置先。", manual: AvmpManual.Menu);
             DrawMenuEntries(m);
