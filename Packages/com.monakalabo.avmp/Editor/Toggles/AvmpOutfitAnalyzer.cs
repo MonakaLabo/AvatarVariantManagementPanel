@@ -5,6 +5,7 @@ using UnityEditor;
 using UnityEditor.Animations;
 using UnityEngine;
 using VRC.SDK3.Avatars.Components;
+using VRC.SDK3.Avatars.ScriptableObjects;
 
 namespace MonakaLabo.AVMP.Editor.Toggles
 {
@@ -38,6 +39,8 @@ namespace MonakaLabo.AVMP.Editor.Toggles
         public AvmpGeneratedToggle toggle;
 
         public bool Missing => control == AvmpPartControl.None || control == AvmpPartControl.Ancestor;
+        /// <summary>衣装がもともと持っている排他の組(この部分が入っていれば)。</summary>
+        public AvmpExclusiveReport exclusive;
     }
 
     /// <summary>衣装の Menu・FX と、部分ごとの出し入れの分析。</summary>
@@ -54,6 +57,8 @@ namespace MonakaLabo.AVMP.Editor.Toggles
         public readonly List<AvmpToggleShape> activeShapes = new List<AvmpToggleShape>();
 
         public IEnumerable<AvmpPartReport> MissingParts => parts.Where(p => p.Missing);
+        /// <summary>衣装がもともと持っている排他の組(どれか 1 つだけ表示する部分の組)。</summary>
+        public readonly List<AvmpExclusiveReport> exclusiveGroups = new List<AvmpExclusiveReport>();
     }
 
     /// <summary>
@@ -61,6 +66,14 @@ namespace MonakaLabo.AVMP.Editor.Toggles
     /// 見るのは FX のアニメーション(m_IsActive)、MA Object Toggle、VRCFury の参照。
     /// Shrink は衣装の中の MA Shape Changer から探す。
     /// </summary>
+    /// <summary>衣装がもともと持っている排他の組: どれか 1 つだけ表示する部分と、それを決めている物。</summary>
+    public class AvmpExclusiveReport
+    {
+        /// <summary>組を作っている物(FX のレイヤー、MA の Menu Item のパラメータ、VRCFury の Exclusive Tag)。</summary>
+        public string source;
+        public readonly List<AvmpPartReport> parts = new List<AvmpPartReport>();
+    }
+
     public static class AvmpOutfitAnalyzer
     {
         /// <summary>
@@ -75,6 +88,8 @@ namespace MonakaLabo.AVMP.Editor.Toggles
 
             // m_IsActive を動かしているパス(アバタールート基準) → 説明
             var animated = new Dictionary<string, List<string>>();
+            // 排他の候補: 説明 → 状態ごとの「表示する パス」
+            var exclusiveCandidates = new List<(string source, List<HashSet<string>> states)>();
             void AddController(RuntimeAnimatorController c, string basePath, bool inOutfit)
             {
                 if (c == null) return;
@@ -83,6 +98,23 @@ namespace MonakaLabo.AVMP.Editor.Toggles
                 foreach (var layer in ac.layers)
                 {
                     if (inOutfit) report.fxLayers.Add(($"{c.name} / {layer.name}", c));
+                    // 状態ごとに、表示する(m_IsActive を 1 にする)パス
+                    var states = new List<HashSet<string>>();
+                    foreach (var state in States(layer.stateMachine))
+                    {
+                        var on = new HashSet<string>();
+                        foreach (var clip in Motions(state.motion))
+                        {
+                            foreach (var b in AnimationUtility.GetCurveBindings(clip).Where(b => b.type == typeof(GameObject) && b.propertyName == "m_IsActive"))
+                            {
+                                var curve = AnimationUtility.GetEditorCurve(clip, b);
+                                if (curve == null || curve.length == 0 || curve.keys[0].value < 0.5f) continue;
+                                on.Add(string.IsNullOrEmpty(basePath) ? b.path : string.IsNullOrEmpty(b.path) ? basePath : $"{basePath}/{b.path}");
+                            }
+                        }
+                        states.Add(on);
+                    }
+                    exclusiveCandidates.Add(($"FX: {c.name} / {layer.name}", states));
                     foreach (var clip in Clips(layer.stateMachine))
                     {
                         foreach (var b in AnimationUtility.GetCurveBindings(clip).Where(b => b.type == typeof(GameObject) && b.propertyName == "m_IsActive"))
@@ -146,6 +178,48 @@ namespace MonakaLabo.AVMP.Editor.Toggles
                     if (!list.Contains(what)) list.Add(what);
                 }
             }
+
+            // MA: 同じパラメータで値が違う Menu Item(ラジオボタン)が、それぞれ部分を表示する
+            foreach (var g in avatarRoot.GetComponentsInChildren<ModularAvatarMenuItem>(true)
+                         .Where(i => i.Control != null && i.Control.type == VRCExpressionsMenu.Control.ControlType.Toggle && !string.IsNullOrEmpty(i.Control.parameter?.name))
+                         .GroupBy(i => i.Control.parameter.name))
+            {
+                var states = new List<HashSet<string>>();
+                foreach (var item in g.GroupBy(i => i.Control.value))
+                {
+                    var on = new HashSet<string>();
+                    foreach (var ot in item.SelectMany(i => i.GetComponentsInChildren<ModularAvatarObjectToggle>(true)))
+                        foreach (var o in ot.Objects.Where(o => o.Active))
+                        {
+                            var target = o.Object?.Get(ot);
+                            if (target != null) on.Add(PathFrom(avatarRoot, target));
+                        }
+                    states.Add(on);
+                }
+                if (states.Count >= 2) exclusiveCandidates.Add(($"MA Menu Item: {g.Key}", states));
+            }
+            // VRCFury: 同じ Exclusive Tag のトグルは、どれか 1 つだけオンになる
+            var furyTags = new Dictionary<string, List<HashSet<string>>>();
+            foreach (var c in avatarRoot.GetComponentsInChildren<Component>(true).Where(c => c != null && c.GetType().Name == "VRCFury"))
+            {
+                var so = new SerializedObject(c);
+                var enable = FindProperty(so, "enableExclusiveTag");
+                var tag = FindProperty(so, "exclusiveTag");
+                if (enable == null || !enable.boolValue || tag == null || string.IsNullOrWhiteSpace(tag.stringValue)) continue;
+                var on = new HashSet<string>();
+                var it = so.GetIterator();
+                while (it.Next(true))
+                {
+                    if (it.propertyType == SerializedPropertyType.ObjectReference && it.objectReferenceValue is GameObject g && g != c.gameObject)
+                        on.Add(PathFrom(avatarRoot, g));
+                }
+                foreach (var t in tag.stringValue.Split(',').Select(t => t.Trim()).Where(t => t.Length > 0))
+                {
+                    if (!furyTags.TryGetValue(t, out var list)) furyTags[t] = list = new List<HashSet<string>>();
+                    list.Add(on);
+                }
+            }
+            foreach (var kv in furyTags.Where(kv => kv.Value.Count >= 2)) exclusiveCandidates.Add(($"VRCFury Exclusive Tag: {kv.Key}", kv.Value));
 
             // 衣装の Menu
             if (instance != avatarRoot)
@@ -224,6 +298,25 @@ namespace MonakaLabo.AVMP.Editor.Toggles
                 r.shapeCandidates.RemoveAll(c => r.linkedShapes.Any(l => l.rendererPath == c.rendererPath && l.shapeName == c.shapeName));
                 report.parts.Add(r);
             }
+            // 排他の組: どの状態でも、組の部分は 1 つまでしか表示しない(2 つ以上の部分が、それぞれどこかの状態で表示される)
+            foreach (var (source, states) in exclusiveCandidates)
+            {
+                var byPath = report.parts.Where(p => p.gameObject != avatarRoot).ToDictionary(p => PathFrom(avatarRoot, p.gameObject), p => p);
+                var shown = states.Select(s => s.Where(byPath.ContainsKey).ToList()).ToList();
+                var members = shown.SelectMany(s => s).Distinct().ToList();
+                if (members.Count < 2 || shown.Any(s => s.Count > 1)) continue;
+                var group = new AvmpExclusiveReport { source = source };
+                foreach (var path in members)
+                {
+                    var part = byPath[path];
+                    if (part.exclusive != null) continue;
+                    part.exclusive = group;
+                    group.parts.Add(part);
+                }
+                if (group.parts.Count >= 2) report.exclusiveGroups.Add(group);
+                else foreach (var part in group.parts) part.exclusive = null;
+            }
+
             foreach (var smr in avatarRoot.GetComponentsInChildren<SkinnedMeshRenderer>(true))
             {
                 if (smr.sharedMesh == null || smr.transform.IsChildOf(instance.transform) && instance != avatarRoot) continue;
@@ -309,6 +402,23 @@ namespace MonakaLabo.AVMP.Editor.Toggles
                 if (mi != null) names.Insert(0, ItemLabel(mi));
             }
             return string.Join("/", names);
+        }
+
+        static IEnumerable<AnimatorState> States(AnimatorStateMachine sm)
+        {
+            if (sm == null) yield break;
+            foreach (var s in sm.states) yield return s.state;
+            foreach (var sub in sm.stateMachines)
+                foreach (var s in States(sub.stateMachine)) yield return s;
+        }
+
+        /// <summary>名前が name のプロパティ(どの深さでも、最初に見つかったもの)。</summary>
+        static SerializedProperty FindProperty(SerializedObject so, string name)
+        {
+            var it = so.GetIterator();
+            while (it.Next(true))
+                if (it.name == name) return it.Copy();
+            return null;
         }
 
         static IEnumerable<AnimationClip> Clips(AnimatorStateMachine sm)

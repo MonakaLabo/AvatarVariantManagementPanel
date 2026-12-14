@@ -1643,6 +1643,19 @@ static class AvmpTestRunner
                     Check(AssetDatabase.GetAssetPath(oTop) == $"{oDir}/Modules/NewTop/NewTop.asset" && AssetDatabase.GetAssetPath(oOld) == $"{oDir}/Modules/NewTop/OldTop_Shoes.asset",
                         $"module folders: renaming a module renames its folder ({AssetDatabase.GetAssetPath(oTop)})");
                     Check(MonakaLabo.AVMP.Editor.Windows.AvmpModuleFolders.Plan(oFamily).Count == 0, "module folders: nothing is left to organize");
+                    // どの Family でも使われていない Module は、その Module だけの Prefab と一緒に Modules/unused/ へ
+                    var oLeft = ScriptableObject.CreateInstance<AvatarModule>();
+                    AssetDatabase.CreateAsset(oLeft, $"{oDir}/Modules/NewTop/Leftover.asset");
+                    var oLeftGo = new GameObject("Leftover");
+                    oLeft.prefab = PrefabUtility.SaveAsPrefabAsset(oLeftGo, $"{oDir}/Modules/NewTop/Leftover.prefab");
+                    Object.DestroyImmediate(oLeftGo);
+                    EditorUtility.SetDirty(oLeft); AssetDatabase.SaveAssets();
+                    var uPlan = MonakaLabo.AVMP.Editor.Windows.AvmpModuleFolders.Plan(oFamily);
+                    Check(uPlan.Count == 2 && uPlan.All(x => x.unused), $"module folders: an unused module and its prefab are planned for unused/ ({string.Join(", ", uPlan.Select(x => x.from))})");
+                    MonakaLabo.AVMP.Editor.Windows.AvmpModuleFolders.Apply(oFamily, uPlan);
+                    Check(AssetDatabase.GetAssetPath(oLeft) == $"{oDir}/Modules/unused/Leftover.asset" && AssetDatabase.GetAssetPath(oLeft.prefab) == $"{oDir}/Modules/unused/Leftover.prefab"
+                          && AssetDatabase.GetAssetPath(oTop) == $"{oDir}/Modules/NewTop/NewTop.asset" && MonakaLabo.AVMP.Editor.Windows.AvmpModuleFolders.Plan(oFamily).Count == 0,
+                        $"module folders: unused modules are moved to unused/ and stay there ({AssetDatabase.GetAssetPath(oLeft)})");
                 }
                 // 同じ名前の scene が既にあると生成しない
                 var gv2 = new AvmpVariant { id = "g2", sceneHint = AssetDatabase.LoadAssetAtPath<SceneAsset>($"{Dir}/GenSrc.unity") };
@@ -1794,6 +1807,41 @@ static class AvmpTestRunner
                 Check(rep2.parts.First(p => p.partPath == "Jacket").control == MonakaLabo.AVMP.Editor.Toggles.AvmpPartControl.Generated && !rep2.MissingParts.Any(),
                     "outfit menu: a generated toggle fills the gap");
                 Check(AvmpValidator.ModuleBits(om) == (1, 1), $"outfit menu: the toggle's parameter is counted ({AvmpValidator.ModuleBits(om)})");
+                {
+                    // 衣装にある排他の組: 同じパラメータで値が違う MA Menu Item が、それぞれ別の部分を表示する
+                    var exGos = new List<GameObject>();
+                    GameObject ExPart(string n)
+                    {
+                        var p = new GameObject(n);
+                        p.transform.SetParent(oOutfit.transform, false);
+                        p.AddComponent<SkinnedMeshRenderer>().sharedMesh = MakeMesh();
+                        exGos.Add(p);
+                        return p;
+                    }
+                    void ExItem(string n, int value, GameObject target)
+                    {
+                        var go = new GameObject(n);
+                        go.transform.SetParent(oOutfit.transform, false);
+                        exGos.Add(go);
+                        go.AddComponent<nadena.dev.modular_avatar.core.ModularAvatarMenuItem>().Control = new VRCExpressionsMenu.Control
+                            { name = n, type = VRCExpressionsMenu.Control.ControlType.Toggle, parameter = new VRCExpressionsMenu.Control.Parameter { name = "BagStyle" }, value = value };
+                        var r = new nadena.dev.modular_avatar.core.AvatarObjectReference();
+                        r.Set(target);
+                        go.AddComponent<nadena.dev.modular_avatar.core.ModularAvatarObjectToggle>().Objects =
+                            new List<nadena.dev.modular_avatar.core.ToggledObject> { new nadena.dev.modular_avatar.core.ToggledObject { Object = r, Active = true } };
+                    }
+                    var bagBack = ExPart("BagBack");
+                    var bagSide = ExPart("BagSide");
+                    ExItem("Back", 1, bagBack);
+                    ExItem("Side", 2, bagSide);
+                    var rep3 = MonakaLabo.AVMP.Editor.Toggles.AvmpOutfitAnalyzer.Analyze(aAvatar, oOutfit, om);
+                    var exText = string.Join(" ; ", rep3.exclusiveGroups.Select(g => g.source + ":" + string.Join("|", g.parts.Select(x => x.partPath))));
+                    Check(rep3.exclusiveGroups.Count == 1 && rep3.exclusiveGroups[0].parts.Select(x => x.partPath).OrderBy(x => x).SequenceEqual(new[] { "BagBack", "BagSide" })
+                          && rep3.exclusiveGroups[0].source.Contains("BagStyle") && rep3.parts.First(x => x.partPath == "BagBack").exclusive != null
+                          && rep3.parts.First(x => x.partPath == "Skirt").exclusive == null,
+                        $"outfit menu: an exclusive group of the outfit is found ({exText})");
+                    foreach (var go in exGos) Object.DestroyImmediate(go);
+                }
                 {
                     // ウィザード: 全ステップを描画し、保存すると下書きが Module に入る
                     var wf = ScriptableObject.CreateInstance<AvatarFamily>();

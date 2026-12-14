@@ -583,13 +583,22 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 EditorUtility.DisplayDialog("AVMP", "整理する物はありません。Module は、もう Module ごとのフォルダーに入っています。", "OK");
                 return;
             }
+            var unused = plan.Where(m => m.unused).ToList();
+            plan = plan.Where(m => !m.unused).ToList();
             var folders = plan.Select(m => System.IO.Path.GetDirectoryName(m.to)?.Replace('\\', '/')).Distinct().ToList();
             var lines = folders.Take(8).Select(f => $"・{System.IO.Path.GetFileName(f)}/ へ {plan.Count(m => System.IO.Path.GetDirectoryName(m.to)?.Replace('\\', '/') == f)} 個");
             var more = folders.Count > 8 ? $"\n…ほか {folders.Count - 8} フォルダー" : "";
-            if (!EditorUtility.DisplayDialog("AVMP",
-                    $"Module {plan.Count(m => m.asset is AvatarModule)} 個と、その Module だけが使う Prefab などを、Module ごとのフォルダーへ移します。\n\n{string.Join("\n", lines)}{more}\n\nファイル名と参照はそのままです(scene や Family からの参照は切れません)。",
+            var text = plan.Count == 0 ? "" :
+                $"Module {plan.Count(m => m.asset is AvatarModule)} 個と、その Module だけが使う Prefab などを、Module ごとのフォルダーへ移します。\n\n{string.Join("\n", lines)}{more}\n\n";
+            if (unused.Count > 0)
+            {
+                var names = unused.Where(m => m.asset is AvatarModule).Select(m => m.asset.name).ToList();
+                text += $"どの Family でも使われていない Module {names.Count} 個を、Modules/unused/ へ移します(消しません)。\n"
+                        + string.Join("\n", names.Take(8).Select(x => "・" + x)) + (names.Count > 8 ? $"\n…ほか {names.Count - 8} 個" : "") + "\n\n";
+            }
+            if (!EditorUtility.DisplayDialog("AVMP", text + "ファイル名と参照はそのままです(scene や Family からの参照は切れません)。",
                     "移す", "キャンセル")) return;
-            var errors = AvmpModuleFolders.Apply(family, plan);
+            var errors = AvmpModuleFolders.Apply(family, plan.Concat(unused).ToList());
             EditorUtility.DisplayDialog("AVMP", errors.Count == 0 ? "整理しました。" : "移せなかった物があります:\n" + string.Join("\n", errors.Take(10)), "OK");
         }
 
