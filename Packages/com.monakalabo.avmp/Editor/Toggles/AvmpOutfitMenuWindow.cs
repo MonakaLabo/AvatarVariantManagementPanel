@@ -388,6 +388,20 @@ namespace MonakaLabo.AVMP.Editor.Toggles
                     foreach (var c in p.controlledBy) EditorGUILayout.LabelField("    " + c, EditorStyles.miniLabel);
                     if (p.linkedShapes.Count > 0)
                         EditorGUILayout.LabelField("    Shrink 連動済み: " + string.Join(", ", p.linkedShapes.Select(s => s.shapeName)), EditorStyles.miniLabel);
+                    if (p.exclusive != null)
+                        EditorGUILayout.LabelField("    排他グループ: " + string.Join(" / ", p.exclusive.parts.Select(x => x.gameObject.name)) + "(どれか 1 つだけ表示)", EditorStyles.miniLabel);
+                }
+            }
+            if (_report.exclusiveGroups.Count > 0)
+            {
+                AvmpGui.SubHeading("衣装にある排他グループ");
+                foreach (var g in _report.exclusiveGroups)
+                {
+                    using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+                    {
+                        EditorGUILayout.LabelField(string.Join(" / ", g.parts.Select(x => x.gameObject.name)), EditorStyles.boldLabel);
+                        EditorGUILayout.LabelField("    " + g.source, EditorStyles.miniLabel);
+                    }
                 }
             }
             var missing = _report.MissingParts.Count();

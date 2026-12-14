@@ -82,6 +82,8 @@ namespace MonakaLabo.AVMP.Editor.Windows
             public Object asset;
             public string from;
             public string to;
+            /// <summary>どの Family でも使われていない Module(と、その Module だけが使うアセット)。Modules/unused/ へ移す。</summary>
+            public bool unused;
         }
 
         /// <summary>
@@ -110,6 +112,41 @@ namespace MonakaLabo.AVMP.Editor.Windows
                     moving.Add(o);
                     var op = AssetDatabase.GetAssetPath(o);
                     list.Add(new Move { asset = o, from = op, to = $"{target}/{Path.GetFileName(op)}" });
+                }
+            }
+            list.AddRange(PlanUnused(family));
+            return list;
+        }
+
+        /// <summary>
+        /// Modules の中にあって、どの Family でも使われていない Module(Family から外した後に残ったもの)を Modules/unused/ へ。
+        /// その Module だけが使う Prefab などで、同じフォルダにある物も一緒に移す。消さないので、戻したければ戻せる。
+        /// </summary>
+        static List<Move> PlanUnused(AvatarFamily family)
+        {
+            var list = new List<Move>();
+            var modulesFolder = ModulesFolder(family);
+            if (!AssetDatabase.IsValidFolder(modulesFolder)) return list;
+            var unusedFolder = $"{modulesFolder}/unused";
+            var used = new HashSet<AvatarModule>(AssetDatabase.FindAssets("t:AvatarFamily")
+                .Select(g => AssetDatabase.LoadAssetAtPath<AvatarFamily>(AssetDatabase.GUIDToAssetPath(g)))
+                .Where(f => f != null).SelectMany(f => f.AllModules()));
+            var usedRelated = new HashSet<Object>(used.SelectMany(Related));
+            var moving = new HashSet<Object>();
+            foreach (var guid in AssetDatabase.FindAssets("t:AvatarModule", new[] { modulesFolder }))
+            {
+                var path = AssetDatabase.GUIDToAssetPath(guid);
+                if (path.StartsWith(unusedFolder + "/")) continue;
+                var m = AssetDatabase.LoadAssetAtPath<AvatarModule>(path);
+                if (m == null || used.Contains(m)) continue;
+                list.Add(new Move { asset = m, from = path, to = $"{unusedFolder}/{Path.GetFileName(path)}", unused = true });
+                var dir = DirOf(m);
+                foreach (var o in Related(m))
+                {
+                    if (o == null || moving.Contains(o) || usedRelated.Contains(o) || DirOf(o) != dir) continue;
+                    moving.Add(o);
+                    var op = AssetDatabase.GetAssetPath(o);
+                    list.Add(new Move { asset = o, from = op, to = $"{unusedFolder}/{Path.GetFileName(op)}", unused = true });
                 }
             }
             return list;
