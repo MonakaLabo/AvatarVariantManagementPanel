@@ -232,6 +232,54 @@ static class AvmpTestRunner
                 Check(MenuNames(Gim(d0)).SequenceEqual(new[] { "A1", "Other", "B1", "B2" }) && mv.lastBuildMenus.Any(s => s.path == "Gimicks" && s.names.Contains("Other")),
                     "menu order: without an order nothing moves, and the menu is recorded");
 
+                {
+                    // Menu の並びで付けたアイコン: 並びがなくても付く。Sub Menu の中の項目にも付く
+                    var iconTex = new Texture2D(4, 4);
+                    AvmpMenuOrderModel.SetIcon(mf, "", "SPS", iconTex);
+                    AvmpMenuOrderModel.SetIcon(mf, "Gimicks", "A1", iconTex);
+                    var di = MakeDesc();
+                    var spsBefore = di.expressionsMenu.controls.First(c => c.name == "SPS");
+                    Orderer().Apply(di, mf, mv);
+                    Check(di.expressionsMenu.controls.First(c => c.name == "SPS").icon == iconTex && Gim(di).controls.First(c => c.name == "A1").icon == iconTex
+                          && Gim(di).controls.First(c => c.name == "B1").icon == null && spsBefore.icon == null,
+                        "menu icons: the build sets icons on items (also inside sub menus) without touching the original control");
+                    // 項目を別の Menu へドラッグすると、アイコンも付いていく
+                    var spsNode = AvmpMenuOrderModel.Tree(mf, mv).children.First(c => c.row != null && c.row.names.Contains("SPS"));
+                    AvmpMenuOrderModel.Drop(mf, mv, spsNode, "Gimicks", -1);
+                    var di2 = MakeDesc();
+                    Orderer().Apply(di2, mf, mv);
+                    Check(AvmpMenuOrderModel.Icon(mf, "Gimicks", "SPS") == iconTex && AvmpMenuOrderModel.Icon(mf, "", "SPS") == null
+                          && Gim(di2).controls.FirstOrDefault(c => c.name == "SPS")?.icon == iconTex,
+                        "menu icons: the icon follows an item moved to another menu");
+                    AvmpMenuOrderModel.SetIcon(mf, "Gimicks", "SPS", null);
+                    Check(AvmpMenuOrderModel.Icon(mf, "Gimicks", "SPS") == null && mf.menuIcons.Count == 1, "menu icons: an icon can be removed");
+                    // もとのアイコン(Module の Menu の項目に付いているもの)も、並びの画面で出せる
+                    var a1Control = mA.menuEntries[0].menu.controls.First(c => c.name == "A1");
+                    a1Control.icon = iconTex;
+                    var originals = AvmpMenuOrderModel.OriginalIcons(mf, mv);
+                    var a1Row = AvmpMenuOrderModel.Rows(mf, mv, "Gimicks").First(r => r.names.Contains("A1"));
+                    var b1Row = AvmpMenuOrderModel.Rows(mf, mv, "Gimicks").First(r => r.names.Contains("B1"));
+                    Check(AvmpMenuOrderModel.OriginalIcon(originals, "Gimicks", a1Row) == iconTex && AvmpMenuOrderModel.OriginalIcon(originals, "Gimicks", b1Row) == null,
+                        "menu icons: the original icon of a module item is found");
+                    a1Control.icon = null;
+                    AvmpMenuOrderModel.Clear(mf, "Gimicks");
+                    mf.menuIcons.Clear();
+                    Object.DestroyImmediate(iconTex);
+                }
+
+                {
+                    // 深い Sub Menu(ルートから 3 階層下)の中身も記録する。自分を含む Sub Menu で回り続けない
+                    var deep3 = Menu("Deep3", "X1");
+                    var deep2 = Menu("Deep2");
+                    deep2.controls.Add(Sub("Pattern", deep3));
+                    deep2.controls.Add(Sub("Back", deep2));
+                    var deepRoot = Menu("DeepRoot");
+                    deepRoot.controls.Add(Sub("Emo", Menu("Emo")));
+                    deepRoot.controls[0].subMenu.controls.Add(Sub("Select", deep2));
+                    var snaps = MonakaLabo.AVMP.Editor.Build.AvmpMenuContent.Snapshot(deepRoot);
+                    Check(snaps.Any(x => x.path == "Emo/Select/Pattern" && x.names.Contains("X1")) && snaps.Count < 20,
+                        $"menu order: deep sub menus are recorded ({string.Join(", ", snaps.Select(x => x.path))})");
+                }
                 // 画面の行: Module の項目は 1 つずつ。Module ではない項目(前回のビルドで見えた Other)も
                 var rows = AvmpMenuOrderModel.Rows(mf, mv, "Gimicks");
                 Check(rows.Select(r => r.Label).SequenceEqual(new[] { "A1", "Other", "B1", "B2" }) && rows[2].module == mB, $"menu order: rows are module items one by one and other items, in the menu's order ({string.Join(",", rows.Select(r => r.Label))})");

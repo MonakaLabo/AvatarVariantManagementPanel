@@ -90,6 +90,16 @@ namespace MonakaLabo.AVMP
         public List<AvmpMenuOrderItem> items = new List<AvmpMenuOrderItem>();
     }
 
+    /// <summary>Menu の項目に付けるアイコン(Menu の並びで設定。ビルドの最後に差し替える)。</summary>
+    [Serializable]
+    public class AvmpMenuIcon
+    {
+        [Tooltip("項目が入っている Menu の階層(Sub Menu の名前を / で区切る。空欄ならルート)")]
+        public string path;
+        public string itemName;
+        public Texture2D icon;
+    }
+
     /// <summary>ビルドで出来上がったメニューの 1 階層の項目名(並べ替える前。VRCFury などが足した項目を画面に出すため)。</summary>
     [Serializable]
     public class AvmpMenuSnapshot

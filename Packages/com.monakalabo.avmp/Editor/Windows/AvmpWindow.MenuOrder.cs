@@ -28,7 +28,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
         {
             // 仕組み(並びは Family で 1 つ・scene では抜き出し・Module ではない項目)は docs/manual/Menu.md に書く
             Section("Menu の並び",
-                "項目をドラッグして、並び順(時計回り)と入れる Menu を変更します。右クリックで Sub Menu を追加できます。",
+                "項目をドラッグして、並び順(時計回り)と入れる Menu を変更します。右クリックで Sub Menu を追加できます。項目に画像をドラッグするか、右クリックの「アイコンを設定…」で、アイコンを付けられます。",
                 "ビルド時に適用するので、再生成は不要です。", AvmpManual.Menu);
             // 衣装メニューウィザードから来たときは、ここまでスクロールする
             if (scrollToMenuOrder && Event.current.type == EventType.Repaint)
@@ -55,6 +55,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 _menuTree.family = family;
                 _menuTree.variant = v;
                 _menuTree.rootNode = AvmpMenuOrderModel.Tree(family, v);
+                _menuTree.originalIcons = AvmpMenuOrderModel.OriginalIcons(family, v);
                 _menuTree.Reload();
                 // 初めはルートだけ開く(Sub Menu は必要な物だけ開いてもらう)
                 if (target && _menuTreeState.expandedIDs.Count == 0) _menuTree.ExpandRoot();
@@ -64,6 +65,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
 
             var rect = GUILayoutUtility.GetRect(0, 100000, _menuTree.totalHeight + 2, _menuTree.totalHeight + 2);
             _menuTree.OnGUI(rect);
+            _menuTree.HandleIconPicker();
         }
 
         /// <summary>メニューのツリー(TreeView)。行の中身と操作は AvmpMenuOrderModel に任せる。</summary>
@@ -73,6 +75,8 @@ namespace MonakaLabo.AVMP.Editor.Windows
             public AvatarFamily family;
             public AvmpVariant variant;
             public AvmpMenuNode rootNode;
+            /// <summary>項目にもとから付いているアイコン(AvmpMenuContent.IconKey → アイコン)。</summary>
+            public Dictionary<string, Texture2D> originalIcons;
             readonly Dictionary<int, AvmpMenuNode> _nodes = new Dictionary<int, AvmpMenuNode>();
             readonly Action _changed;
             bool _renaming;
@@ -82,7 +86,9 @@ namespace MonakaLabo.AVMP.Editor.Windows
             public AvmpMenuTreeView(TreeViewState state, Action changed) : base(state)
             {
                 _changed = changed;
-                rowHeight = EditorGUIUtility.singleLineHeight + 2;
+                // 行頭にアイコン(なければ、画像をドラッグして付けられる空欄)を出すので、2 行分の高さにする
+                rowHeight = EditorGUIUtility.singleLineHeight * 2 + 4;
+                customFoldoutYOffset = (rowHeight - EditorGUIUtility.singleLineHeight) / 2 - 6;
                 showBorder = true;
             }
 
@@ -151,7 +157,31 @@ namespace MonakaLabo.AVMP.Editor.Windows
                     if (Event.current.type == EventType.Repaint) EditorGUI.DrawRect(new Rect(x, rect.y + 2, 4, rect.height - 4), color);
                     x += 8;
                 }
+                // 行頭のアイコン。なければ、画像をドラッグして付けられる空欄
+                if (n.row != null)
+                {
+                    var iconName = AvmpMenuOrderModel.IconName(n.row);
+                    var icon = iconName != null ? AvmpMenuOrderModel.Icon(family, n.path, iconName) : null;
+                    var original = icon == null ? AvmpMenuOrderModel.OriginalIcon(originalIcons, n.path, n.row) : null;
+                    var box = new Rect(x, rect.y + 2, rect.height - 4, rect.height - 4);
+                    if (icon != null) GUI.DrawTexture(box, icon, ScaleMode.ScaleToFit);
+                    else if (original != null) GUI.DrawTexture(box, original, ScaleMode.ScaleToFit);
+                    else if (iconName != null && Event.current.type == EventType.Repaint)
+                    {
+                        var frame = new Color(0.5f, 0.5f, 0.5f, 0.5f);
+                        EditorGUI.DrawRect(new Rect(box.x, box.y, box.width, 1), frame);
+                        EditorGUI.DrawRect(new Rect(box.x, box.yMax - 1, box.width, 1), frame);
+                        EditorGUI.DrawRect(new Rect(box.x, box.y, 1, box.height), frame);
+                        EditorGUI.DrawRect(new Rect(box.xMax - 1, box.y, 1, box.height), frame);
+                    }
+                    if (iconName != null)
+                        GUI.Label(box, new GUIContent("", icon != null ? "アイコン(右クリックで変更・外す)"
+                            : original != null ? "もとのアイコン(画像をドラッグすると差し替えられます)" : "画像をドラッグするとアイコンを付けられます"));
+                    x = box.xMax + 6;
+                }
                 if (args.isRenaming) return;
+                // 文字は行の真ん中に
+                rect = new Rect(rect.x, rect.y + (rect.height - EditorGUIUtility.singleLineHeight) / 2, rect.width, EditorGUIUtility.singleLineHeight);
 
                 var label = args.item.displayName;
                 var note = "";
@@ -176,8 +206,9 @@ namespace MonakaLabo.AVMP.Editor.Windows
 
             protected override Rect GetRenameRect(Rect rowRect, int row, TreeViewItem item)
             {
-                var x = rowRect.x + GetContentIndent(item) + 8;
-                return new Rect(x, rowRect.y, Mathf.Max(120, rowRect.xMax - x - 4), rowRect.height);
+                var x = rowRect.x + GetContentIndent(item) + 8 + rowRect.height + 2;
+                var h = EditorGUIUtility.singleLineHeight;
+                return new Rect(x, rowRect.y + (rowRect.height - h) / 2, Mathf.Max(120, rowRect.xMax - x - 4), h);
             }
 
             // ===================== 名前の変更 =====================
@@ -263,6 +294,26 @@ namespace MonakaLabo.AVMP.Editor.Windows
                         _changed();
                     });
                 }
+                var iconName = AvmpMenuOrderModel.IconName(n.row);
+                if (iconName != null)
+                {
+                    if (menu.GetItemCount() > 0) menu.AddSeparator("");
+                    var current = AvmpMenuOrderModel.Icon(family, n.path, iconName);
+                    menu.AddItem(new GUIContent("アイコンを設定…"), false, () =>
+                    {
+                        _iconTarget = (n.path ?? "", iconName);
+                        _iconPickerId = IconPickerId;
+                        EditorGUIUtility.ShowObjectPicker<Texture2D>(current, false, "", _iconPickerId);
+                    });
+                    if (current != null)
+                    {
+                        menu.AddItem(new GUIContent("アイコンを外す"), false, () =>
+                        {
+                            AvmpMenuOrderModel.SetIcon(family, n.path, iconName, null);
+                            _changed();
+                        });
+                    }
+                }
                 if (n.menuPath != null && AvmpMenuOrderModel.Find(family, n.menuPath) != null)
                 {
                     if (menu.GetItemCount() > 0) menu.AddSeparator("");
@@ -275,6 +326,44 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 if (menu.GetItemCount() == 0) menu.AddDisabledItem(new GUIContent("この項目にできる操作はありません"));
                 menu.ShowAsContext();
                 Event.current?.Use();
+            }
+
+            // ===================== アイコン =====================
+
+            (string path, string name)? _iconTarget;
+            int _iconPickerId;
+            const int IconPickerId = 0x41564d50;
+
+            /// <summary>「アイコンを設定…」で開いたピッカーで選んだ画像を付ける(ウィンドウの OnGUI から呼ぶ)。</summary>
+            public void HandleIconPicker()
+            {
+                if (_iconTarget == null || Event.current.type != EventType.ExecuteCommand) return;
+                if (EditorGUIUtility.GetObjectPickerControlID() != _iconPickerId) return;
+                if (Event.current.commandName != "ObjectSelectorUpdated" && Event.current.commandName != "ObjectSelectorClosed") return;
+                var picked = EditorGUIUtility.GetObjectPickerObject() as Texture2D;
+                var (path, name) = _iconTarget.Value;
+                if (picked != AvmpMenuOrderModel.Icon(family, path, name))
+                {
+                    AvmpMenuOrderModel.SetIcon(family, path, name, picked);
+                    _changed();
+                }
+                if (Event.current.commandName == "ObjectSelectorClosed") _iconTarget = null;
+            }
+
+            /// <summary>Project から画像を行にドラッグすると、その項目のアイコンにする。</summary>
+            DragAndDropVisualMode HandleIconDrop(DragAndDropArgs args)
+            {
+                var texture = DragAndDrop.objectReferences.OfType<Texture2D>().FirstOrDefault();
+                if (texture == null || args.dragAndDropPosition != DragAndDropPosition.UponItem || args.parentItem == null) return DragAndDropVisualMode.None;
+                var target = Node(args.parentItem.id);
+                var name = AvmpMenuOrderModel.IconName(target?.row);
+                if (name == null) return DragAndDropVisualMode.Rejected;
+                if (args.performDrop)
+                {
+                    AvmpMenuOrderModel.SetIcon(family, target.path, name, texture);
+                    _changed();
+                }
+                return DragAndDropVisualMode.Link;
             }
 
             // ===================== ドラッグ =====================
@@ -296,7 +385,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             protected override DragAndDropVisualMode HandleDragAndDrop(DragAndDropArgs args)
             {
                 var n = DragAndDrop.GetGenericData(DragKey) as AvmpMenuNode;
-                if (n == null) return DragAndDropVisualMode.None;
+                if (n == null) return HandleIconDrop(args);
                 _dragAt = EditorApplication.timeSinceStartup;
                 AvmpMenuNode target;
                 int insertAt;

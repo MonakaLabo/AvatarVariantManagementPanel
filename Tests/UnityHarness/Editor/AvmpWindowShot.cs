@@ -126,11 +126,15 @@ static class AvmpWindowShot
                 var pm = family.AllModules().FirstOrDefault(m => m.name == pn);
                 if (pm != null) w.partsOpen.Add(pm);
             }
+            // 14列目: "menu" なら詳細の「Menu の並び」までスクロールする
+            if (a.Length > 13 && a[13] == "menu") w.scrollToMenuOrder = true;
             w.minSize = new Vector2(100, 100);
             w.Show();
             w.position = new Rect(60, 60, float.Parse(a[1]), float.Parse(a[2]));
             w.Repaint();
         });
+        Steps.Enqueue(() => w.Repaint());
+        Steps.Enqueue(() => w.Repaint());
         Steps.Enqueue(() => w.Repaint());
         Steps.Enqueue(() =>
         {

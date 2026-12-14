@@ -323,6 +323,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             Undo.RecordObject(family, "AVMP: Sub Menu の名前を変更");
             item.itemName = newName;
             Repath(family, AvmpMenuContent.Join(path ?? "", oldName), AvmpMenuContent.Join(path ?? "", newName));
+            MoveIcon(family, path, oldName, path, newName);
             EditorUtility.SetDirty(family);
             return true;
         }
@@ -335,6 +336,54 @@ namespace MonakaLabo.AVMP.Editor.Windows
             {
                 o.path = Re(o.path ?? "");
                 foreach (var i in o.items.Where(i => i.moveFrom)) i.fromPath = Re(i.fromPath ?? "");
+            }
+            RepathIcons(family, from, to);
+        }
+
+        static void RepathIcons(AvatarFamily family, string from, string to)
+        {
+            string Re(string p) => p == from ? to : p.StartsWith(from + "/") ? to + p.Substring(from.Length) : p;
+            foreach (var icon in family.menuIcons) icon.path = Re(icon.path ?? "");
+        }
+
+        // ===================== アイコン =====================
+
+        /// <summary>アイコンを付けられる行なら、その項目の名前(Menu に入る名前が 1 つの行)。付けられなければ null。</summary>
+        public static string IconName(AvmpMenuOrderRow r) =>
+            r == null ? null : r.newSubMenu ? r.itemName : r.names.Count == 1 ? r.names[0] : null;
+
+        /// <summary>項目にもとから付いているアイコン(Module・衣装メニューウィザード・開いている scene のメニューから)。</summary>
+        public static Dictionary<string, UnityEngine.Texture2D> OriginalIcons(AvatarFamily family, AvmpVariant v) =>
+            AvmpMenuContent.Icons(family, Modules(family, v), v != null ? AvmpBlueprint.FindLoadedAvatar(family, v) : null, v);
+
+        /// <summary>行の項目にもとから付いているアイコン(移した項目は、移す前の階層で探す)。</summary>
+        public static UnityEngine.Texture2D OriginalIcon(Dictionary<string, UnityEngine.Texture2D> icons, string path, AvmpMenuOrderRow r)
+        {
+            var name = IconName(r);
+            if (icons == null || name == null || r.newSubMenu) return null;
+            return icons.TryGetValue(AvmpMenuContent.IconKey(r.moveFrom ? r.fromPath : path, name), out var icon) ? icon : null;
+        }
+
+        public static UnityEngine.Texture2D Icon(AvatarFamily family, string path, string name) =>
+            family.menuIcons.FirstOrDefault(i => (i.path ?? "") == (path ?? "") && i.itemName == name)?.icon;
+
+        /// <summary>項目のアイコンを設定する(null なら外す)。</summary>
+        public static void SetIcon(AvatarFamily family, string path, string name, UnityEngine.Texture2D icon)
+        {
+            if (string.IsNullOrEmpty(name)) return;
+            Undo.RecordObject(family, icon != null ? "AVMP: Menu のアイコンを設定" : "AVMP: Menu のアイコンを外す");
+            family.menuIcons.RemoveAll(i => (i.path ?? "") == (path ?? "") && i.itemName == name);
+            if (icon != null) family.menuIcons.Add(new AvmpMenuIcon { path = path ?? "", itemName = name, icon = icon });
+            EditorUtility.SetDirty(family);
+        }
+
+        /// <summary>項目が移ったら、アイコンも付いていく。</summary>
+        static void MoveIcon(AvatarFamily family, string fromPath, string fromName, string toPath, string toName)
+        {
+            foreach (var i in family.menuIcons.Where(i => (i.path ?? "") == (fromPath ?? "") && i.itemName == fromName))
+            {
+                i.path = toPath ?? "";
+                i.itemName = toName;
             }
         }
 
@@ -352,6 +401,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             source.items.Remove(item);
             Materialize(family, v, toPath, Rows(family, v, toPath)).items.Add(item);
             Repath(family, inside, AvmpMenuContent.Join(toPath, name));
+            MoveIcon(family, fromPath, name, toPath, name);
             EditorUtility.SetDirty(family);
             return true;
         }
@@ -477,6 +527,9 @@ namespace MonakaLabo.AVMP.Editor.Windows
                     {
                         if (origin == toPath) RemoveMove(family, from, name);
                         else AddMove(family, v, toPath, origin, name);
+                        MoveIcon(family, from, name, toPath, name);
+                        // Sub Menu ごと移すと、中のアイコンの階層も変わる(並びの階層は、ビルドで移す前の階層のまま)
+                        RepathIcons(family, AvmpMenuContent.Join(from, name), AvmpMenuContent.Join(toPath, name));
                     }
                 }
             }
