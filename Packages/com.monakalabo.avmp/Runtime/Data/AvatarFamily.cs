@@ -96,6 +96,8 @@ namespace MonakaLabo.AVMP
         public List<AvmpMenuSlot> menuSlots = new List<AvmpMenuSlot>();
         [Tooltip("Menu 毎の並び順(同じ Menu に複数の Module が入る時の順番)")]
         public List<AvmpMenuOrder> menuOrders = new List<AvmpMenuOrder>();
+        [Tooltip("Menu の項目に付けるアイコン(Menu の並びで設定)")]
+        public List<AvmpMenuIcon> menuIcons = new List<AvmpMenuIcon>();
 
         [Header("Modules")]
         [Tooltip("この Family の Module の一覧(ライブラリ)。どの scene でも有効になっていない Module もここに残る")]

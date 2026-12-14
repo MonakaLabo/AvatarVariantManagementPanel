@@ -73,6 +73,114 @@ namespace MonakaLabo.AVMP.Editor.Build
             return new List<string>();
         }
 
+        // ======================= もとのアイコン =======================
+
+        /// <summary>
+        /// 項目にもとから付いているアイコン(並びの画面で出す): 「階層\n名前」→ アイコン。
+        /// Module の Menu と Prefab の MA Menu Item、衣装メニューウィザードのトグル、scene のアバターのメニューから集める。
+        /// </summary>
+        public static Dictionary<string, Texture2D> Icons(AvatarFamily family, IEnumerable<AvatarModule> modules, VRCAvatarDescriptor sceneAvatar, AvmpVariant variant = null)
+        {
+            var result = new Dictionary<string, Texture2D>();
+            void Add(string path, string name, Texture2D icon)
+            {
+                if (icon == null || string.IsNullOrEmpty(name)) return;
+                var key = IconKey(path, name);
+                if (!result.ContainsKey(key)) result[key] = icon;
+            }
+            var visiting = new HashSet<VRCExpressionsMenu>();
+            void AddMenu(string path, VRCExpressionsMenu menu, int depth)
+            {
+                if (menu == null || !visiting.Add(menu)) return;
+                foreach (var c in Controls(menu))
+                {
+                    Add(path, c.name, c.icon);
+                    if (depth > 0 && c.type == VRCExpressionsMenu.Control.ControlType.SubMenu && c.subMenu != null)
+                        AddMenu(Join(path, c.name), c.subMenu, depth - 1);
+                }
+                visiting.Remove(menu);
+            }
+            void AddInstaller(string path, ModularAvatarMenuInstaller inst)
+            {
+                if (inst.menuToAppend != null)
+                {
+                    AddMenu(path, inst.menuToAppend, MaxDepth);
+                    return;
+                }
+                var item = inst.GetComponent<ModularAvatarMenuItem>();
+                if (item != null)
+                {
+                    AddItem(path, item);
+                    return;
+                }
+                var group = inst.GetComponent<ModularAvatarMenuGroup>();
+                if (group == null) return;
+                var parent = group.targetObject != null ? group.targetObject.transform : group.transform;
+                foreach (Transform t in parent)
+                {
+                    var i = t.GetComponent<ModularAvatarMenuItem>();
+                    if (i != null) AddItem(path, i);
+                }
+            }
+            void AddItem(string path, ModularAvatarMenuItem item)
+            {
+                var name = ItemName(item);
+                Add(path, name, item.Control?.icon);
+                // Sub Menu の中(子の MA Menu Item)
+                if (item.Control?.type == VRCExpressionsMenu.Control.ControlType.SubMenu)
+                {
+                    if (item.MenuSource == SubmenuSource.MenuAsset) AddMenu(Join(path, name), item.Control.subMenu, MaxDepth);
+                    else
+                    {
+                        var parent = item.menuSource_otherObjectChildren != null ? item.menuSource_otherObjectChildren.transform : item.transform;
+                        foreach (Transform t in parent)
+                        {
+                            var i = t.GetComponent<ModularAvatarMenuItem>();
+                            if (i != null) Add(Join(path, name), ItemName(i), i.Control?.icon);
+                        }
+                    }
+                }
+            }
+
+            foreach (var m in modules.Where(m => m != null))
+            {
+                foreach (var e in m.menuEntries.Where(e => e.menu != null))
+                {
+                    var slot = string.IsNullOrEmpty(e.slotId) ? null : family.FindSlot(e.slotId);
+                    AddMenu(slot != null ? SlotPath(family, slot) : e.targetPath ?? "", e.menu, MaxDepth);
+                }
+                if (m.prefab != null)
+                {
+                    foreach (var inst in m.prefab.GetComponentsInChildren<ModularAvatarMenuInstaller>(true))
+                    {
+                        var path = AnimationUtility.CalculateTransformPath(inst.transform, m.prefab.transform);
+                        var index = System.Array.IndexOf(inst.GetComponents<ModularAvatarMenuInstaller>(), inst);
+                        var r = m.menuRetargets?.FirstOrDefault(x => (x.installerPath ?? "") == path && x.installerIndex == index);
+                        AddInstaller(r != null ? r.targetPath ?? "" : PathOfAsset(family, inst.installTargetMenu) ?? "", inst);
+                    }
+                }
+                foreach (var t in Toggles.AvmpTogglePacking.ActiveToggles(family, m, variant))
+                    Add(t.menuPath ?? "", string.IsNullOrEmpty(t.label) ? System.IO.Path.GetFileName(t.partPath ?? "") : t.label, t.Icon);
+            }
+            if (sceneAvatar != null)
+            {
+                AddMenu("", sceneAvatar.expressionsMenu, MaxDepth);
+                var paths = new Dictionary<VRCExpressionsMenu, string>();
+                Snapshot(sceneAvatar.expressionsMenu, MaxDepth, paths);
+                foreach (var inst in sceneAvatar.GetComponentsInChildren<ModularAvatarMenuInstaller>(true))
+                {
+                    if (!inst.enabled || inst.GetComponentInParent<AvmpModuleInstance>(true) != null) continue;
+                    string path;
+                    if (inst.installTargetMenu == null) path = "";
+                    else if (!paths.TryGetValue(inst.installTargetMenu, out path)) continue;
+                    AddInstaller(path, inst);
+                }
+            }
+            return result;
+        }
+
+        public static string IconKey(string path, string name) => (path ?? "") + "\n" + name;
+
         static string ItemName(ModularAvatarMenuItem i) => string.IsNullOrEmpty(i.label) ? i.gameObject.name : i.label;
 
         /// <summary>Slot の階層。親のない Slot はルート。</summary>
@@ -120,13 +228,19 @@ namespace MonakaLabo.AVMP.Editor.Build
         // ======================= メニューの中身(階層 → 項目の名前) =======================
 
         /// <summary>メニューのアセットの中身(ルートと、depth 階層目まで)。ページはつなぐ。</summary>
-        public static List<AvmpMenuSnapshot> Snapshot(VRCExpressionsMenu root, int depth = 2) => Snapshot(root, depth, null);
+        /// <summary>メニューを調べる深さ(ルートから何階層下まで)。表情選択の中の Sub Menu のような深い所も出す。</summary>
+        public const int MaxDepth = 6;
+
+        public static List<AvmpMenuSnapshot> Snapshot(VRCExpressionsMenu root, int depth = MaxDepth) => Snapshot(root, depth, null);
 
         static List<AvmpMenuSnapshot> Snapshot(VRCExpressionsMenu root, int depth, Dictionary<VRCExpressionsMenu, string> paths)
         {
             var snapshots = new List<AvmpMenuSnapshot>();
+            var visiting = new HashSet<VRCExpressionsMenu>();
             void Walk(VRCExpressionsMenu menu, string path, int level)
             {
+                // 自分を含む Sub Menu(戻る用など)で回り続けない
+                if (!visiting.Add(menu)) return;
                 var controls = Controls(menu);
                 snapshots.Add(new AvmpMenuSnapshot { path = path, names = controls.Select(c => c.name).ToList() });
                 if (paths != null && !paths.ContainsKey(menu)) paths[menu] = path;
@@ -137,6 +251,7 @@ namespace MonakaLabo.AVMP.Editor.Build
                     if (snapshots.Any(x => x.path == p)) continue;
                     Walk(c.subMenu, p, level + 1);
                 }
+                visiting.Remove(menu);
             }
             if (root != null) Walk(root, "", 0);
             return snapshots;
@@ -146,7 +261,7 @@ namespace MonakaLabo.AVMP.Editor.Build
         /// scene のアバターのメニュー(ビルドしなくても分かる分)。Descriptor のメニューに、scene に直接置いた MA Menu Installer が入れる項目を足す。
         /// Module のインスタンス(AVMP Module Instance)の中の物は数えない(Module の側で出す)。VRCFury が足す項目はビルドしないと分からない。
         /// </summary>
-        public static List<AvmpMenuSnapshot> OfScene(VRCAvatarDescriptor desc, int depth = 2)
+        public static List<AvmpMenuSnapshot> OfScene(VRCAvatarDescriptor desc, int depth = MaxDepth)
         {
             if (desc == null) return new List<AvmpMenuSnapshot>();
             var paths = new Dictionary<VRCExpressionsMenu, string>();

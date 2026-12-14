@@ -35,7 +35,11 @@ namespace MonakaLabo.AVMP.Editor.Build
             Record(desc.expressionsMenu, variant, family);
 
             var orders = family.menuOrders.Where(o => o.items.Count > 0).ToList();
-            if (orders.Count == 0) return;
+            if (orders.Count == 0)
+            {
+                ApplyIcons(desc, family);
+                return;
+            }
 
             // 新しい Sub Menu を先に作る(浅い階層から。中へ項目を移す並びより前に)
             foreach (var order in orders.OrderBy(o => (o.path ?? "").Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries).Length))
@@ -149,9 +153,46 @@ namespace MonakaLabo.AVMP.Editor.Build
                 result.AddRange(list.Where(c => !taken.Contains(c)));
                 SetControls(target, result);
             }
+            ApplyIcons(desc, family);
         }
 
-        /// <summary>並べ替える前のメニュー(ルートと、2 階層目まで)の項目名を記録する。</summary>
+        /// <summary>Menu の並びで設定したアイコンを、項目に付ける(並べて移した後の階層で探す)。</summary>
+        void ApplyIcons(VRCAvatarDescriptor desc, AvatarFamily family)
+        {
+            foreach (var g in family.menuIcons.Where(i => i.icon != null && !string.IsNullOrEmpty(i.itemName)).GroupBy(i => i.path ?? ""))
+            {
+                var target = OwnPath(desc, g.Key);
+                if (target == null) continue;
+                var list = AvmpMenuContent.Controls(target);
+                var changed = false;
+                foreach (var icon in g)
+                {
+                    var index = list.FindIndex(c => c.name == icon.itemName);
+                    if (index < 0) continue;
+                    // 項目はもとのアセットの物のこともあるので、複製してから変える
+                    var copy = Copy(list[index]);
+                    copy.icon = icon.icon;
+                    list[index] = copy;
+                    changed = true;
+                }
+                if (changed) SetControls(target, list);
+            }
+        }
+
+        static VRCExpressionsMenu.Control Copy(VRCExpressionsMenu.Control c) => new VRCExpressionsMenu.Control
+        {
+            name = c.name,
+            icon = c.icon,
+            type = c.type,
+            parameter = c.parameter,
+            value = c.value,
+            style = c.style,
+            subMenu = c.subMenu,
+            subParameters = c.subParameters,
+            labels = c.labels,
+        };
+
+        /// <summary>並べ替える前のメニュー(ルートから AvmpMenuContent.MaxDepth 階層下まで)の項目名を記録する。</summary>
         static void Record(VRCExpressionsMenu root, AvmpVariant v, AvatarFamily family)
         {
             v.lastBuildMenus = AvmpMenuContent.Snapshot(root);
