@@ -477,7 +477,7 @@ static class AvmpTestRunner
             Check(v1.id == "My_Scene" && v2.id == "My_Scene_2", $"edit: unique variant ids ({v1.id}, {v2.id})");
             var created1 = AvmpEdit.CreateModule(family, "Hoodie");
             AvmpEdit.AddVariantModule(family, v1, created1);
-            Check(AssetDatabase.GetAssetPath(created1) == $"{Dir}/Modules/Hoodie.asset" && v1.modules.Contains(created1), "edit: create module asset next to family");
+            Check(AssetDatabase.GetAssetPath(created1) == $"{Dir}/Modules/Hoodie/Hoodie.asset" && v1.modules.Contains(created1), "edit: create module asset in its own folder next to family");
             Check(AvmpEdit.UsedBy(family, outfit).Length == 2 && AvmpEdit.UsedBy(family, common).Length == 3, "edit: UsedBy");
 
             // --- v0.6: 上書きの一括解除 ---
@@ -1480,6 +1480,102 @@ static class AvmpTestRunner
                     Check(MonakaLabo.AVMP.Editor.Windows.AvmpEdit.MoveEditSceneToUnused(uf, original) == null && AssetDatabase.LoadAssetAtPath<SceneAsset>($"{Dir}/GenSrc.unity") != null,
                         "remove scene: a scene outside AVMPscenes (not made by AVMP) is not moved");
                     Object.DestroyImmediate(uf);
+                }
+                // scene に直接置いた物から Module を作る(ほかの scene の同じ物にも印を付ける)
+                {
+                    var gimGo = new GameObject("Gimmick");
+                    new GameObject("Inner").transform.SetParent(gimGo.transform);
+                    var gimPrefab = PrefabUtility.SaveAsPrefabAsset(gimGo, $"{Dir}/Gimmick.prefab");
+                    Object.DestroyImmediate(gimGo);
+                    string MakeScene(string sceneName, bool withGimmick)
+                    {
+                        var sc = UnityEditor.SceneManagement.EditorSceneManager.NewScene(UnityEditor.SceneManagement.NewSceneSetup.EmptyScene, UnityEditor.SceneManagement.NewSceneMode.Additive);
+                        var av = new GameObject("Av");
+                        UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(av, sc);
+                        av.AddComponent<VRCAvatarDescriptor>();
+                        if (withGimmick) ((GameObject)PrefabUtility.InstantiatePrefab(gimPrefab, sc)).transform.SetParent(av.transform);
+                        var scPath = $"{AvmpEditSceneGenerator.Folder}/{sceneName}.unity";
+                        UnityEditor.SceneManagement.EditorSceneManager.SaveScene(sc, scPath);
+                        UnityEditor.SceneManagement.EditorSceneManager.CloseScene(sc, true);
+                        return scPath;
+                    }
+                    var fsPaths = new[] { MakeScene("FsA", true), MakeScene("FsB", true), MakeScene("FsC", false) };
+                    var fsFamily = ScriptableObject.CreateInstance<AvatarFamily>();
+                    AssetDatabase.CreateAsset(fsFamily, $"{Dir}/FromScene.family.asset");
+                    foreach (var (id, path) in new[] { ("fa", fsPaths[0]), ("fb", fsPaths[1]), ("fc", fsPaths[2]) })
+                    {
+                        var sa = AssetDatabase.LoadAssetAtPath<SceneAsset>(path);
+                        fsFamily.variants.Add(new AvmpVariant { id = id, displayName = id, sceneHint = sa, originalScene = sa });
+                    }
+                    var fsScene = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(fsPaths[0], UnityEditor.SceneManagement.OpenSceneMode.Additive);
+                    try
+                    {
+                        var fsAv = fsScene.GetRootGameObjects().First(x => x.name == "Av");
+                        var fsGim = fsAv.transform.Find("Gimmick").gameObject;
+                        Check(MonakaLabo.AVMP.Editor.Windows.AvmpModuleFromScene.Find(fsAv, out _) == null, "module from scene: the avatar itself cannot be a module");
+                        var fsWin = MonakaLabo.AVMP.Editor.Windows.AvmpModuleFromSceneWindow.Open(fsGim);
+                        Check(fsWin != null, "module from scene: the window opens for an object in an AVMP scene's avatar");
+                        if (fsWin != null)
+                        {
+                            var fsOthers = fsWin.OthersForTest;
+                            Check(fsOthers.Count == 2 && fsOthers.First(x => x.variant.id == "fb").found && !fsOthers.First(x => x.variant.id == "fc").found,
+                                $"module from scene: finds the same object in the other scenes ({string.Join(", ", fsOthers.Select(x => x.variant.id + "=" + x.found + (x.problem ?? "")))})");
+                            fsOthers.First(x => x.variant.id == "fc").enable = false;
+                            var fsModule = fsWin.ApplyForTest();
+                            fsWin.Close();
+                            Check(fsModule != null && fsModule.prefab != null && fsModule.prefabObjectName == "Gimmick" && fsModule.prefabParentPath == ""
+                                  && fsFamily.commonModules.Contains(fsModule) && fsFamily.variants.First(x => x.id == "fc").excludedCommon.Contains(fsModule),
+                                "module from scene: makes a common module from the object, disabled in the unchecked scene");
+                            Check(fsGim.GetComponent<AvmpModuleInstance>()?.module == fsModule, "module from scene: the object is marked as the module's instance");
+                            var fsB = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(fsPaths[1], UnityEditor.SceneManagement.OpenSceneMode.Additive);
+                            var fsBMark = fsB.GetRootGameObjects().First(x => x.name == "Av").transform.Find("Gimmick")?.GetComponent<AvmpModuleInstance>();
+                            Check(fsBMark != null && fsBMark.module == fsModule, "module from scene: the same object in another scene is marked and saved");
+                            UnityEditor.SceneManagement.EditorSceneManager.CloseScene(fsB, true);
+                            Check(MonakaLabo.AVMP.Editor.Windows.AvmpModuleFromScene.Find(fsGim, out var fsReason) == null && fsReason.Contains("もう"), "module from scene: an object that is already a module instance is refused");
+                        }
+                    }
+                    finally { UnityEditor.SceneManagement.EditorSceneManager.CloseScene(fsScene, true); }
+                }
+                // 子 Module は Modules/{親の名前}/ に作る。直下に散らかった子 Module は、整理で親ごとのフォルダーへ移す(GUID はそのまま)
+                {
+                    AssetDatabase.CreateFolder(Dir, "OrgFam");
+                    var oDir = $"{Dir}/OrgFam";
+                    var oFamily = ScriptableObject.CreateInstance<AvatarFamily>();
+                    AssetDatabase.CreateAsset(oFamily, $"{oDir}/Org.family.asset");
+                    var oParent = MonakaLabo.AVMP.Editor.Windows.AvmpEdit.CreateModule(oFamily, "OrgParent");
+                    Check(AssetDatabase.GetAssetPath(oParent) == $"{oDir}/Modules/OrgParent/OrgParent.asset", $"module folders: a new module goes into its own folder ({AssetDatabase.GetAssetPath(oParent)})");
+                    var oNew = MonakaLabo.AVMP.Editor.Windows.AvmpEdit.CreateChildModules(oFamily, oParent, new[] { "Hat" }).FirstOrDefault();
+                    Check(oNew != null && AssetDatabase.GetAssetPath(oNew) == $"{oDir}/Modules/OrgParent/OrgParent_Hat.asset",
+                        $"module folders: a new child module goes into the parent's folder ({(oNew != null ? AssetDatabase.GetAssetPath(oNew) : "")})");
+                    // 前の版で作った、直下の Module・子 Module・Prefab
+                    var oTop = ScriptableObject.CreateInstance<AvatarModule>();
+                    AssetDatabase.CreateAsset(oTop, $"{oDir}/Modules/OldTop.asset");
+                    var oPrefabGo = new GameObject("OldTop");
+                    oTop.prefab = PrefabUtility.SaveAsPrefabAsset(oPrefabGo, $"{oDir}/Modules/OldTop_Variant.prefab");
+                    Object.DestroyImmediate(oPrefabGo);
+                    var oOld = ScriptableObject.CreateInstance<AvatarModule>();
+                    oOld.parent = oTop; oOld.partPath = "Shoes";
+                    AssetDatabase.CreateAsset(oOld, $"{oDir}/Modules/OldTop_Shoes.asset");
+                    var oOld2 = ScriptableObject.CreateInstance<AvatarModule>();
+                    oOld2.parent = oTop; oOld2.partPath = "Hat";
+                    AssetDatabase.CreateFolder($"{oDir}/Modules", "Sub");
+                    AssetDatabase.CreateAsset(oOld2, $"{oDir}/Modules/Sub/OldTop_Hat.asset");
+                    oFamily.modules.Add(oTop); oFamily.modules.Add(oOld); oFamily.modules.Add(oOld2);
+                    EditorUtility.SetDirty(oTop); AssetDatabase.SaveAssets();
+                    var oGuid = AssetDatabase.AssetPathToGUID($"{oDir}/Modules/OldTop_Shoes.asset");
+                    var oPlan = MonakaLabo.AVMP.Editor.Windows.AvmpModuleFolders.Plan(oFamily);
+                    Check(oPlan.Count == 4, $"module folders: the plan moves the module, its prefab and its children ({string.Join(", ", oPlan.Select(x => x.from))})");
+                    var oErrors = MonakaLabo.AVMP.Editor.Windows.AvmpModuleFolders.Apply(oFamily, oPlan);
+                    var oF = $"{oDir}/Modules/OldTop";
+                    Check(oErrors.Count == 0 && AssetDatabase.GetAssetPath(oTop) == $"{oF}/OldTop.asset" && AssetDatabase.GetAssetPath(oTop.prefab) == $"{oF}/OldTop_Variant.prefab"
+                          && AssetDatabase.GetAssetPath(oOld) == $"{oF}/OldTop_Shoes.asset" && AssetDatabase.GetAssetPath(oOld2) == $"{oF}/OldTop_Hat.asset"
+                          && AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(oOld)) == oGuid && AssetDatabase.GetAssetPath(oParent) == $"{oDir}/Modules/OrgParent/OrgParent.asset",
+                        $"module folders: organizing moves them into the module's folder and keeps GUIDs ({string.Join(", ", oPlan.Select(x => x.to))})");
+                    // 名前を変えるとフォルダの名前も変わる
+                    MonakaLabo.AVMP.Editor.Windows.AvmpEdit.RenameModule(oTop, "NewTop");
+                    Check(AssetDatabase.GetAssetPath(oTop) == $"{oDir}/Modules/NewTop/NewTop.asset" && AssetDatabase.GetAssetPath(oOld) == $"{oDir}/Modules/NewTop/OldTop_Shoes.asset",
+                        $"module folders: renaming a module renames its folder ({AssetDatabase.GetAssetPath(oTop)})");
+                    Check(MonakaLabo.AVMP.Editor.Windows.AvmpModuleFolders.Plan(oFamily).Count == 0, "module folders: nothing is left to organize");
                 }
                 // 同じ名前の scene が既にあると生成しない
                 var gv2 = new AvmpVariant { id = "g2", sceneHint = AssetDatabase.LoadAssetAtPath<SceneAsset>($"{Dir}/GenSrc.unity") };

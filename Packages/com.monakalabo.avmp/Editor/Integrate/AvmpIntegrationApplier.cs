@@ -116,7 +116,12 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             // ---- Module を作って Family に登録 ----
             // アセットの作成は Undo の記録を途中で区切るので、先に全部作ってから Family を記録して変更する
             var usedNames = new HashSet<string>();
-            foreach (var c in chosen) report.modules.Add(CreateModule(c, scenes, modulesDir, ModuleName(c, result, usedNames)));
+            // Module ごとに Modules/{名前}/ を作って、Module と、その FX・Menu・Prefab を入れる
+            foreach (var c in chosen)
+            {
+                var name = ModuleName(c, result, usedNames);
+                report.modules.Add(CreateModule(c, scenes, MonakaLabo.AVMP.Editor.Windows.AvmpModuleFolders.NewModuleFolder(modulesDir, Safe(name)), name));
+            }
             var children = new List<(AvatarModule child, ScannedPart part, int parent)>();
             for (var i = 0; i < chosen.Count; i++)
             {
@@ -133,7 +138,8 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                 body.avatarParts = true;
                 body.avatarPrefab = result.avatarPrefab;
                 var bodyName = string.IsNullOrWhiteSpace(result.avatarPartsName) ? "AvatarParts" : result.avatarPartsName.Trim();
-                AssetDatabase.CreateAsset(body, AssetDatabase.GenerateUniqueAssetPath($"{modulesDir}/{Safe(bodyName)}.asset"));
+                var bodyDir = MonakaLabo.AVMP.Editor.Windows.AvmpModuleFolders.NewModuleFolder(modulesDir, Safe(bodyName));
+                AssetDatabase.CreateAsset(body, AssetDatabase.GenerateUniqueAssetPath($"{bodyDir}/{Safe(bodyName)}.asset"));
                 report.avatarParts = body;
                 foreach (var part in bodyParts) bodyChildren.Add((CreateChild(body, part.path, modulesDir), part));
             }
@@ -392,7 +398,9 @@ namespace MonakaLabo.AVMP.Editor.Integrate
             child.parent = parent;
             child.partPath = path;
             var name = $"{parent.name}_{path.Split('/').Last()}";
-            AssetDatabase.CreateAsset(child, AssetDatabase.GenerateUniqueAssetPath($"{dir}/{Safe(name)}.asset"));
+            // 子 Module は Modules/{親の名前}/ に入れる
+            var folder = MonakaLabo.AVMP.Editor.Windows.AvmpModuleFolders.ChildFolder(dir, parent);
+            AssetDatabase.CreateAsset(child, AssetDatabase.GenerateUniqueAssetPath($"{folder}/{Safe(name)}.asset"));
             return child;
         }
 
