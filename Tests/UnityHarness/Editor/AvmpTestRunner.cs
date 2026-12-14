@@ -1458,6 +1458,29 @@ static class AvmpTestRunner
                     }
                     finally { apWin.Close(); }
                 }
+                // Family から除去した scene の編集用 scene は、消さずに AVMPscenes/unused/ へ移す
+                {
+                    var uScene = UnityEditor.SceneManagement.EditorSceneManager.NewScene(UnityEditor.SceneManagement.NewSceneSetup.EmptyScene, UnityEditor.SceneManagement.NewSceneMode.Additive);
+                    var uPath = $"{AvmpEditSceneGenerator.Folder}/Gone.unity";
+                    UnityEditor.SceneManagement.EditorSceneManager.SaveScene(uScene, uPath);
+                    UnityEditor.SceneManagement.EditorSceneManager.CloseScene(uScene, true);
+                    var uAsset = AssetDatabase.LoadAssetAtPath<SceneAsset>(uPath);
+                    var uf = ScriptableObject.CreateInstance<AvatarFamily>();
+                    var uv = new AvmpVariant { id = "gone", sceneHint = uAsset, originalScene = uAsset };
+                    var uShared = new AvmpVariant { id = "shared", sceneHint = uAsset, originalScene = uAsset };
+                    uf.variants.Add(uv); uf.variants.Add(uShared);
+                    MonakaLabo.AVMP.Editor.Windows.AvmpEdit.RemoveVariant(uf, uv);
+                    var notMoved = MonakaLabo.AVMP.Editor.Windows.AvmpEdit.MoveEditSceneToUnused(uf, uv);
+                    Check(notMoved == null && AssetDatabase.LoadAssetAtPath<SceneAsset>(uPath) != null, "remove scene: an edit scene another scene still uses is not moved");
+                    uf.variants.Remove(uShared);
+                    var moved = MonakaLabo.AVMP.Editor.Windows.AvmpEdit.MoveEditSceneToUnused(uf, uv);
+                    Check(moved == $"{AvmpEditSceneGenerator.Folder}/unused/Gone.unity" && AssetDatabase.LoadAssetAtPath<SceneAsset>(moved) == uAsset && AssetDatabase.LoadAssetAtPath<SceneAsset>(uPath) == null,
+                        $"remove scene: the edit scene is moved to unused/ ({moved})");
+                    var original = new AvmpVariant { id = "orig", sceneHint = AssetDatabase.LoadAssetAtPath<SceneAsset>($"{Dir}/GenSrc.unity") };
+                    Check(MonakaLabo.AVMP.Editor.Windows.AvmpEdit.MoveEditSceneToUnused(uf, original) == null && AssetDatabase.LoadAssetAtPath<SceneAsset>($"{Dir}/GenSrc.unity") != null,
+                        "remove scene: a scene outside AVMPscenes (not made by AVMP) is not moved");
+                    Object.DestroyImmediate(uf);
+                }
                 // 同じ名前の scene が既にあると生成しない
                 var gv2 = new AvmpVariant { id = "g2", sceneHint = AssetDatabase.LoadAssetAtPath<SceneAsset>($"{Dir}/GenSrc.unity") };
                 gf.variants.Add(gv2);

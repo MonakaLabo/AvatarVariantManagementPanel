@@ -453,10 +453,12 @@ namespace MonakaLabo.AVMP.Editor.Windows
             using (new EditorGUILayout.HorizontalScope())
             {
                 if (GUILayout.Button(new GUIContent("AVMP Variant を付ける", "scene を開き、アバターに AVMP Variant を付ける"))) _message = AvmpEdit.AttachToScene(family, v);
-                if (GUILayout.Button(new GUIContent("Family から除去…", "scene 自体は削除しません"), GUILayout.Width(120))
-                    && EditorUtility.DisplayDialog("AVMP", $"scene「{Label(v)}」を Family から除去しますか？(scene 自体は削除しません)", "除去", "キャンセル"))
+                if (GUILayout.Button(new GUIContent("Family から除去…", "scene 自体は削除しません。編集用 scene は AVMPscenes/unused/ へ移します"), GUILayout.Width(120))
+                    && EditorUtility.DisplayDialog("AVMP", $"scene「{Label(v)}」を Family から除去しますか？\n\nscene 自体は削除しません。編集用 scene は AVMPscenes/unused/ へ移します。", "除去", "キャンセル"))
                 {
                     AvmpEdit.RemoveVariant(family, v);
+                    var moved = AvmpEdit.MoveEditSceneToUnused(family, v);
+                    if (moved != null) _message = $"編集用 scene を {moved} へ移しました。";
                     GUIUtility.ExitGUI();
                 }
             }
