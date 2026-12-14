@@ -252,6 +252,25 @@ namespace MonakaLabo.AVMP.Editor.Windows
         }
 
         /// <summary>
+        /// AVMP が作った編集用 scene(AVMPscenes の中)を AVMPscenes/unused/ へ移す(消さない)。
+        /// ほかの scene が同じファイルを使っていれば移さない。移した先のパス、移さなければ null。
+        /// </summary>
+        public static string MoveEditSceneToUnused(AvatarFamily family, AvmpVariant v)
+        {
+            if (v == null || !v.HasEditScene || v.sceneHint == null) return null;
+            var path = AssetDatabase.GetAssetPath(v.sceneHint);
+            var folder = EditScene.AvmpEditSceneGenerator.Folder;
+            var unused = folder + "/unused";
+            if (string.IsNullOrEmpty(path) || !path.StartsWith(folder + "/") || path.StartsWith(unused + "/")) return null;
+            if (family != null && family.variants.Any(x => x != v && x.sceneHint == v.sceneHint)) return null;
+            if (!AssetDatabase.IsValidFolder(unused)) AssetDatabase.CreateFolder(folder, "unused");
+            var dest = AssetDatabase.GenerateUniqueAssetPath(unused + "/" + System.IO.Path.GetFileName(path));
+            var error = AssetDatabase.MoveAsset(path, dest);
+            if (!string.IsNullOrEmpty(error)) { Debug.LogWarning("[AVMP] 編集用 scene を unused へ移せませんでした: " + error); return null; }
+            return dest;
+        }
+
+        /// <summary>
         /// バリアントのシーンを開き、アバターに AVMP Variant を付ける。シーンは保存しない(利用者が確認して保存)。
         /// 戻り値は結果のメッセージ。
         /// </summary>
