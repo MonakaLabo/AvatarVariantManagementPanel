@@ -629,6 +629,26 @@ namespace MonakaLabo.AVMP.Editor.Windows
         static Rect RowRect() =>
             GUILayoutUtility.GetRect(0, EditorGUIUtility.singleLineHeight + 2, GUILayout.ExpandWidth(true));
 
+        /// <summary>Prefab の中の MA Merge Animator(読むだけ)。ビルドでは Prefab と一緒にアバターに入る。</summary>
+        void DrawPrefabMergeAnimators(AvatarModule m)
+        {
+            var merges = AvmpModuleInfo.PrefabMergeAnimators(m).ToList();
+            if (merges.Count == 0) return;
+            using (IndentedRow()) Text("Prefab の中の MA Merge Animator:", EditorStyles.miniLabel);
+            foreach (var a in merges)
+            {
+                var path = AnimationUtility.CalculateTransformPath(a.transform, m.prefab.transform);
+                using (IndentedRow())
+                using (new EditorGUI.DisabledScope(true))
+                {
+                    EditorGUILayout.LabelField(a.layerType.ToString(), GUILayout.Width(76));
+                    EditorGUILayout.ObjectField(a.animator, typeof(RuntimeAnimatorController), false, GUILayout.MinWidth(60));
+                }
+                using (IndentedRow())
+                    Text($"{(string.IsNullOrEmpty(path) ? m.prefab.name : path)}　{AvmpMenuLayer.Layers(a.animator).Count} Layers", EditorStyles.miniLabel);
+            }
+        }
+
         void DrawRowReadOnly(AvmpParameter p)
         {
             var c = Columns(RowRect(), false);

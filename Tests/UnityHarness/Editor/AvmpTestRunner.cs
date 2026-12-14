@@ -1536,6 +1536,25 @@ static class AvmpTestRunner
                     }
                     finally { UnityEditor.SceneManagement.EditorSceneManager.CloseScene(fsScene, true); }
                 }
+                // カードの FX のレイヤー数に、Prefab の中の MA Merge Animator の分も入る
+                {
+                    var lcCtrl = UnityEditor.Animations.AnimatorController.CreateAnimatorControllerAtPath($"{Dir}/LayerCount.controller");
+                    lcCtrl.AddLayer("A"); lcCtrl.AddLayer("B"); // Base Layer + 2
+                    var lcGo = new GameObject("LayerCountGimmick");
+                    var lcMerge = new GameObject("Fx").AddComponent<nadena.dev.modular_avatar.core.ModularAvatarMergeAnimator>();
+                    lcMerge.transform.SetParent(lcGo.transform);
+                    lcMerge.animator = lcCtrl;
+                    lcMerge.layerType = VRC.SDK3.Avatars.Components.VRCAvatarDescriptor.AnimLayerType.FX;
+                    var lcPrefab = PrefabUtility.SaveAsPrefabAsset(lcGo, $"{Dir}/LayerCountGimmick.prefab");
+                    Object.DestroyImmediate(lcGo);
+                    var lcModule = ScriptableObject.CreateInstance<AvatarModule>();
+                    lcModule.prefab = lcPrefab;
+                    var lcBefore = MonakaLabo.AVMP.Editor.Windows.AvmpModuleInfo.LayerCount(lcModule);
+                    lcModule.layers.Add(new AvmpLayer { controller = lcCtrl });
+                    var lcAfter = MonakaLabo.AVMP.Editor.Windows.AvmpModuleInfo.LayerCount(lcModule);
+                    Check(lcBefore == 3 && lcAfter == 6, $"module info: FX layers count the prefab's Merge Animator layers ({lcBefore}, {lcAfter})");
+                    Object.DestroyImmediate(lcModule);
+                }
                 // 子 Module は Modules/{親の名前}/ に作る。直下に散らかった子 Module は、整理で親ごとのフォルダーへ移す(GUID はそのまま)
                 {
                     AssetDatabase.CreateFolder(Dir, "OrgFam");
