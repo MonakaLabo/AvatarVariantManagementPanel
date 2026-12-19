@@ -63,8 +63,14 @@ namespace MonakaLabo.AVMP.Editor.Validation
         public static int EstimateSyncedBits(AvatarFamily family, AvmpVariant variant) => EstimateSyncedBits(CountSyncedBits(family, variant), variant);
 
         /// <summary>scene の合計のうち、共通部分以外(個別 Module・scene 側のパラメータ)が足すビット数。</summary>
-        public static int CountIndividualSyncedBits(AvatarFamily family, AvmpVariant variant) =>
-            Sum(SceneSources(family, variant), common => !common);
+        public static int CountIndividualSyncedBits(AvatarFamily family, AvmpVariant variant) => CountSceneBits(family, variant).individual;
+
+        /// <summary>scene のビット数の合計(CountSyncedBits)と、そのうち共通部分以外の分。1 回で両方を数える。</summary>
+        public static (int total, int individual) CountSceneBits(AvatarFamily family, AvmpVariant variant)
+        {
+            var sources = SceneSources(family, variant).ToList();
+            return (Sum(sources, _ => true), Sum(sources, common => !common));
+        }
 
         /// <summary>共通部分の同期ビット数(Base の Expression Parameters + 共通 Module)。</summary>
         public static int CountCommonSyncedBits(AvatarFamily family)

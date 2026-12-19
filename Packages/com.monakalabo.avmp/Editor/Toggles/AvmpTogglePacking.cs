@@ -103,7 +103,7 @@ namespace MonakaLabo.AVMP.Editor.Toggles
         public static List<AvmpGeneratedToggle> ActiveToggles(AvatarFamily family, AvatarModule module, AvmpVariant variant, List<AvmpGeneratedToggle> toggles)
         {
             if (module == null || toggles == null) return new List<AvmpGeneratedToggle>();
-            if (family == null || variant == null) return toggles;
+            if (family == null || variant == null || toggles.Count == 0) return toggles;
             var active = new HashSet<AvatarModule>(family.ResolveModules(variant));
             var off = family.Children(module).Where(c => !c.IsState && !active.Contains(c) && !string.IsNullOrEmpty(c.partPath)).Select(c => c.partPath).ToList();
             if (off.Count == 0) return toggles;
@@ -234,11 +234,5 @@ namespace MonakaLabo.AVMP.Editor.Toggles
             }
             return packs.Select(p => p.list).ToList();
         }
-
-        /// <summary>組ごとに 2 進数にしたときの bit 数(比べる用)。</summary>
-        public static int SeparateBits(IEnumerable<AvmpToggleGroup> groups) => groups.Sum(g => Bits(g.Radix));
-
-        /// <summary>組の項目を 1 つずつ bool にしたときの bit 数(比べる用)。</summary>
-        public static int NaiveBits(IEnumerable<AvmpToggleGroup> groups) => groups.Sum(g => g.members.Count);
     }
 }

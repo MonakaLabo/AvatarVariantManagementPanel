@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using MonakaLabo.AVMP.Editor.Integrate;
+using MonakaLabo.AVMP.Editor.Windows;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -186,6 +187,8 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                         }
                     }
                     var result = AvmpSceneSync.Sync(family, v, avatar.gameObject, LastOps(family, v));
+                    // 元の scene を複製して登録した場合など、別の scene を指したまま(または無い)だと、ビルドがその scene の物にならない
+                    AvmpEdit.Bind(avatar.gameObject, family, v);
                     EditorSceneManager.SaveScene(scene);
                     if (p.firstTime)
                     {

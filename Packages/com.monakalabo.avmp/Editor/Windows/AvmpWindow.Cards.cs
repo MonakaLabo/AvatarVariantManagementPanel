@@ -88,7 +88,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             _sceneBits.Clear();
             foreach (var v in family.variants)
             {
-                _sceneBits[v] = (AvmpValidator.CountSyncedBits(family, v), AvmpValidator.CountIndividualSyncedBits(family, v));
+                _sceneBits[v] = AvmpValidator.CountSceneBits(family, v);
             }
             _needsRegenerate.Clear();
             foreach (var v in family.variants)
@@ -930,6 +930,8 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 if (src == null) menu.AddDisabledItem(new GUIContent("衣装メニューウィザード…(左で scene を選んでください)"));
                 else menu.AddItem(new GUIContent("衣装メニューウィザード…"), false, () => Toggles.AvmpOutfitMenuWindow.Open(family, m, src));
             }
+            if (EditScene.AvmpEditingVisibility.CanHide(m))
+                menu.AddItem(new GUIContent("編集中は隠す"), m.hideWhileEditing, () => EditScene.AvmpEditingVisibility.Set(family, m, !m.hideWhileEditing));
             menu.AddItem(new GUIContent("書き出し…"), false, () => Share.AvmpExportWindow.Open(family, m));
             menu.AddSeparator("");
             menu.AddItem(new GUIContent("Family から除去(アセットは残す)…"), false, () =>

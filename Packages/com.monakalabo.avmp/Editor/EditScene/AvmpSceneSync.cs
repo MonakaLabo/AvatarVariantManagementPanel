@@ -119,6 +119,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                 ops.nonModuleRemoved = previous.nonModulePaths.Except(ops.nonModulePaths).ToList();
             }
 
+            AvmpEditingVisibility.Apply(family, avatar);
             EditorUtility.SetDirty(family);
             Undo.CollapseUndoOperations(group);
             return result;

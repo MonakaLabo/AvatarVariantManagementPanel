@@ -154,6 +154,9 @@ namespace MonakaLabo.AVMP.Editor.Windows
 
         // ===================== Module =====================
 
+        static readonly GUIContent HideWhileEditing = new GUIContent("編集中は隠す",
+            "Scene ビューに表示しないだけです(Hierarchy の目のアイコン)。アップロードしたアバターには影響しません。編集用 scene を開いたとき・再生成したときに隠します。");
+
         void DrawModuleDetail(AvatarModule m)
         {
             var info = AvmpModuleInfo.Build(family, m);
@@ -201,6 +204,12 @@ namespace MonakaLabo.AVMP.Editor.Windows
             Text($"有効な scene: {(info.references.Count == 0 ? "なし" : string.Join(", ", info.references.Select(SceneName)))}({where}{(excluded.Length > 0 ? $"、個別で無効化: {string.Join(", ", excluded)}" : "")})",
                 EditorStyles.wordWrappedLabel);
             Text(new GUIContent("ここでの変更は、この Module を使う全ての scene に適用されます。", "scene 毎の値は、scene のカードの詳細で変更します。"), EditorStyles.wordWrappedLabel);
+
+            if (EditScene.AvmpEditingVisibility.CanHide(m))
+            {
+                var hide = EditorGUILayout.ToggleLeft(HideWhileEditing, m.hideWhileEditing);
+                if (hide != m.hideWhileEditing) EditScene.AvmpEditingVisibility.Set(family, m, hide);
+            }
 
             if (m.IsState)
             {
@@ -285,7 +294,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
             DrawDefinitionRows(m);
             if (m.prefab != null)
             {
-                var fromPrefab = AvmpHierarchyParameters.Collect(m.prefab);
+                var fromPrefab = AvmpHierarchyParameters.OfPrefab(m.prefab);
                 if (fromPrefab.Count > 0)
                 {
                     // 多いと FX・Menu が下に押し出されるので、たたんでおけるようにする(既定: 8 個以下なら開く)

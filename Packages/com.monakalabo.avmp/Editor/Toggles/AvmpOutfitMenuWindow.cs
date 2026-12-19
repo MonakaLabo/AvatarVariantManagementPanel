@@ -908,16 +908,6 @@ namespace MonakaLabo.AVMP.Editor.Toggles
             if (_selItem == og) _selItem = null;
         }
 
-        void NoToggle(List<Card> targets)
-        {
-            foreach (var c in targets.Where(c => c.item != null).ToList())
-            {
-                foreach (var r in c.item.parts.ToList()) MoveRow(r, null);
-                _items.Remove(c.item);
-            }
-            foreach (var r in targets.Where(c => c.item == null).Select(c => c.row)) MoveRow(r, null);
-        }
-
         /// <summary>選んでいるものの設定(スクロールの外、ウィンドウの下に出す)。</summary>
         void DrawSelection()
         {

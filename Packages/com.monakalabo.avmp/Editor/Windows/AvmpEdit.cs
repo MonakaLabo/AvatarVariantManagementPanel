@@ -210,12 +210,20 @@ namespace MonakaLabo.AVMP.Editor.Windows
         static void Prune(AvmpVariant v) =>
             v.parameterOverrides.RemoveAll(o => !o.overrideDefault && !o.overrideSaved && !o.overrideSynced);
 
+        /// <summary>
+        /// Family が今持っている、この scene の情報。アセットを作ると Unity が Family を読み直し、前に受け取った
+        /// AvmpVariant が Family の物ではなくなることがある(そこに書いても保存されない)ので、id で取り直す。
+        /// </summary>
+        static AvmpVariant Live(AvatarFamily family, AvmpVariant v) =>
+            v == null || family.variants.Contains(v) ? v : family.FindVariant(v.id) ?? v;
+
         // ---------- 共通 Module の除外 ----------
 
         public static bool IsExcluded(AvmpVariant v, AvatarModule m) => v.excludedCommon.Contains(m);
 
         public static void SetExcluded(AvatarFamily family, AvmpVariant v, AvatarModule m, bool excluded)
         {
+            v = Live(family, v);
             if (IsExcluded(v, m) == excluded) return;
             Undo.RecordObject(family, excluded ? "AVMP: 共通 Module を個別で無効化" : "AVMP: 共通 Module を個別で有効化");
             if (excluded) v.excludedCommon.Add(m);
@@ -294,20 +302,32 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 target = avatars[0];
             }
 
-            var binding = target.GetComponent<AvmpVariantBinding>();
-            if (binding == null) binding = Undo.AddComponent<AvmpVariantBinding>(target.gameObject);
-            Undo.RecordObject(binding, "AVMP: AVMP Variant を設定");
-            binding.family = family;
-            binding.variantId = v.id;
-            EditorUtility.SetDirty(binding);
+            Bind(target.gameObject, family, v);
             EditorSceneManager.MarkSceneDirty(target.gameObject.scene);
             return $"{target.name} に AVMP Variant を付けました。シーンを保存してください。";
         }
 
+        /// <summary>アバターの AVMP Variant を、この Family・この scene の物にする(無ければ付ける)。scene は保存しない。</summary>
+        internal static void Bind(GameObject avatar, AvatarFamily family, AvmpVariant v)
+        {
+            var binding = avatar.GetComponent<AvmpVariantBinding>();
+            if (binding != null && binding.family == family && binding.variantId == v.id) return;
+            if (binding == null) binding = Undo.AddComponent<AvmpVariantBinding>(avatar);
+            Undo.RecordObject(binding, "AVMP: AVMP Variant を設定");
+            binding.family = family;
+            binding.variantId = v.id;
+            EditorUtility.SetDirty(binding);
+            if (PrefabUtility.IsPartOfPrefabInstance(binding)) PrefabUtility.RecordPrefabInstancePropertyModifications(binding);
+        }
+
         // ---------- Module ----------
 
-        /// <summary>Family と同じフォルダの Modules/ に新しい Module を作る。</summary>
-        public static AvatarModule CreateModule(AvatarFamily family, string name, AvatarModule parent = null)
+        /// <summary>
+        /// Family と同じフォルダの Modules/ に新しい Module を作る。
+        /// 最初から入れておく設定は init で渡す(アセットを書き出す前に入れる)。作った後に入れると、保存する前に
+        /// 次のアセットを作ったとき、Unity が読み直して消えることがある。
+        /// </summary>
+        public static AvatarModule CreateModule(AvatarFamily family, string name, AvatarModule parent = null, System.Action<AvatarModule> init = null)
         {
             // 子 Module は Modules/{親の名前}/ に入れる
             var modulesDir = AvmpModuleFolders.ModulesFolder(family);
@@ -316,7 +336,10 @@ namespace MonakaLabo.AVMP.Editor.Windows
             // 子 Module は親のフォルダ、それ以外は自分の名前のフォルダ(Modules/{名前}/)に入れる
             modulesDir = parent != null ? AvmpModuleFolders.ChildFolder(modulesDir, parent) : AvmpModuleFolders.NewModuleFolder(modulesDir, safe);
 
+            // Family の保存前の変更も、同じ理由で先に書き出す
+            AssetDatabase.SaveAssetIfDirty(family);
             var module = ScriptableObject.CreateInstance<AvatarModule>();
+            init?.Invoke(module);
             AssetDatabase.CreateAsset(module, AssetDatabase.GenerateUniqueAssetPath($"{modulesDir}/{safe}.asset"));
             Undo.RegisterCreatedObjectUndo(module, "AVMP: Module を作成");
             AddToLibrary(family, module);
@@ -463,7 +486,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
         /// <summary>カードが青か。variant が null なら共通部分のカード。</summary>
         /// 子 Module は、親が無効でも自分の有効・無効を返す(<see cref="ParentDisabled"/> で別に調べる)。
         public static bool IsIncluded(AvatarFamily family, AvmpVariant variant, AvatarModule m) =>
-            variant == null ? family.commonModules.Contains(m) : family.ListedModules(variant).Contains(m);
+            variant == null ? family.commonModules.Contains(m) : family.ListedModules(Live(family, variant)).Contains(m);
 
         /// <summary>子 Module で、親が無効になっているか(子だけ有効にしても働かない)。</summary>
         public static bool ParentDisabled(AvatarFamily family, AvmpVariant variant, AvatarModule m) =>
@@ -474,6 +497,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
         /// </summary>
         public static void SetIncluded(AvatarFamily family, AvmpVariant variant, AvatarModule m, bool included)
         {
+            variant = Live(family, variant);
             if (m == null || IsIncluded(family, variant, m) == included) return;
             AddToLibrary(family, m);
             if (variant == null)
@@ -518,6 +542,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
 
         public static void AddVariantModule(AvatarFamily family, AvmpVariant v, AvatarModule m)
         {
+            v = Live(family, v);
             if (m == null || v.modules.Contains(m)) return;
             Undo.RecordObject(family, "AVMP: 個別 Module を有効化");
             v.modules.Add(m);
@@ -526,6 +551,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
 
         public static void RemoveVariantModule(AvatarFamily family, AvmpVariant v, AvatarModule m)
         {
+            v = Live(family, v);
             Undo.RecordObject(family, "AVMP: 個別 Module を無効化");
             v.modules.Remove(m);
             EditorUtility.SetDirty(family);
@@ -559,10 +585,11 @@ namespace MonakaLabo.AVMP.Editor.Windows
             var existing = new HashSet<string>(family.Children(parent).Where(c => !c.IsState).Select(c => c.partPath));
             foreach (var path in partPaths.Where(p => !string.IsNullOrEmpty(p) && !existing.Contains(p)).Distinct())
             {
-                var child = CreateModule(family, $"{parent.name}_{path.Split('/').Last()}", parent);
-                child.parent = parent;
-                child.partPath = path;
-                EditorUtility.SetDirty(child);
+                var child = CreateModule(family, $"{parent.name}_{path.Split('/').Last()}", parent, c =>
+                {
+                    c.parent = parent;
+                    c.partPath = path;
+                });
                 if (family.commonModules.Contains(parent)) AddCommonModule(family, child);
                 foreach (var v in family.variants.Where(v => v.modules.Contains(parent))) AddVariantModule(family, v, child);
                 made.Add(child);
@@ -610,10 +637,11 @@ namespace MonakaLabo.AVMP.Editor.Windows
         /// </summary>
         public static AvatarModule CreateAvatarPartsModule(AvatarFamily family, string name, GameObject avatarPrefab, IEnumerable<string> partPaths)
         {
-            var parent = CreateModule(family, string.IsNullOrWhiteSpace(name) ? (avatarPrefab != null ? avatarPrefab.name : "AvatarParts") : name.Trim());
-            parent.avatarParts = true;
-            parent.avatarPrefab = avatarPrefab;
-            EditorUtility.SetDirty(parent);
+            var parent = CreateModule(family, string.IsNullOrWhiteSpace(name) ? (avatarPrefab != null ? avatarPrefab.name : "AvatarParts") : name.Trim(), null, m =>
+            {
+                m.avatarParts = true;
+                m.avatarPrefab = avatarPrefab;
+            });
             AddCommonModule(family, parent);
             CreateChildModules(family, parent, partPaths);
             return parent;
@@ -635,8 +663,12 @@ namespace MonakaLabo.AVMP.Editor.Windows
         /// </summary>
         public static AvatarModule CreateModuleFromPrefab(AvatarFamily family, GameObject prefab, AvmpVariant variant, bool enable)
         {
-            var m = CreateModule(family, prefab.name);
-            SetPrefab(m, prefab, prefab.name, "");
+            var m = CreateModule(family, prefab.name, null, x =>
+            {
+                x.prefab = prefab;
+                x.prefabObjectName = prefab.name;
+                x.prefabParentPath = "";
+            });
             if (enable) SetIncluded(family, variant, m, true);
             return m;
         }

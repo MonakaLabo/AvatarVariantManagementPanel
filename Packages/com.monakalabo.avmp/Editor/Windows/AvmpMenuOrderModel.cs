@@ -113,9 +113,6 @@ namespace MonakaLabo.AVMP.Editor.Windows
             return menus;
         }
 
-        /// <summary>開いている scene のメニュー。開いていなければ空。</summary>
-        public static List<AvmpMenuSnapshot> SceneMenus(AvatarFamily family, AvmpVariant v) => SceneMenusOrNull(family, v) ?? new List<AvmpMenuSnapshot>();
-
         /// <summary>覚えている scene のメニューを捨てる(テスト用)。</summary>
         public static void ForgetSceneMenus() => _sceneMenus.Clear();
 
@@ -575,27 +572,6 @@ namespace MonakaLabo.AVMP.Editor.Windows
             Undo.RecordObject(family, "AVMP: Menu の並びを削除");
             family.menuOrders.RemoveAll(o => (o.path ?? "") == (path ?? ""));
             EditorUtility.SetDirty(family);
-        }
-
-        /// <summary>移してこられる項目(ほかのメニューにある、前回のビルドで見えた項目)。(階層, 名前)</summary>
-        public static List<(string path, string name)> MoveCandidates(AvatarFamily family, AvmpVariant v, string path)
-        {
-            var order = Find(family, path);
-            // Module が入れる項目も移せる
-            var fromModules = Modules(family, v)
-                .SelectMany(m => AvmpMenuContent.Of(family, m, v).Select(kv => new AvmpMenuSnapshot { path = kv.Key, names = kv.Value }));
-            return Snapshots(family, v).Concat(fromModules)
-                .Where(s => (s.path ?? "") != (path ?? ""))
-                .SelectMany(s => s.names.Select(n => (path: s.path ?? "", name: n)))
-                .Where(x => !string.IsNullOrEmpty(x.name) && !(order?.items.Any(i => i.moveFrom && i.itemName == x.name) ?? false))
-                // 自分が入っているサブメニュー(自分の親など)は移せない
-                .Where(x =>
-                {
-                    var full = AvmpMenuContent.Join(x.path, x.name);
-                    return (path ?? "") != full && !(path ?? "").StartsWith(full + "/");
-                })
-                .Distinct()
-                .ToList();
         }
 
         /// <summary>今見えている行が全部入った並びにする(並びにない行は、見えている順で後ろに足す)。</summary>

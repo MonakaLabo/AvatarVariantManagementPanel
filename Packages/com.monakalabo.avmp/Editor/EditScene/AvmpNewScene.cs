@@ -77,10 +77,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                 }
 
                 v = AvmpEdit.AddVariant(family, AssetDatabase.LoadAssetAtPath<SceneAsset>(source), name);
-                var binding = avatar.GetComponent<AvmpVariantBinding>();
-                if (binding == null) binding = avatar.AddComponent<AvmpVariantBinding>();
-                binding.family = family;
-                binding.variantId = v.id;
+                AvmpEdit.Bind(avatar, family, v);
                 EditorSceneManager.SaveScene(scene);
             }
             finally
@@ -183,12 +180,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                     report.errors.Add($"{dest} にアバターが見つかりません");
                     return v;
                 }
-                var binding = avatar.GetComponent<AvmpVariantBinding>();
-                if (binding == null) binding = avatar.gameObject.AddComponent<AvmpVariantBinding>();
-                binding.family = family;
-                binding.variantId = v.id;
-                EditorUtility.SetDirty(binding);
-                if (PrefabUtility.IsPartOfPrefabInstance(binding)) PrefabUtility.RecordPrefabInstancePropertyModifications(binding);
+                AvmpEdit.Bind(avatar.gameObject, family, v);
                 var pm = avatar.GetComponent<PipelineManager>();
                 if (pm != null && !string.IsNullOrEmpty(pm.blueprintId))
                 {
