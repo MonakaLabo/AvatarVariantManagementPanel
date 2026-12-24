@@ -938,6 +938,7 @@ static class AvmpTestRunner
                 CheckEditSceneBinding(Check);
                 CheckNotPrefabInstances(Check);
                 CheckAvatarReferences(Check);
+                CheckNestedMorePage(Check);
 
                 var gA = new GameObject("GenA");
                 created.Add(gA);
@@ -2672,7 +2673,107 @@ static class AvmpTestRunner
         ("EditSceneBinding", CheckEditSceneBinding),
         ("NotPrefabInstances", CheckNotPrefabInstances),
         ("AvatarReferences", CheckAvatarReferences),
+        ("NestedMorePage", CheckNestedMorePage),
     };
+
+    /// <summary>
+    /// MA が分けた後に VRCFury がもう一度分けると、MA の More が次のページの途中に入る([7 個 + Next] → [More, SPS])。
+    /// その More もページ送りとしてほどく。中身を全部移しても空の More が残らない。保存済みの「More」の階層の並びも効く。自分で作った More は変えない。
+    /// </summary>
+    static void CheckNestedMorePage(Action<bool, string> Check)
+    {
+        var made = new List<Object>();
+        VRCExpressionsMenu.Control Item(string n) => new VRCExpressionsMenu.Control { name = n, type = VRCExpressionsMenu.Control.ControlType.Toggle };
+        VRCExpressionsMenu.Control Link(string n, VRCExpressionsMenu sub) => new VRCExpressionsMenu.Control { name = n, type = VRCExpressionsMenu.Control.ControlType.SubMenu, subMenu = sub };
+        VRCExpressionsMenu Menu(string name, params VRCExpressionsMenu.Control[] cs)
+        {
+            var m = ScriptableObject.CreateInstance<VRCExpressionsMenu>();
+            m.name = name;
+            m.controls = cs.ToList();
+            made.Add(m);
+            return m;
+        }
+        var rootItems = new[] { "R1", "R2", "R3", "R4", "R5", "R6", "R7" };
+        VRCAvatarDescriptor Avatar()
+        {
+            // MA の More(名前の無いページ)に 4 つ。VRCFury が SPS を足して分け直した形
+            var more = Menu("", Item("NadeSystem"), Item("Tabako"), Item("FaceEmo"), Item("type_N"));
+            var page2 = Menu("Root (Page 2)", Link("More", more), Item("SPS"));
+            var root = Menu("Root", rootItems.Select(Item).Append(Link("Next", page2)).ToArray());
+            var go = new GameObject("NestedMoreAvatar");
+            made.Add(go);
+            var d = go.AddComponent<VRCAvatarDescriptor>();
+            d.expressionsMenu = root;
+            return d;
+        }
+        List<string> Names(VRCExpressionsMenu m) => MonakaLabo.AVMP.Editor.Build.AvmpMenuContent.Controls(m).Select(c => c.name).ToList();
+        IEnumerable<VRCExpressionsMenu.Control> Raw(VRCExpressionsMenu m, HashSet<VRCExpressionsMenu> seen = null)
+        {
+            seen = seen ?? new HashSet<VRCExpressionsMenu>();
+            if (m == null || !seen.Add(m)) yield break;
+            foreach (var c in m.controls)
+            {
+                yield return c;
+                if (c.type == VRCExpressionsMenu.Control.ControlType.SubMenu) foreach (var x in Raw(c.subMenu, seen)) yield return x;
+            }
+        }
+        VRCExpressionsMenu Sub(VRCExpressionsMenu m, string name) => MonakaLabo.AVMP.Editor.Build.AvmpMenuContent.Controls(m).FirstOrDefault(c => c.name == name)?.subMenu;
+        AvmpMenuOrderItem Move(string name, string from) => new AvmpMenuOrderItem { itemName = name, moveFrom = true, fromPath = from };
+        var family = ScriptableObject.CreateInstance<AvatarFamily>();
+        made.Add(family);
+        var v = new AvmpVariant { id = "n", displayName = "N" };
+        family.variants.Add(v);
+        MonakaLabo.AVMP.Editor.Build.AvmpMenuOrderer Orderer() => new MonakaLabo.AVMP.Editor.Build.AvmpMenuOrderer(o => false, o => { });
+        try
+        {
+            // 記録: More はページなので、中身はルートの項目
+            var snaps = MonakaLabo.AVMP.Editor.Build.AvmpMenuContent.Snapshot(Avatar().expressionsMenu);
+            var rootSnap = snaps.First(x => x.path == "");
+            Check(!snaps.Any(x => x.path == "More") && rootSnap.names.SequenceEqual(rootItems.Concat(new[] { "NadeSystem", "Tabako", "FaceEmo", "type_N", "SPS" })),
+                $"nested more: a More page inside a page is unfolded ({string.Join(",", rootSnap.names)} / {string.Join(",", snaps.Select(x => x.path))})");
+
+            // 保存済みの並び(前のビルドで More を普通のメニューと見て作った物): More から 3 つを Gimmicks へ、FaceEmo をルートへ
+            family.menuOrders.Add(new AvmpMenuOrder { path = "", items = rootItems.Select(n => new AvmpMenuOrderItem { itemName = n })
+                .Concat(new[] { new AvmpMenuOrderItem { itemName = "More" }, Move("FaceEmo", "More"), new AvmpMenuOrderItem { itemName = "Gimmicks", newSubMenu = true } }).ToList() });
+            family.menuOrders.Add(new AvmpMenuOrder { path = "Gimmicks", items = { Move("NadeSystem", "More"), Move("Tabako", "More"), Move("type_N", "More") } });
+            family.menuOrders.Add(new AvmpMenuOrder { path = "More", items = { new AvmpMenuOrderItem { itemName = "type_N" }, new AvmpMenuOrderItem { itemName = "NadeSystem" } } });
+            var d1 = Avatar();
+            Orderer().Apply(d1, family, v);
+            var names1 = Names(d1.expressionsMenu);
+            var gim1 = Sub(d1.expressionsMenu, "Gimmicks");
+            Check(!Raw(d1.expressionsMenu).Any(c => c.name == "More") && gim1 != null && Names(gim1).SequenceEqual(new[] { "NadeSystem", "Tabako", "type_N" })
+                  && names1.SequenceEqual(rootItems.Concat(new[] { "FaceEmo", "Gimmicks", "SPS" })),
+                $"nested more: moving everything out of More leaves no empty More ({string.Join(",", names1)} / {(gim1 != null ? string.Join(",", Names(gim1)) : "no Gimmicks")})");
+
+            // 一部だけ移すと、残りはルートに並ぶ(並びにない物は後ろに、もとの順で)
+            family.menuOrders.Clear();
+            family.menuOrders.Add(new AvmpMenuOrder { path = "", items = rootItems.Select(n => new AvmpMenuOrderItem { itemName = n }).Append(new AvmpMenuOrderItem { itemName = "Gimmicks", newSubMenu = true }).ToList() });
+            family.menuOrders.Add(new AvmpMenuOrder { path = "Gimmicks", items = { Move("NadeSystem", "More") } });
+            var d2 = Avatar();
+            Orderer().Apply(d2, family, v);
+            var names2 = Names(d2.expressionsMenu);
+            Check(!Raw(d2.expressionsMenu).Any(c => c.name == "More") && Names(Sub(d2.expressionsMenu, "Gimmicks")).SequenceEqual(new[] { "NadeSystem" })
+                  && names2.SequenceEqual(rootItems.Concat(new[] { "Gimmicks", "Tabako", "FaceEmo", "type_N", "SPS" })),
+                $"nested more: the rest of More stays in the parent menu ({string.Join(",", names2)})");
+
+            // 自分で作った More(名前のあるアセット)は普通の Sub Menu のまま
+            family.menuOrders.Clear();
+            family.menuOrders.Add(new AvmpMenuOrder { path = "More", items = { new AvmpMenuOrderItem { itemName = "U2" }, new AvmpMenuOrderItem { itemName = "U1" } } });
+            var go3 = new GameObject("OwnMoreAvatar");
+            made.Add(go3);
+            var d3 = go3.AddComponent<VRCAvatarDescriptor>();
+            d3.expressionsMenu = Menu("Root", Item("A"), Link("More", Menu("More", Item("U1"), Item("U2"))));
+            Orderer().Apply(d3, family, v);
+            var own = Sub(d3.expressionsMenu, "More");
+            Check(Names(d3.expressionsMenu).SequenceEqual(new[] { "A", "More" }) && own != null && Names(own).SequenceEqual(new[] { "U2", "U1" })
+                  && v.lastBuildMenus.Any(x => x.path == "More"),
+                $"nested more: a More menu made by the user is kept and ordered ({string.Join(",", Names(d3.expressionsMenu))} / {(own != null ? string.Join(",", Names(own)) : "none")})");
+        }
+        finally
+        {
+            foreach (var o in made) if (o != null) Object.DestroyImmediate(o);
+        }
+    }
 
     /// <summary>名前に words(空白区切り、どれか 1 つ)を含むテストだけを回す。</summary>
     static void RunOnly(string words)

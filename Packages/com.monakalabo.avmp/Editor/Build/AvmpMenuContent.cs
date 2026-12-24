@@ -290,24 +290,42 @@ namespace MonakaLabo.AVMP.Editor.Build
                    && (PageLinkNames.Contains(last.name) || last.subMenu.name.Contains("(Page "));
         }
 
-        /// <summary>ページをつないだ項目(「次へ」は除く)。</summary>
+        /// <summary>
+        /// 最後でなくても、ツールが作ったページ送りの項目か。MA が分けた後に VRCFury がもう一度分けると、
+        /// MA の More が次のページの途中に入る(例: [7 個 + Next] → [More, SPS])。
+        /// 名前が More などで、行き先がツールの作ったページ(名前が無い、「(Page n)」、MA の More のアイコン)の物だけ。自分で作った「More」は含めない。
+        /// </summary>
+        public static bool IsPageLinkControl(VRCExpressionsMenu.Control c, VRCExpressionsMenu owner)
+        {
+            if (c == null || c.type != VRCExpressionsMenu.Control.ControlType.SubMenu || c.subMenu == null || c.subMenu == owner) return false;
+            if (!PageLinkNames.Contains(c.name)) return false;
+            return string.IsNullOrEmpty(c.subMenu.name) || c.subMenu.name.Contains("(Page ") || (c.icon != null && c.icon == MaMoreIcon);
+        }
+
+        static Texture2D _maMoreIcon;
+        static Texture2D MaMoreIcon => _maMoreIcon != null ? _maMoreIcon
+            : _maMoreIcon = AssetDatabase.LoadAssetAtPath<Texture2D>("Packages/nadena.dev.modular-avatar/Runtime/Icons/Icon_More_A.png");
+
+        /// <summary>この階層のページ送りの名前か(保存した並びの階層が、ページの中を指しているときに、親の階層として読む)。</summary>
+        public static bool IsPageLinkName(string name) => PageLinkNames.Contains(name);
+
+        /// <summary>ページをつないだ項目(「次へ」は除く。途中に入ったページ送りも中身を並べる)。</summary>
         public static List<VRCExpressionsMenu.Control> Controls(VRCExpressionsMenu menu)
         {
             var list = new List<VRCExpressionsMenu.Control>();
             var seen = new HashSet<VRCExpressionsMenu>();
-            for (var page = menu; page != null && seen.Add(page);)
+            void Add(VRCExpressionsMenu page)
             {
-                if (IsPageLink(page))
+                if (page == null || !seen.Add(page)) return;
+                var linked = IsPageLink(page);
+                for (var i = 0; i < page.controls.Count; i++)
                 {
-                    list.AddRange(page.controls.Take(MaxControls - 1));
-                    page = page.controls[MaxControls - 1].subMenu;
-                }
-                else
-                {
-                    list.AddRange(page.controls);
-                    break;
+                    var c = page.controls[i];
+                    if ((linked && i == MaxControls - 1) || IsPageLinkControl(c, page)) Add(c.subMenu);
+                    else list.Add(c);
                 }
             }
+            Add(menu);
             return list;
         }
     }

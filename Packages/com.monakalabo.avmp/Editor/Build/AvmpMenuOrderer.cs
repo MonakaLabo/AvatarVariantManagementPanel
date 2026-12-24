@@ -69,10 +69,13 @@ namespace MonakaLabo.AVMP.Editor.Build
 
             // 並べる Menu と移す元の Menu を、移す前に見つけておく(Sub Menu ごと移すと、中の階層が変わるので)
             var targets = new List<(AvmpMenuOrder order, VRCExpressionsMenu menu)>();
+            var pageOrders = new HashSet<AvmpMenuOrder>();
             var sources = new Dictionary<string, VRCExpressionsMenu>();
             foreach (var order in orders)
             {
-                var target = OwnPath(desc, order.path);
+                var target = OwnPath(desc, order.path, out var throughPage);
+                // ページ送り(More など)の中の並びは、ページをほどいた親の階層の並びに任せる
+                if (throughPage) pageOrders.Add(order);
                 if (target == null)
                 {
                     if (!string.IsNullOrEmpty(order.path)) _messages.Add($"Menu '{order.path}' が見つからない為、Menu を並べ替えられません");
@@ -125,6 +128,7 @@ namespace MonakaLabo.AVMP.Editor.Build
 
             foreach (var (order, target) in targets)
             {
+                if (pageOrders.Contains(order)) continue;
                 var list = AvmpMenuContent.Controls(target);
 
                 // 並べる(並びにない物は後ろに、もとの順で)
@@ -212,33 +216,51 @@ namespace MonakaLabo.AVMP.Editor.Build
             return clone;
         }
 
-        /// <summary>階層を辿り、途中のメニュー(ページを含む)も書き換えてよいものにして返す。見つからなければ null。</summary>
-        VRCExpressionsMenu OwnPath(VRCAvatarDescriptor desc, string path)
+        VRCExpressionsMenu OwnPath(VRCAvatarDescriptor desc, string path) => OwnPath(desc, path, out _);
+
+        /// <summary>
+        /// 階層を辿り、途中のメニュー(ページを含む)も書き換えてよいものにして返す。見つからなければ null。
+        /// 見つからない名前が More などなら、ページ送りとして親の階層のまま進む(throughPage)。前は MA の More を普通のメニューと見ていたので、保存した並びに「More」の階層が残っている。
+        /// </summary>
+        VRCExpressionsMenu OwnPath(VRCAvatarDescriptor desc, string path, out bool throughPage)
         {
+            throughPage = false;
             var root = Own(desc.expressionsMenu);
             if (root != desc.expressionsMenu) desc.expressionsMenu = root;
             var menu = root;
             foreach (var name in (path ?? "").Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries))
             {
-                VRCExpressionsMenu next = null;
-                var seen = new HashSet<VRCExpressionsMenu>();
-                for (var page = menu; page != null && next == null && seen.Add(page);)
+                var next = FindSubMenu(menu, name, new HashSet<VRCExpressionsMenu>());
+                if (next == null && AvmpMenuContent.IsPageLinkName(name))
                 {
-                    var c = page.controls.FirstOrDefault(x => x.type == VRCExpressionsMenu.Control.ControlType.SubMenu && x.name == name && x.subMenu != null);
-                    if (c != null)
-                    {
-                        c.subMenu = next = Own(c.subMenu);
-                        break;
-                    }
-                    if (!AvmpMenuContent.IsPageLink(page)) break;
-                    var link = page.controls[AvmpMenuContent.MaxControls - 1];
-                    link.subMenu = Own(link.subMenu);
-                    page = link.subMenu;
+                    throughPage = true;
+                    continue;
                 }
                 if (next == null) return null;
                 menu = next;
             }
             return menu;
+        }
+
+        /// <summary>この階層(ページと、途中に入ったページ送りの中を含む)で、名前の Sub Menu を探す。辿ったページも書き換えてよいものにする。</summary>
+        VRCExpressionsMenu FindSubMenu(VRCExpressionsMenu page, string name, HashSet<VRCExpressionsMenu> seen)
+        {
+            if (page == null || !seen.Add(page)) return null;
+            var linked = AvmpMenuContent.IsPageLink(page);
+            for (var i = 0; i < page.controls.Count; i++)
+            {
+                var c = page.controls[i];
+                if ((linked && i == AvmpMenuContent.MaxControls - 1) || AvmpMenuContent.IsPageLinkControl(c, page))
+                {
+                    c.subMenu = Own(c.subMenu);
+                    var found = FindSubMenu(c.subMenu, name, seen);
+                    if (found != null) return found;
+                    continue;
+                }
+                if (c.type == VRCExpressionsMenu.Control.ControlType.SubMenu && c.name == name && c.subMenu != null)
+                    return c.subMenu = Own(c.subMenu);
+            }
+            return null;
         }
 
         /// <summary>メニューの項目を置き換える。8 個を超えるなら「次へ」でページに分ける(もとのページと「次へ」の見た目を使い回す)。</summary>
