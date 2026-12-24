@@ -97,10 +97,12 @@ namespace MonakaLabo.AVMP.Editor.Windows
         {
             var family = src.family;
             var go = src.target;
+            // Prefab に保存すると見分けの鍵が変わるので、先に取っておく
+            var origin = Origin(go);
             var module = AvmpEdit.CreateModule(family, name);
             var dir = System.IO.Path.GetDirectoryName(AssetDatabase.GetAssetPath(module))?.Replace('\\', '/');
             var prefabPath = AssetDatabase.GenerateUniqueAssetPath($"{dir}/{module.name}.prefab");
-            var prefab = PrefabUtility.SaveAsPrefabAsset(go, prefabPath);
+            var prefab = SaveAsModulePrefab(go, prefabPath);
             var slash = src.path.LastIndexOf('/');
             Undo.RecordObject(module, "AVMP: Module を作成");
             AvmpEdit.SetPrefab(module, prefab, go.name, slash < 0 ? "" : src.path.Substring(0, slash));
@@ -108,6 +110,13 @@ namespace MonakaLabo.AVMP.Editor.Windows
             module.description = $"scene「{src.variant.displayName}」の {go.name} から作成";
             EditorUtility.SetDirty(module);
             log.Add($"Module「{module.name}」と Prefab「{prefabPath}」を作りました。");
+            var outside = OutsideReferences(go);
+            if (outside.Count > 0)
+            {
+                log.Add($"{go.name} には、外(アバター側)の物への参照が {outside.Count} 個あります。Prefab には保存できないので、"
+                        + "この scene の物には残りますが、ほかの scene に Prefab から置いたときは付け直してください。\n  "
+                        + string.Join("\n  ", outside.Take(8)) + (outside.Count > 8 ? $"\n  …ほか {outside.Count - 8} 個" : ""));
+            }
 
             // 有効にする scene
             if (common)
@@ -124,7 +133,6 @@ namespace MonakaLabo.AVMP.Editor.Windows
             // 印を付ける: 選んだ物と、ほかの scene の同じ物(有効にする scene だけ)
             Mark(go, module);
             log.Add($"「{src.variant.displayName}」の {go.name} に Module のインスタンスの印を付けました(scene を保存してください)。");
-            var origin = Origin(go);
             foreach (var o in others.Where(o => o.enable && o.found))
             {
                 try
@@ -145,6 +153,38 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 log.Add($"「{o.variant.displayName}」には無いので、ビルドのときに Prefab から置きます(再生成すると編集用 scene にも置きます)。");
             AssetDatabase.SaveAssets();
             return module;
+        }
+
+        /// <summary>
+        /// scene の物を Module の Prefab として保存する。どの Prefab のインスタンスでもない物は、保存した Prefab のインスタンスにする
+        /// (そうしないと、印だけ付いて scene での変更を記録できない)。Prefab のインスタンス(の一部)なら、そのままにする。
+        /// </summary>
+        internal static GameObject SaveAsModulePrefab(GameObject go, string path) =>
+            PrefabUtility.IsPartOfPrefabInstance(go)
+                ? PrefabUtility.SaveAsPrefabAsset(go, path)
+                : PrefabUtility.SaveAsPrefabAssetAndConnect(go, path, InteractionMode.UserAction);
+
+        /// <summary>中の Component から、外の scene の物への参照(「パス: Component.項目 → 参照先」)。Prefab には保存できない。</summary>
+        public static List<string> OutsideReferences(GameObject go)
+        {
+            var list = new List<string>();
+            var inside = new HashSet<Transform>(go.GetComponentsInChildren<Transform>(true));
+            foreach (var c in go.GetComponentsInChildren<Component>(true))
+            {
+                if (c == null || c is Transform) continue;
+                var p = new SerializedObject(c).GetIterator();
+                while (p.Next(true))
+                {
+                    if (p.propertyType != SerializedPropertyType.ObjectReference) continue;
+                    var r = p.objectReferenceValue;
+                    if (r == null || EditorUtility.IsPersistent(r)) continue;
+                    var rt = r is Component rc ? rc.transform : r is GameObject rg ? rg.transform : null;
+                    if (rt == null || inside.Contains(rt)) continue;
+                    var path = AnimationUtility.CalculateTransformPath(c.transform, go.transform);
+                    list.Add($"{(path == "" ? go.name : path)}: {c.GetType().Name}.{p.displayName} → {rt.name}");
+                }
+            }
+            return list;
         }
 
         static void Mark(GameObject go, AvatarModule module)
