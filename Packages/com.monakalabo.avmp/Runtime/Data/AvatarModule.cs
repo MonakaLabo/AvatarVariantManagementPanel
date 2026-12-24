@@ -29,6 +29,9 @@ namespace MonakaLabo.AVMP
         [Tooltip("Prefab 内の MA Menu Installer の配置先(Menu 名のパス)")]
         public List<AvmpMenuRetarget> menuRetargets = new List<AvmpMenuRetarget>();
 
+        [Tooltip("編集用 scene で、Scene ビューの表示だけを隠す(Hierarchy の目のアイコン)。ビルドには影響しない")]
+        public bool hideWhileEditing;
+
         [Header("子 Module")]
         [Tooltip("任意。この Module が子 Module なら親の Module(親の Prefab の中の GameObject 1 つを有効・無効にする)")]
         public AvatarModule parent;

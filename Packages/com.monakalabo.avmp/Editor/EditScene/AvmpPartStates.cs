@@ -166,10 +166,12 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                 var m = family.Children(parent).FirstOrDefault(c => c.IsState && c.partPath == g.Key);
                 if (m == null)
                 {
-                    m = AvmpEdit.CreateModule(family, $"{parent.name}_{g.Key.Split('/').Last()}", parent);
-                    m.parent = parent;
-                    m.partPath = g.Key;
-                    m.stateOnly = true;
+                    m = AvmpEdit.CreateModule(family, $"{parent.name}_{g.Key.Split('/').Last()}", parent, x =>
+                    {
+                        x.parent = parent;
+                        x.partPath = g.Key;
+                        x.stateOnly = true;
+                    });
                     if (family.commonModules.Contains(parent)) AvmpEdit.AddCommonModule(family, m);
                     foreach (var v in family.variants.Where(v => v.modules.Contains(parent))) AvmpEdit.AddVariantModule(family, v, m);
                 }
@@ -189,6 +191,8 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                 }
                 m.materials.Sort((a, b) => a.index.CompareTo(b.index));
                 EditorUtility.SetDirty(m);
+                // 次の部分の Module を作る前に書き出す(理由は AvmpEdit.CreateModule)
+                AssetDatabase.SaveAssetIfDirty(m);
                 result.Add(m);
             }
             AssetDatabase.SaveAssets();

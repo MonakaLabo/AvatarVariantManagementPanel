@@ -41,6 +41,142 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                 .Where(i => i.transform.parent == null || i.transform.parent.GetComponentInParent<AvmpModuleInstance>(true) == null)
                 .ToList();
 
+        /// <summary>
+        /// Module の印は付いているが、Prefab のインスタンスではない物(scene で作った物に、そのまま印が付いた物など)。
+        /// 置いたままでも動くが、scene での変更を記録できない。
+        /// </summary>
+        public static List<AvmpModuleInstance> NotPrefabInstances(GameObject avatar) =>
+            Instances(avatar).Where(i => i.module != null && !PrefabUtility.IsPartOfPrefabInstance(i.gameObject)).ToList();
+
+        /// <summary>
+        /// 印の付いた物を、Module の Prefab のインスタンスに置き換えられるか。できなければ理由(Prefab と、GameObject・Component の作りが違う、など)。
+        /// </summary>
+        public static string ReplaceProblem(AvmpModuleInstance inst)
+        {
+            if (inst.module == null || inst.module.prefab == null) return "Module に Prefab がありません";
+            var a = Keys(inst.gameObject);
+            var b = Keys(inst.module.prefab);
+            var onlyScene = a.Keys.Except(b.Keys).ToList();
+            var onlyPrefab = b.Keys.Except(a.Keys).ToList();
+            if (onlyScene.Count == 0 && onlyPrefab.Count == 0) return null;
+            return "Prefab と作りが違います(" + string.Join("、", onlyScene.Take(3).Select(k => "scene だけ: " + k)
+                .Concat(onlyPrefab.Take(3).Select(k => "Prefab だけ: " + k))) + (onlyScene.Count + onlyPrefab.Count > 6 ? " など" : "") + ")";
+        }
+
+        /// <summary>
+        /// 印の付いた物を、Module の Prefab のインスタンスに置き換える。名前・場所・表示・各 Component の値・参照(アバター側への参照も)は、
+        /// オーバーライドとして引き継ぐ。ほかの物からこれへの参照も、置き換えた物に付け替える。
+        /// 作りが違って引き継げないとき(<see cref="ReplaceProblem"/>)は、何もせず null。
+        /// </summary>
+        public static GameObject ReplaceWithPrefab(AvmpModuleInstance inst)
+        {
+            if (ReplaceProblem(inst) != null) return null;
+            var m = inst.module;
+            var old = inst.gameObject;
+            var t = old.transform;
+            var avatarRoot = t.root;
+            var go = (GameObject)PrefabUtility.InstantiatePrefab(m.prefab, t.parent);
+            Undo.RegisterCreatedObjectUndo(go, "AVMP: Prefab のインスタンスに置き換える");
+            var oldKeys = Keys(old);
+            var newKeys = Keys(go);
+            // 古い物 → 新しい物(GameObject と Component)
+            var map = new Dictionary<Object, Object>();
+            foreach (var kv in oldKeys)
+            {
+                map[kv.Value] = newKeys[kv.Key];
+                if (kv.Value is Component oc) map[oc.gameObject] = ((Component)newKeys[kv.Key]).gameObject;
+            }
+            foreach (var kv in oldKeys)
+            {
+                var src = (Component)kv.Value;
+                var dst = (Component)newKeys[kv.Key];
+                if (src is Transform st)
+                {
+                    var dt = (Transform)dst;
+                    dt.localPosition = st.localPosition;
+                    dt.localRotation = st.localRotation;
+                    dt.localScale = st.localScale;
+                    var sg = st.gameObject;
+                    var dg = dt.gameObject;
+                    dg.name = sg.name;
+                    dg.tag = sg.tag;
+                    dg.layer = sg.layer;
+                    dg.SetActive(sg.activeSelf);
+                    PrefabUtility.RecordPrefabInstancePropertyModifications(dt);
+                    PrefabUtility.RecordPrefabInstancePropertyModifications(dg);
+                    continue;
+                }
+                EditorUtility.CopySerialized(src, dst);
+                Remap(dst, map);
+                PrefabUtility.RecordPrefabInstancePropertyModifications(dst);
+            }
+            var marker = go.GetComponent<AvmpModuleInstance>();
+            if (marker == null) marker = go.AddComponent<AvmpModuleInstance>();
+            marker.module = m;
+            // ほかの物からの参照を付け替える
+            var inside = new HashSet<Transform>(old.GetComponentsInChildren<Transform>(true).Concat(go.GetComponentsInChildren<Transform>(true)));
+            foreach (var c in avatarRoot.GetComponentsInChildren<Component>(true))
+            {
+                // Transform は親子の並び(m_Children)を持っているので触らない
+                if (c == null || c is Transform || inside.Contains(c.transform)) continue;
+                if (Refers(c, map))
+                {
+                    Undo.RecordObject(c, "AVMP: Prefab のインスタンスに置き換える");
+                    Remap(c, map);
+                    if (PrefabUtility.IsPartOfPrefabInstance(c)) PrefabUtility.RecordPrefabInstancePropertyModifications(c);
+                }
+            }
+            // 古い物のすぐ前に置いてから消す
+            go.transform.SetSiblingIndex(t.GetSiblingIndex());
+            Undo.DestroyObjectImmediate(old);
+            return go;
+        }
+
+        /// <summary>
+        /// GameObject の中の Component を「パス/型#同じ型の中の番号」で引く(AVMP の印は除く)。Transform も入る。
+        /// </summary>
+        static Dictionary<string, Object> Keys(GameObject root)
+        {
+            var d = new Dictionary<string, Object>();
+            foreach (var tr in root.GetComponentsInChildren<Transform>(true))
+            {
+                var path = AnimationUtility.CalculateTransformPath(tr, root.transform);
+                foreach (var g in tr.GetComponents<Component>().Where(c => c != null && !(c is AvmpModuleInstance) && !(c is AvmpDisabledPart)).GroupBy(c => c.GetType()))
+                {
+                    var n = 0;
+                    foreach (var c in g) d[$"{path}/{g.Key.Name}#{n++}"] = c;
+                }
+            }
+            return d;
+        }
+
+        static bool Refers(Object o, Dictionary<Object, Object> map)
+        {
+            var so = new SerializedObject(o);
+            var p = so.GetIterator();
+            while (p.Next(true))
+            {
+                if (p.propertyType == SerializedPropertyType.ObjectReference && p.objectReferenceValue != null && map.ContainsKey(p.objectReferenceValue)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>map にある物への参照を、対応する物に付け替える。</summary>
+        static void Remap(Object o, Dictionary<Object, Object> map)
+        {
+            var so = new SerializedObject(o);
+            var p = so.GetIterator();
+            var changed = false;
+            while (p.Next(true))
+            {
+                if (p.propertyType != SerializedPropertyType.ObjectReference || p.objectReferenceValue == null) continue;
+                if (!map.TryGetValue(p.objectReferenceValue, out var to)) continue;
+                p.objectReferenceValue = to;
+                changed = true;
+            }
+            if (changed) so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
         /// <summary>何を置き、何を取り除くかを調べる(何も変えない)。</summary>
         public static AvmpSyncPlan Plan(AvatarFamily family, AvmpVariant variant, GameObject avatar)
         {
@@ -119,6 +255,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                 ops.nonModuleRemoved = previous.nonModulePaths.Except(ops.nonModulePaths).ToList();
             }
 
+            AvmpEditingVisibility.Apply(family, avatar);
             EditorUtility.SetDirty(family);
             Undo.CollapseUndoOperations(group);
             return result;

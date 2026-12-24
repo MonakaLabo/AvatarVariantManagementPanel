@@ -84,6 +84,10 @@ namespace MonakaLabo.AVMP.Editor.Validation
             return result;
         }
 
+        /// <summary>Prefab のアセットの中の MA のパラメータ(Collect の結果を覚えておく。書き換えないこと)。</summary>
+        public static IReadOnlyList<AvmpParameter> OfPrefab(GameObject prefab) =>
+            AvmpAssetCache.Get(prefab, "parameters", () => Collect(prefab));
+
         // EditorOnly のオブジェクト(とその子)はビルドで消えるので数えない
         static bool IsEditorOnly(GameObject root, Component c)
         {
@@ -120,7 +124,7 @@ namespace MonakaLabo.AVMP.Editor.Validation
             foreach (var p in m.parameters) yield return variant != null ? variant.Effective(p) : p;
             if (m.prefab != null)
             {
-                foreach (var p in Collect(m.prefab)) yield return p;
+                foreach (var p in OfPrefab(m.prefab)) yield return p;
             }
             // scene で作らないトグル(無効にした子 Module の部分だけのもの)は数えない
             var toggles = Toggles.AvmpTogglePacking.ActiveToggles(family, m, variant);

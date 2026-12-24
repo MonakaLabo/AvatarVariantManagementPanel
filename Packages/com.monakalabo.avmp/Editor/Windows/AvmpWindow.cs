@@ -35,6 +35,7 @@ namespace MonakaLabo.AVMP.Editor.Windows
         Object _newScene;
         string _message;
         bool _showIssues;
+        List<AvmpIssue> _issues;
         double _nextBlueprintSync;
         /// <summary>選択中の scene のアバター(開いているときだけ)</summary>
         VRC.SDK3.Avatars.Components.VRCAvatarDescriptor _avatar;
@@ -792,7 +793,9 @@ namespace MonakaLabo.AVMP.Editor.Windows
 
         void DrawFooter()
         {
-            var issues = AvmpValidator.Validate(family);
+            // Layout のときだけ検証し、ほかのイベント(Repaint・クリック)では使い回す
+            if (Event.current.type == EventType.Layout || _issues == null) _issues = AvmpValidator.Validate(family);
+            var issues = _issues;
             var errors = issues.Count(i => i.severity == AvmpSeverity.Error);
             var warnings = issues.Count(i => i.severity == AvmpSeverity.Warning);
 

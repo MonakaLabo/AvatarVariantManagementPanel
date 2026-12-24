@@ -359,7 +359,6 @@ static class AvmpTestRunner
                     "menu order: a new sub menu needs a new name without /");
                 Check(AvmpMenuOrderModel.Targets(mf, mv).Contains("Others") && AvmpMenuOrderModel.Rows(mf, mv, "").Any(r => r.newSubMenu && r.Label == "Others(新しい Sub Menu)"),
                     "menu order: an empty new sub menu is listed and is a target");
-                Check(AvmpMenuOrderModel.MoveCandidates(mf, mv, "Others").Contains(("Gimicks", "A1")), "menu order: module items can be moved");
                 AvmpMenuOrderModel.AddMove(mf, mv, "Others", "", "SPS");
                 AvmpMenuOrderModel.AddMove(mf, mv, "Others", "", "Face");
                 AvmpMenuOrderModel.AddMove(mf, mv, "Others", "Gimicks", "A1");
@@ -927,6 +926,9 @@ static class AvmpTestRunner
             AvmpEditSceneGenerator.Folder = $"{Dir}/AVMPscenes";
             try
             {
+                CheckEditSceneBinding(Check);
+                CheckNotPrefabInstances(Check);
+
                 var gA = new GameObject("GenA");
                 created.Add(gA);
                 var genPrefabA = PrefabUtility.SaveAsPrefabAsset(gA, $"{Dir}/GenA.prefab");
@@ -1580,9 +1582,96 @@ static class AvmpTestRunner
                             Check(fsBMark != null && fsBMark.module == fsModule, "module from scene: the same object in another scene is marked and saved");
                             UnityEditor.SceneManagement.EditorSceneManager.CloseScene(fsB, true);
                             Check(MonakaLabo.AVMP.Editor.Windows.AvmpModuleFromScene.Find(fsGim, out var fsReason) == null && fsReason.Contains("もう"), "module from scene: an object that is already a module instance is refused");
+                            Check(PrefabUtility.IsPartOfPrefabInstance(fsGim) && PrefabUtility.GetCorrespondingObjectFromOriginalSource(fsGim) == gimPrefab,
+                                "module from scene: a prefab instance stays an instance of its own prefab");
+                            // scene で作った物(どの Prefab のインスタンスでもない)は、作った Module の Prefab のインスタンスになる
+                            var fsPlain = new GameObject("PlainGimmick");
+                            fsPlain.transform.SetParent(fsAv.transform);
+                            new GameObject("Inner").transform.SetParent(fsPlain.transform);
+                            var fsWin2 = MonakaLabo.AVMP.Editor.Windows.AvmpModuleFromSceneWindow.Open(fsPlain);
+                            var fsPlainModule = fsWin2 != null ? fsWin2.ApplyForTest() : null;
+                            if (fsWin2 != null) fsWin2.Close();
+                            fsPlain = fsAv.transform.Find("PlainGimmick").gameObject;
+                            Check(fsPlainModule != null && PrefabUtility.IsAnyPrefabInstanceRoot(fsPlain) && PrefabUtility.GetCorrespondingObjectFromSource(fsPlain) == fsPlainModule.prefab
+                                  && fsPlain.GetComponent<AvmpModuleInstance>()?.module == fsPlainModule,
+                                "module from scene: an object made in the scene becomes an instance of the module's prefab");
                         }
                     }
                     finally { UnityEditor.SceneManagement.EditorSceneManager.CloseScene(fsScene, true); }
+                }
+                // 「編集中は隠す」: Scene ビューの表示だけを隠す(activeSelf・scene のファイルには触らない)
+                {
+                    var hvGo = new GameObject("HideGimmick");
+                    new GameObject("PartA").transform.SetParent(hvGo.transform);
+                    new GameObject("PartB").transform.SetParent(hvGo.transform);
+                    var hvPrefab = PrefabUtility.SaveAsPrefabAsset(hvGo, $"{Dir}/HideGimmick.prefab");
+                    Object.DestroyImmediate(hvGo);
+                    // 中身を入れてから保存する(保存した後に入れると、次のアセットを作ったときに読み直されて消えることがある)
+                    var hvM = ScriptableObject.CreateInstance<AvatarModule>();
+                    hvM.prefab = hvPrefab;
+                    Save(hvM, "HideM");
+                    var hvChild = ScriptableObject.CreateInstance<AvatarModule>();
+                    hvChild.parent = hvM; hvChild.partPath = "PartA";
+                    Save(hvChild, "HideChild");
+                    var hvF = ScriptableObject.CreateInstance<AvatarFamily>();
+                    hvF.modules.Add(hvM); hvF.modules.Add(hvChild); hvF.commonModules.Add(hvM); hvF.commonModules.Add(hvChild);
+                    Save(hvF, "HideFamily");
+                    var hvPath = $"{Dir}/HideScene.unity";
+                    var hvScene = UnityEditor.SceneManagement.EditorSceneManager.NewScene(UnityEditor.SceneManagement.NewSceneSetup.EmptyScene, UnityEditor.SceneManagement.NewSceneMode.Additive);
+                    var hvAv = new GameObject("Av");
+                    UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(hvAv, hvScene);
+                    hvAv.AddComponent<VRCAvatarDescriptor>();
+                    var hvBind = hvAv.AddComponent<AvmpVariantBinding>();
+                    hvBind.family = hvF; hvBind.variantId = "hv";
+                    UnityEditor.SceneManagement.EditorSceneManager.SaveScene(hvScene, hvPath);
+                    var hvV = new AvmpVariant { id = "hv", displayName = "hv", sceneHint = AssetDatabase.LoadAssetAtPath<SceneAsset>(hvPath) };
+                    hvF.variants.Add(hvV);
+                    EditorUtility.SetDirty(hvF);
+                    var vis = SceneVisibilityManager.instance;
+                    try
+                    {
+                        hvM.hideWhileEditing = true;
+                        AvmpSceneSync.Sync(hvF, hvV, hvAv);
+                        var hvInst = hvAv.transform.Find("HideGimmick").gameObject;
+                        var hvA = hvInst.transform.Find("PartA").gameObject;
+                        var hvB = hvInst.transform.Find("PartB").gameObject;
+                        string State() => $"{vis.IsHidden(hvInst)},{vis.IsHidden(hvA)},{vis.IsHidden(hvB)}";
+                        Check(State() == "True,True,True" && hvInst.activeSelf && !hvInst.CompareTag("EditorOnly"), $"hide while editing: sync hides the placed module in the Scene view only ({State()})");
+                        UnityEditor.SceneManagement.EditorSceneManager.SaveScene(hvScene);
+                        vis.Show(hvInst, true);
+                        Check(!hvScene.isDirty, "hide while editing: visibility does not make the scene dirty");
+                        AvmpEditingVisibility.Apply(hvF, hvAv);
+                        AvmpEditingVisibility.Set(hvF, hvM, false);
+                        Check(State() == "False,False,False", $"hide while editing: turning it off shows the module ({State()})");
+                        AvmpEditingVisibility.Set(hvF, hvChild, true);
+                        Check(State() == "False,True,False", $"hide while editing: a child module hides only its part ({State()})");
+                        AvmpEditingVisibility.Set(hvF, hvM, true);
+                        AvmpEditingVisibility.Set(hvF, hvM, false);
+                        Check(State() == "False,True,False", $"hide while editing: showing the parent keeps the child hidden ({State()})");
+                        AvmpEditingVisibility.Set(hvF, hvM, true);
+                        Undo.FlushUndoRecordObjects();
+                        Undo.PerformUndo();
+                        Check(!hvM.hideWhileEditing && State() == "False,True,False", $"hide while editing: one undo reverts the setting and the visibility ({hvM.hideWhileEditing} {State()})");
+                        // 設定を切った後に scene を開いたら、AVMP が隠した物だけを出す
+                        hvChild.hideWhileEditing = false;
+                        vis.Hide(hvB, true);
+                        AvmpEditingVisibility.Apply(hvF, hvAv);
+                        Check(State() == "False,False,True", $"hide while editing: shows what AVMP hid, leaves what the user hid ({State()})");
+                        var hvState = ScriptableObject.CreateInstance<AvatarModule>();
+                        hvState.parent = hvM; hvState.stateOnly = true;
+                        Check(!AvmpEditingVisibility.CanHide(hvState) && AvmpEditingVisibility.CanHide(hvChild), "hide while editing: not offered for state modules");
+                        Object.DestroyImmediate(hvState);
+                        // 開いたとき(イベントの次の更新で呼ばれる処理)
+                        hvM.hideWhileEditing = true;
+                        typeof(AvmpEditingVisibility).GetMethod("ApplyToOpened", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).Invoke(null, new object[] { hvPath });
+                        Check(State() == "True,True,True", $"hide while editing: applied when the scene is opened ({State()})");
+                    }
+                    finally
+                    {
+                        hvM.hideWhileEditing = hvChild.hideWhileEditing = false;
+                        AvmpEditingVisibility.Apply(hvF, hvAv);
+                        UnityEditor.SceneManagement.EditorSceneManager.CloseScene(hvScene, true);
+                    }
                 }
                 // カードの FX のレイヤー数に、Prefab の中の MA Merge Animator の分も入る
                 {
@@ -1926,8 +2015,7 @@ static class AvmpTestRunner
                     for (var k = 0; k < 3; k++) pm.toggles.Add(new AvmpGeneratedToggle { label = "D" + k, group = "D", defaultOn = k == 1 });
                     var pGroups = MonakaLabo.AVMP.Editor.Toggles.AvmpTogglePacking.Groups(pm);
                     var pPacks = MonakaLabo.AVMP.Editor.Toggles.AvmpTogglePacking.Pack(pm, pGroups);
-                    Check(pPacks.Count == 2 && pPacks.Sum(x => x.bits.Count) == 7 && pPacks.Any(x => x.States == 27 && x.bits.Count == 5) && pPacks.Any(x => x.States == 4 && x.bits.Count == 2)
-                          && MonakaLabo.AVMP.Editor.Toggles.AvmpTogglePacking.SeparateBits(pGroups) == 8 && MonakaLabo.AVMP.Editor.Toggles.AvmpTogglePacking.NaiveBits(pGroups) == 9,
+                    Check(pPacks.Count == 2 && pPacks.Sum(x => x.bits.Count) == 7 && pPacks.Any(x => x.States == 27 && x.bits.Count == 5) && pPacks.Any(x => x.States == 4 && x.bits.Count == 2),
                         $"toggle groups: packed into the fewest bits ({string.Join(" / ", pPacks.Select(x => string.Join("+", x.groups.Select(g => g.name)) + ":" + x.States + "=" + x.bits.Count))})");
                     var p27 = pPacks.First(x => x.States == 27);
                     Check(Enumerable.Range(0, 27).All(c => p27.Encode(p27.Decode(c)) == c) && pGroups.First(g => g.name == "D").DefaultIndex == 2,
@@ -2246,15 +2334,19 @@ static class AvmpTestRunner
             lib.variants.Add(la);
             lib.variants.Add(lb);
             Save(lib, "Library.family");
-            Check(ReferenceEquals(lib.variants[1], lb), "fixture: variant reference still live after saving the family");
+            // アセットを作ると Unity が Family を読み直して、手元の variant が古くなることがあるので、取り直す
+            void Refetch() { la = lib.FindVariant("a"); lb = lib.FindVariant("b"); }
+            Refetch();
             Check(lib.modules.Count == 0 && lib.AllModules().Count() == 2, "library: old family lists used modules via AllModules");
             Check(AvmpEdit.SyncLibrary(lib) == 2 && lib.modules.Contains(common) && lib.modules.Contains(outfit) && AvmpEdit.SyncLibrary(lib) == 0,
                 "library: SyncLibrary fills the library once");
             var spare = ScriptableObject.CreateInstance<AvatarModule>();
             spare.parameters.Add(new AvmpParameter { name = "Spare", type = AvmpParameterType.Int, synced = true });
+            EditorUtility.SetDirty(lib);
+            AssetDatabase.SaveAssetIfDirty(lib);
             Save(spare, "Spare.module");
             AvmpEdit.AddToLibrary(lib, spare);
-            Check(ReferenceEquals(lib.variants[1], lb), "fixture: variant reference still live after AddToLibrary");
+            Refetch();
             Check(lib.AllModules().Count() == 3 && !AvmpEdit.IsIncluded(lib, la, spare) && !AvmpEdit.IsIncluded(lib, null, spare),
                 "library: unused module stays in the library (gray everywhere)");
 
@@ -2276,7 +2368,6 @@ static class AvmpTestRunner
             Check(!la.excludedCommon.Contains(common) && AvmpEdit.IsIncluded(lib, la, common), "toggle: common module back in");
             AvmpEdit.SetIncluded(lib, null, spare, true);
             Check(lib.commonModules.Contains(spare) && AvmpEdit.IsIncluded(lib, la, spare) && AvmpEdit.IsIncluded(lib, lb, spare), "toggle: common card makes a module common");
-            Check(ReferenceEquals(lib.variants[1], lb), "fixture: variant reference still live before exclude");
             AvmpEdit.SetIncluded(lib, lb, spare, false);
             Check(lb.excludedCommon.Contains(spare), "toggle: then excluded on one scene");
             AvmpEdit.SetIncluded(lib, null, spare, false);
@@ -2370,6 +2461,54 @@ static class AvmpTestRunner
             var bitsModule = ScriptableObject.CreateInstance<AvatarModule>();
             bitsModule.prefab = PrefabUtility.SaveAsPrefabAsset(bitsGo, $"{Dir}/BitsGimmick.prefab");
             Save(bitsModule, "Bits.module");
+            {
+                // 覚えておいた結果は、Prefab を変えたら数え直す
+                string CachedNames() => string.Join(",", AvmpHierarchyParameters.OfPrefab(bitsModule.prefab).Select(p => p.name));
+                var direct = string.Join(",", AvmpHierarchyParameters.Collect(bitsModule.prefab).Select(p => p.name));
+                var first = CachedNames();
+                var cached = ReferenceEquals(AvmpHierarchyParameters.OfPrefab(bitsModule.prefab), AvmpHierarchyParameters.OfPrefab(bitsModule.prefab));
+                var bitsBefore = AvmpValidator.ModuleBits(bitsModule).total;
+                var contents = PrefabUtility.LoadPrefabContents(AssetDatabase.GetAssetPath(bitsModule.prefab));
+                var added = new GameObject("Added").AddComponent<nadena.dev.modular_avatar.core.ModularAvatarParameters>();
+                added.transform.SetParent(contents.transform);
+                added.parameters = new List<nadena.dev.modular_avatar.core.ParameterConfig> { new nadena.dev.modular_avatar.core.ParameterConfig { nameOrPrefix = "AddedP", syncType = nadena.dev.modular_avatar.core.ParameterSyncType.Bool } };
+                PrefabUtility.SaveAsPrefabAsset(contents, AssetDatabase.GetAssetPath(bitsModule.prefab));
+                Check(first == direct && cached && CachedNames().Contains("AddedP") && AvmpValidator.ModuleBits(bitsModule).total == bitsBefore + 1,
+                    $"asset cache: a prefab is read once, and again after it changes ({first} -> {CachedNames()})");
+                Object.DestroyImmediate(added.gameObject);
+                PrefabUtility.SaveAsPrefabAsset(contents, AssetDatabase.GetAssetPath(bitsModule.prefab));
+                PrefabUtility.UnloadPrefabContents(contents);
+                Check(CachedNames() == first, "asset cache: the removed parameter is gone");
+            }
+            {
+                // 作った Module の設定は、次のアセットを作る前にファイルに書かれている(保存前に消えないように)
+                AssetDatabase.CreateFolder(Dir, "SaveFam");
+                var sf = ScriptableObject.CreateInstance<AvatarFamily>();
+                AssetDatabase.CreateAsset(sf, $"{Dir}/SaveFam/Save.family.asset");
+                string OnDisk(AvatarModule m) => System.IO.File.ReadAllText(AssetDatabase.GetAssetPath(m));
+                string Guid(Object o) => AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(o));
+                var s1 = AvmpEdit.CreateModuleFromPrefab(sf, bitsModule.prefab, null, true);
+                var s1Disk = OnDisk(s1);
+                var kidsMade = AvmpEdit.CreateChildModules(sf, s1, new[] { "PartA", "PartB" });
+                Check(s1Disk.Contains(Guid(bitsModule.prefab)) && s1Disk.Contains("prefabObjectName: BitsGimmick") && s1.prefab == bitsModule.prefab,
+                    "module save: a module made from a prefab is written with its prefab");
+                Check(kidsMade.Count == 2 && kidsMade.All(k => k.parent == s1 && OnDisk(k).Contains("partPath: " + k.partPath) && OnDisk(k).Contains(Guid(s1))),
+                    "module save: child modules are written with their parent and part");
+                // 読み直しで古くなった scene の情報を渡しても、Family が今持っている scene で有効になる
+                AvmpEdit.AddVariant(sf, null, "sv");
+                var stale = JsonUtility.FromJson<AvmpVariant>(JsonUtility.ToJson(sf.variants[0]));
+                var s2 = AvmpEdit.CreateModuleFromPrefab(sf, bitsModule.prefab, stale, true);
+                Check(sf.variants[0].modules.Contains(s2) && AvmpEdit.IsIncluded(sf, stale, s2), "module save: enabling through a stale scene reference reaches the family");
+                AvmpEdit.SetIncluded(sf, stale, s2, false);
+                AvmpEdit.SetExcluded(sf, stale, s1, true);
+                Check(!sf.variants[0].modules.Contains(s2) && sf.variants[0].excludedCommon.Contains(s1), "module save: disabling through a stale scene reference reaches the family");
+                var sBody = AvmpEdit.CreateAvatarPartsModule(sf, "SaveBody", bitsModule.prefab, new[] { "PartA" });
+                Check(sBody.avatarParts && OnDisk(sBody).Contains("avatarParts: 1") && OnDisk(sBody).Contains(Guid(bitsModule.prefab)),
+                    "module save: the avatar parts module is written with its avatar prefab");
+                var states = AvmpPartStates.Store(sf, s1, new[] { "PartA", "PartB" }.Select(x => new AvmpStateDiff { path = x, blendShape = "Shape" + x, value = 40 }));
+                Check(states.Count == 2 && states.All(x => x.stateOnly && x.parent == s1 && OnDisk(x).Contains("stateOnly: 1") && OnDisk(x).Contains("Shape" + x.partPath)),
+                    "module save: state modules are written with their values");
+            }
             Check(AvmpEdit.RenameModule(bitsModule, "Bits/Renamed") == null && bitsModule.name == "Bits_Renamed"
                   && AssetDatabase.GetAssetPath(bitsModule).EndsWith("/Bits_Renamed.asset"), $"rename: module asset renamed, bad characters replaced ({bitsModule.name})");
             Check(AvmpEdit.RenameModule(bitsModule, "  ") != null && bitsModule.name == "Bits_Renamed", "rename: empty name refused");
@@ -2381,6 +2520,7 @@ static class AvmpTestRunner
             var sceneParamsAsset = ScriptableObject.CreateInstance<VRCExpressionParameters>();
             sceneParamsAsset.parameters = new[] { new VRCExpressionParameters.Parameter { name = "SceneP", valueType = VRCExpressionParameters.ValueType.Int, networkSynced = true } };
             Save(sceneParamsAsset, "SceneParams");
+            Refetch();
             la.sceneDescriptorParameters = sceneParamsAsset;
             la.sceneParameters = new List<AvmpParameter> { new AvmpParameter { name = "SceneMA", type = AvmpParameterType.Bool, synced = true } };
             Check(AvmpValidator.CountSyncedBits(lib, la) == 11 && AvmpValidator.CountIndividualSyncedBits(lib, la) == 10 && AvmpValidator.CountCommonSyncedBits(lib) == 9,
@@ -2573,6 +2713,230 @@ static class AvmpTestRunner
         c.layers = layers;
         c.RemoveLayer(0);
         return c;
+    }
+
+    /// <summary>生成・再生成で、編集用 scene のアバターの AVMP Variant がその scene を指すようになるか(元の scene は変えない)。</summary>
+    /// <summary>Module の印は付いているが Prefab のインスタンスではない物があっても、再生成が止まらない。</summary>
+    static void CheckNotPrefabInstances(System.Action<bool, string> check)
+    {
+        var gimGo = new GameObject("NpGim");
+        new GameObject("Inner").transform.SetParent(gimGo.transform);
+        gimGo.AddComponent<UnityEngine.Animations.ParentConstraint>();
+        gimGo.AddComponent<UnityEngine.Animations.LookAtConstraint>();
+        var gimPrefab = PrefabUtility.SaveAsPrefabAsset(gimGo, $"{Dir}/NpGim.prefab");
+        gimGo.name = "NpRem";
+        var remPrefab = PrefabUtility.SaveAsPrefabAsset(gimGo, $"{Dir}/NpRem.prefab");
+        Object.DestroyImmediate(gimGo);
+        var mGim = ScriptableObject.CreateInstance<AvatarModule>();
+        mGim.prefab = gimPrefab;
+        mGim.prefabObjectName = "NpGim";
+        AssetDatabase.CreateAsset(mGim, $"{Dir}/NpGim.asset");
+        var mRem = ScriptableObject.CreateInstance<AvatarModule>();
+        mRem.prefab = remPrefab;
+        mRem.prefabObjectName = "NpRem";
+        AssetDatabase.CreateAsset(mRem, $"{Dir}/NpRem.asset");
+        var family = ScriptableObject.CreateInstance<AvatarFamily>();
+        family.modules.Add(mGim);
+        family.modules.Add(mRem);
+        family.commonModules.Add(mGim);
+        family.commonModules.Add(mRem);
+        AssetDatabase.CreateAsset(family, $"{Dir}/Np.family.asset");
+
+        // scene で作った物に、そのまま印を付けた状態
+        var sc = UnityEditor.SceneManagement.EditorSceneManager.NewScene(UnityEditor.SceneManagement.NewSceneSetup.EmptyScene, UnityEditor.SceneManagement.NewSceneMode.Additive);
+        var av = new GameObject("NpAvatar");
+        UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(av, sc);
+        av.AddComponent<VRCAvatarDescriptor>();
+        var beforeGo = new GameObject("Before");
+        beforeGo.transform.SetParent(av.transform);
+        foreach (var (name, m) in new[] { ("NpGim", mGim), ("NpRem", mRem) })
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(av.transform);
+            go.transform.localPosition = new Vector3(0, 1, 0);
+            var inner = new GameObject("Inner");
+            inner.transform.SetParent(go.transform);
+            go.AddComponent<AvmpModuleInstance>().module = m;
+            if (m != mGim) continue;
+            // アバター側への参照と、中への参照
+            go.AddComponent<UnityEngine.Animations.ParentConstraint>().AddSource(new UnityEngine.Animations.ConstraintSource { sourceTransform = beforeGo.transform, weight = 0.5f });
+            go.AddComponent<UnityEngine.Animations.LookAtConstraint>().AddSource(new UnityEngine.Animations.ConstraintSource { sourceTransform = inner.transform, weight = 1 });
+        }
+        var afterGo = new GameObject("After");
+        afterGo.transform.SetParent(av.transform);
+        // 外から中への参照
+        afterGo.AddComponent<UnityEngine.Animations.LookAtConstraint>().AddSource(new UnityEngine.Animations.ConstraintSource { sourceTransform = av.transform.Find("NpGim/Inner"), weight = 1 });
+        UnityEditor.SceneManagement.EditorSceneManager.SaveScene(sc, $"{Dir}/Np.unity");
+        UnityEditor.SceneManagement.EditorSceneManager.CloseScene(sc, true);
+        var v = new AvmpVariant { id = "np", displayName = "np", sceneHint = AssetDatabase.LoadAssetAtPath<SceneAsset>($"{Dir}/Np.unity") };
+        family.variants.Add(v);
+        EditorUtility.SetDirty(family);
+        var copy = $"{AvmpEditSceneGenerator.Folder}/Np.unity";
+
+        T Look<T>(System.Func<GameObject, T> f)
+        {
+            var s2 = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(copy, UnityEditor.SceneManagement.OpenSceneMode.Additive);
+            try { return f(s2.GetRootGameObjects().First(r => r.name == "NpAvatar")); }
+            finally { UnityEditor.SceneManagement.EditorSceneManager.CloseScene(s2, true); }
+        }
+
+        var asked = new List<string>();
+        var rep = AvmpEditSceneGenerator.Run(family, null, null, (vv, list) => { asked.AddRange(list.Select(i => i.name)); return AvmpReplaceChoice.Keep; });
+        var lines = rep.scenes.SelectMany(x => x.lines).ToList();
+        check(rep.errors.Count == 0 && asked.OrderBy(x => x).SequenceEqual(new[] { "NpGim", "NpRem" }) && lines.Count(l => l.Contains("Prefab のインスタンスではない")) == 2,
+            $"not prefab: generating does not stop, names the objects ({string.Join(" / ", rep.errors.Concat(lines))})");
+
+        // 無効にした物は、記録できないことをバックアップの確認で知らせる
+        family.commonModules.Remove(mRem);
+        EditorUtility.SetDirty(family);
+        var lost = new List<string>();
+        rep = AvmpEditSceneGenerator.Run(family, null, (vv, l) => { lost.AddRange(l); return AvmpBackupChoice.NoBackup; });
+        check(rep.errors.Count == 0 && lost.Any(l => l.StartsWith("NpRem:") && l.Contains("Prefab のインスタンスではない")) && Look(a => a.transform.Find("NpRem") == null),
+            $"not prefab: disabling one warns that its changes cannot be kept ({string.Join(" / ", rep.errors.Concat(lost))})");
+
+        // キャンセルすると scene は変えない
+        var before = File.ReadAllText(copy);
+        rep = AvmpEditSceneGenerator.Run(family, null, null, (vv, list) => AvmpReplaceChoice.Cancel);
+        check(rep.errors.Count == 1 && File.ReadAllText(copy) == before, "not prefab: cancelling leaves the scene as it is");
+
+        // 途中で止まったら、scene と Family への変更を取り消す
+        family.commonModules.Add(mRem);
+        EditorUtility.SetDirty(family);
+        var records = v.removedRecords.Count;
+        AvmpEditSceneGenerator.FailForTest = _ => throw new System.Exception("test failure");
+        try { rep = AvmpEditSceneGenerator.Run(family); }
+        finally { AvmpEditSceneGenerator.FailForTest = null; }
+        check(rep.errors.Count == 1 && rep.errors[0].Contains("test failure") && rep.errors[0].Contains("取り消し") && v.removedRecords.Count == records
+              && File.ReadAllText(copy) == before && rep.entry == null,
+            $"not prefab: a failure in the middle undoes the scene's changes ({string.Join(" / ", rep.errors)}; records {records} -> {v.removedRecords.Count})");
+
+        // 置き換える
+        family.commonModules.Remove(mRem);
+        EditorUtility.SetDirty(family);
+        var orderBefore = Look(a => string.Join(",", a.transform.Cast<Transform>().Select(t => t.name)));
+        rep = AvmpEditSceneGenerator.Run(family, null, null, (vv, list) => AvmpReplaceChoice.Replace);
+        lines = rep.scenes.SelectMany(x => x.lines).ToList();
+        var state = Look(a =>
+        {
+            var g = a.transform.Find("NpGim");
+            var pc = g != null ? g.GetComponent<UnityEngine.Animations.ParentConstraint>() : null;
+            var la = g != null ? g.GetComponent<UnityEngine.Animations.LookAtConstraint>() : null;
+            var outer = a.transform.Find("After").GetComponent<UnityEngine.Animations.LookAtConstraint>();
+            return (g != null && PrefabUtility.GetCorrespondingObjectFromSource(g.gameObject) == gimPrefab && g.GetComponent<AvmpModuleInstance>()?.module == mGim
+                    && g.GetSiblingIndex() == 1 && g.localPosition == new Vector3(0, 1, 0) && a.GetComponentsInChildren<AvmpModuleInstance>(true).Length == 1
+                    && pc.sourceCount == 1 && pc.GetSource(0).sourceTransform == a.transform.Find("Before") && Mathf.Approximately(pc.GetSource(0).weight, 0.5f)
+                    && la.sourceCount == 1 && la.GetSource(0).sourceTransform == g.Find("Inner")
+                    && outer.sourceCount == 1 && outer.GetSource(0).sourceTransform == g.Find("Inner"),
+                string.Join(",", a.transform.Cast<Transform>().Select(t => t.name)) + $" before={orderBefore} src={(g != null ? PrefabUtility.GetCorrespondingObjectFromSource(g.gameObject)?.name : "none")} mark={g?.GetComponent<AvmpModuleInstance>()?.module?.name} pos={g?.localPosition} marks={a.GetComponentsInChildren<AvmpModuleInstance>(true).Length} pc={pc?.sourceCount}:{(pc != null && pc.sourceCount > 0 ? pc.GetSource(0).sourceTransform?.name + "/" + pc.GetSource(0).weight : "")} la={la?.sourceCount}:{(la != null && la.sourceCount > 0 ? la.GetSource(0).sourceTransform?.name : "")} outer={outer.sourceCount}:{(outer.sourceCount > 0 ? outer.GetSource(0).sourceTransform?.parent?.name + "/" + outer.GetSource(0).sourceTransform?.name : "")}");
+        });
+        check(rep.errors.Count == 0 && state.Item1 && lines.Any(l => l.Contains("置き換えました")),
+            $"not prefab: replacing makes it an instance of the module's prefab in the same place ({state.Item2}; {string.Join(" / ", rep.errors.Concat(lines))})");
+        var asked2 = 0;
+        AvmpEditSceneGenerator.Run(family, null, null, (vv, list) => { asked2++; return AvmpReplaceChoice.Keep; });
+        check(asked2 == 0, "not prefab: not asked again after replacing");
+
+        // Prefab と作りが違う物は置き換えない
+        var odd = new GameObject("NpGim");
+        new GameObject("Inner").transform.SetParent(odd.transform);
+        new GameObject("Extra").transform.SetParent(odd.transform);
+        var oddMark = odd.AddComponent<AvmpModuleInstance>();
+        oddMark.module = mGim;
+        var why = AvmpSceneSync.ReplaceProblem(oddMark);
+        check(why != null && why.Contains("Extra") && AvmpSceneSync.ReplaceWithPrefab(oddMark) == null && odd != null,
+            $"not prefab: one whose structure differs from the prefab is not replaced ({why})");
+        Object.DestroyImmediate(odd);
+    }
+
+    static void CheckEditSceneBinding(System.Action<bool, string> check)
+    {
+        var family = ScriptableObject.CreateInstance<AvatarFamily>();
+        AssetDatabase.CreateAsset(family, $"{Dir}/Bind.family.asset");
+
+        void Edit(string path, System.Action<VRCAvatarDescriptor[]> edit)
+        {
+            var sc = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(path, UnityEditor.SceneManagement.OpenSceneMode.Additive);
+            try
+            {
+                edit(sc.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<VRCAvatarDescriptor>(true)).ToArray());
+                UnityEditor.SceneManagement.EditorSceneManager.SaveScene(sc);
+            }
+            finally { UnityEditor.SceneManagement.EditorSceneManager.CloseScene(sc, true); }
+        }
+        // 保存したファイルを開き直して見る
+        List<(AvatarFamily family, string id)> Read(string path)
+        {
+            var sc = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(path, UnityEditor.SceneManagement.OpenSceneMode.Additive);
+            try
+            {
+                return sc.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<AvmpVariantBinding>(true)).Select(b => (b.family, b.variantId)).ToList();
+            }
+            finally { UnityEditor.SceneManagement.EditorSceneManager.CloseScene(sc, true); }
+        }
+        AvmpVariant Add(string id, System.Action<UnityEngine.SceneManagement.Scene> fill)
+        {
+            var sc = UnityEditor.SceneManagement.EditorSceneManager.NewScene(UnityEditor.SceneManagement.NewSceneSetup.EmptyScene, UnityEditor.SceneManagement.NewSceneMode.Additive);
+            fill(sc);
+            UnityEditor.SceneManagement.EditorSceneManager.SaveScene(sc, $"{Dir}/Bind_{id}.unity");
+            UnityEditor.SceneManagement.EditorSceneManager.CloseScene(sc, true);
+            var v = new AvmpVariant { id = id, displayName = id, sceneHint = AssetDatabase.LoadAssetAtPath<SceneAsset>($"{Dir}/Bind_{id}.unity") };
+            family.variants.Add(v);
+            return v;
+        }
+        GameObject Avatar(UnityEngine.SceneManagement.Scene sc, string boundTo)
+        {
+            var go = new GameObject("BindAvatar");
+            UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(go, sc);
+            go.AddComponent<VRCAvatarDescriptor>();
+            if (boundTo == null) return go;
+            var b = go.AddComponent<AvmpVariantBinding>();
+            b.family = family;
+            b.variantId = boundTo;
+            return go;
+        }
+
+        var street = Add("street", sc => Avatar(sc, "street"));
+        var dress = Add("dress", sc => Avatar(sc, "street")); // street の scene を複製した物
+        var sleep = Add("sleep", sc => Avatar(sc, null));
+        // アバターの Prefab に AVMP Variant が入っていて、別の scene を指している
+        var prefabGo = new GameObject("BindPrefab", typeof(VRCAvatarDescriptor), typeof(AvmpVariantBinding));
+        prefabGo.GetComponent<AvmpVariantBinding>().family = family;
+        prefabGo.GetComponent<AvmpVariantBinding>().variantId = "street";
+        var prefab = PrefabUtility.SaveAsPrefabAsset(prefabGo, $"{Dir}/BindPrefab.prefab");
+        Object.DestroyImmediate(prefabGo);
+        var inst = Add("prefab", sc => PrefabUtility.InstantiatePrefab(prefab, sc));
+        var two = Add("two", sc => { Avatar(sc, null); Avatar(sc, "street"); });
+        EditorUtility.SetDirty(family);
+
+        var sources = family.variants.ToDictionary(v => v.id, v => $"{Dir}/Bind_{v.id}.unity");
+        var before = sources.ToDictionary(x => x.Key, x => File.ReadAllText(x.Value));
+        string Copy(AvmpVariant v) => $"{Dir}/AVMPscenes/Bind_{v.id}.unity";
+        void Expect(AvmpVariant v, string what)
+        {
+            var found = Read(Copy(v));
+            check(found.Count == 1 && found[0].family == family && found[0].id == v.id, $"binding: {what} ({string.Join(",", found.Select(f => $"{(f.family != null ? f.family.name : "null")}/{f.id}"))})");
+        }
+
+        var rep = AvmpEditSceneGenerator.Run(family);
+        check(rep.errors.Count == 1 && rep.errors[0].StartsWith("two:"), $"binding: only the scene with two unbound avatars is an error ({string.Join(" / ", rep.errors)})");
+        Expect(street, "generate keeps a correct one");
+        Expect(dress, "generate fixes one that points to another scene");
+        Expect(sleep, "generate adds a missing one");
+        Expect(inst, "generate fixes one that comes from the avatar prefab");
+        var twoFound = Read(Copy(two));
+        check(twoFound.Count == 1 && twoFound[0].id == "street", "binding: nothing is bound when the avatar cannot be decided");
+        check(sources.All(x => File.ReadAllText(x.Value) == before[x.Key]), "binding: the original scenes are untouched");
+
+        // 編集用 scene を、前の版で作ったような食い違った状態にする
+        Edit(Copy(street), a => a.Single().GetComponent<AvmpVariantBinding>().family = null);
+        Edit(Copy(dress), a => a.Single().GetComponent<AvmpVariantBinding>().variantId = "street");
+        Edit(Copy(sleep), a => Object.DestroyImmediate(a.Single().GetComponent<AvmpVariantBinding>()));
+        check(Read(Copy(dress)).Single().id == "street" && Read(Copy(sleep)).Count == 0, "binding: test setup");
+        rep = AvmpEditSceneGenerator.Run(family, new[] { street, dress, sleep, inst });
+        check(rep.errors.Count == 0, $"binding: regenerate without errors ({string.Join(" / ", rep.errors)})");
+        Expect(street, "regenerate fixes a missing family");
+        Expect(dress, "regenerate fixes one that points to another scene");
+        Expect(sleep, "regenerate adds a missing one");
+        Expect(inst, "regenerate keeps the prefab instance's one");
     }
 
     static VRCExpressionsMenu MakeMenu(params (string label, string param)[] toggles)

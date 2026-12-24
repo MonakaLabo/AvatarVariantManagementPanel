@@ -83,7 +83,10 @@ namespace MonakaLabo.AVMP.Editor.Windows
 
         public const string RootMenuName = "ルート";
 
-        public static AvmpModuleInfo Build(AvatarFamily family, AvatarModule m)
+        public static AvmpModuleInfo Build(AvatarFamily family, AvatarModule m) =>
+            Build(family, m, AvmpEdit.UsedBy(family, m).ToList(), family.AllModules().Count(x => x.name == m.name) > 1);
+
+        static AvmpModuleInfo Build(AvatarFamily family, AvatarModule m, List<AvmpVariant> references, bool duplicateName)
         {
             var (total, synced) = AvmpValidator.ModuleBits(m);
             return new AvmpModuleInfo
@@ -95,8 +98,8 @@ namespace MonakaLabo.AVMP.Editor.Windows
                 menuParents = MenuParents(family, m),
                 layerCount = LayerCount(m),
                 isCommon = family.commonModules.Contains(m),
-                references = AvmpEdit.UsedBy(family, m).ToList(),
-                duplicateName = family.AllModules().Count(x => x.name == m.name) > 1,
+                references = references,
+                duplicateName = duplicateName,
             };
         }
 
@@ -110,16 +113,22 @@ namespace MonakaLabo.AVMP.Editor.Windows
         /// <summary>Prefab の中の MA Merge Animator(アニメーターが設定されているもの)。</summary>
         public static IEnumerable<ModularAvatarMergeAnimator> PrefabMergeAnimators(AvatarModule m) =>
             m.prefab == null ? Enumerable.Empty<ModularAvatarMergeAnimator>()
-                : m.prefab.GetComponentsInChildren<ModularAvatarMergeAnimator>(true).Where(a => a.animator != null);
+                : AvmpAssetCache.Get(m.prefab, "mergeAnimators", () => m.prefab.GetComponentsInChildren<ModularAvatarMergeAnimator>(true)).Where(a => a != null && a.animator != null);
 
         static int Count(UnityEngine.RuntimeAnimatorController c)
         {
             if (c is UnityEngine.AnimatorOverrideController o) c = o.runtimeAnimatorController;
-            return c is UnityEditor.Animations.AnimatorController ac ? ac.layers.Length : (c != null ? 1 : 0);
+            return c is UnityEditor.Animations.AnimatorController ac ? AvmpAssetCache.Get(ac, "layers", () => ac.layers.Length) : (c != null ? 1 : 0);
         }
 
-        public static List<AvmpModuleInfo> BuildAll(AvatarFamily family) =>
-            family.AllModules().Select(m => Build(family, m)).ToList();
+        public static List<AvmpModuleInfo> BuildAll(AvatarFamily family)
+        {
+            // scene ごとの有効な Module と、名前の重なりは、Module ごとに数え直さず 1 回で調べる
+            var modules = family.AllModules().ToList();
+            var enabled = family.variants.Select(v => (variant: v, modules: new HashSet<AvatarModule>(family.ResolveModules(v)))).ToList();
+            var duplicates = new HashSet<string>(modules.GroupBy(m => m.name).Where(g => g.Count() > 1).Select(g => g.Key));
+            return modules.Select(m => Build(family, m, enabled.Where(e => e.modules.Contains(m)).Select(e => e.variant).ToList(), duplicates.Contains(m.name))).ToList();
+        }
 
         /// <summary>
         /// メニュー項目と、Prefab 内の Menu Installer が入る先の名前。
@@ -140,16 +149,20 @@ namespace MonakaLabo.AVMP.Editor.Windows
             if (m.prefab != null)
             {
                 // Prefab 内の Menu Installer。付け替えの記録があればその階層、なければ指しているメニュー(空ならルート)
-                foreach (var inst in m.prefab.GetComponentsInChildren<ModularAvatarMenuInstaller>(true))
+                foreach (var (inst, path, index) in Installers(m.prefab))
                 {
-                    var path = AnimationUtility.CalculateTransformPath(inst.transform, m.prefab.transform);
-                    var index = System.Array.IndexOf(inst.GetComponents<ModularAvatarMenuInstaller>(), inst);
+                    if (inst == null) continue;
                     var r = m.menuRetargets?.FirstOrDefault(x => (x.installerPath ?? "") == path && x.installerIndex == index);
                     names.Add(r != null ? LastName(r.targetPath) : inst.installTargetMenu != null ? inst.installTargetMenu.name : RootMenuName);
                 }
             }
             return names.Distinct().ToList();
         }
+
+        static List<(ModularAvatarMenuInstaller inst, string path, int index)> Installers(UnityEngine.GameObject prefab) =>
+            AvmpAssetCache.Get(prefab, "installers", () => prefab.GetComponentsInChildren<ModularAvatarMenuInstaller>(true)
+                .Select(i => (i, AnimationUtility.CalculateTransformPath(i.transform, prefab.transform), System.Array.IndexOf(i.GetComponents<ModularAvatarMenuInstaller>(), i)))
+                .ToList());
 
         static string LastName(string path) =>
             string.IsNullOrEmpty(path) ? RootMenuName : path.Split('/').Last();

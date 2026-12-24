@@ -276,7 +276,7 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                     // シーン内のオブジェクトは新しい Prefab として保存する(別の scene で有効化したときに置く用)
                     module.prefab = rep.kind == AvmpGimmickKind.Prefab
                         ? rep.prefabAsset
-                        : PrefabUtility.SaveAsPrefabAsset(go, AssetDatabase.GenerateUniqueAssetPath($"{dir}/{file}.prefab"));
+                        : MonakaLabo.AVMP.Editor.Windows.AvmpModuleFromScene.SaveAsModulePrefab(go, AssetDatabase.GenerateUniqueAssetPath($"{dir}/{file}.prefab"));
                     module.prefabObjectName = go.name;
                     var slash = rep.prefabInstancePath.LastIndexOf('/');
                     module.prefabParentPath = slash < 0 ? "" : rep.prefabInstancePath.Substring(0, slash);

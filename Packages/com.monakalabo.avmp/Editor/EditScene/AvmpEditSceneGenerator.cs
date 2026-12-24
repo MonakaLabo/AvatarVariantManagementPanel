@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using MonakaLabo.AVMP.Editor.Integrate;
+using MonakaLabo.AVMP.Editor.Windows;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -32,6 +33,9 @@ namespace MonakaLabo.AVMP.Editor.EditScene
     /// <summary>再生成の前にバックアップを取るか(記録では戻せない変更があるときに聞く)。</summary>
     public enum AvmpBackupChoice { Backup, Cancel, NoBackup }
 
+    /// <summary>Prefab のインスタンスではない Module を、再生成の前に置き換えるか。</summary>
+    public enum AvmpReplaceChoice { Replace, Cancel, Keep }
+
     public class AvmpGenerateReport
     {
         public AvmpHistoryEntry entry;
@@ -50,6 +54,8 @@ namespace MonakaLabo.AVMP.Editor.EditScene
         public const string DefaultFolder = "Assets/AVMPscenes";
         /// <summary>編集用 scene と履歴を置くフォルダ(テストのときだけ変える)。</summary>
         public static string Folder = DefaultFolder;
+        /// <summary>テスト用: 反映の後、保存の前に呼ぶ(例外を投げて、途中で止まったときを試す)。</summary>
+        public static Action<AvmpVariant> FailForTest;
 
         /// <summary>何をするかを調べる(何も変えない。scene も開かない)。再生成の増減は、前回の記録と今の設定の違いから出す。</summary>
         public static List<AvmpGeneratePreview> Preview(AvatarFamily family)
@@ -110,9 +116,11 @@ namespace MonakaLabo.AVMP.Editor.EditScene
         /// <remarks>
         /// askBackup: 再生成で取り除くインスタンスに、記録では戻せない変更(ヒントになるもの)があるときに呼ぶ。
         /// 渡すのは scene と、その変更の説明。null なら聞かずに進める(テスト用)。
+        /// askReplace: Module の印は付いているが Prefab のインスタンスではない物があるときに呼ぶ。null なら置き換えない。
         /// </remarks>
         public static AvmpGenerateReport Run(AvatarFamily family, IEnumerable<AvmpVariant> targets = null,
-            Func<AvmpVariant, List<string>, AvmpBackupChoice> askBackup = null)
+            Func<AvmpVariant, List<string>, AvmpBackupChoice> askBackup = null,
+            Func<AvmpVariant, List<AvmpModuleInstance>, AvmpReplaceChoice> askReplace = null)
         {
             var report = new AvmpGenerateReport();
             var stamp = AvmpInstanceRecorder.FileStamp(DateTime.Now);
@@ -146,6 +154,7 @@ namespace MonakaLabo.AVMP.Editor.EditScene
 
                 var scene = SceneManager.GetSceneByPath(p.destPath);
                 var opened = false;
+                var undoStart = -1;
                 try
                 {
                     if (!scene.isLoaded)
@@ -159,10 +168,26 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                         report.errors.Add($"{label}: {p.destPath} にアバターが見つかりません");
                         continue;
                     }
+                    // Module の印は付いているが Prefab のインスタンスではない物
+                    var notPrefab = AvmpSceneSync.NotPrefabInstances(avatar.gameObject);
+                    var replace = new List<AvmpModuleInstance>();
+                    if (notPrefab.Count > 0)
+                    {
+                        var choice = askReplace != null ? askReplace(v, notPrefab) : AvmpReplaceChoice.Keep;
+                        if (choice == AvmpReplaceChoice.Cancel)
+                        {
+                            report.errors.Add($"{label}: キャンセルしました(scene は変更していません)");
+                            continue;
+                        }
+                        // 取り除く物は置き換えない
+                        var removing = AvmpSceneSync.Plan(family, v, avatar.gameObject).toRemove;
+                        if (choice == AvmpReplaceChoice.Replace) replace.AddRange(notPrefab.Where(i => AvmpSceneSync.ReplaceProblem(i) == null && !removing.Contains(i)));
+                    }
                     string backupPath = null;
                     if (!p.firstTime && askBackup != null)
                     {
                         var lost = UnrecordedChanges(family, v, avatar.gameObject);
+                        lost.AddRange(replace.Select(i => $"{i.module.name}: Prefab のインスタンスに置き換えます(値と参照は引き継ぎます)"));
                         if (lost.Count > 0)
                         {
                             var choice = askBackup(v, lost);
@@ -185,7 +210,20 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                             }
                         }
                     }
+                    // ここから先で止まったら、この scene と Family への変更を取り消す
+                    Undo.IncrementCurrentGroup();
+                    undoStart = Undo.GetCurrentGroup();
+                    var replaced = new List<string>();
+                    foreach (var i in replace)
+                    {
+                        var label2 = $"{i.name}(Module「{i.module.name}」)";
+                        if (AvmpSceneSync.ReplaceWithPrefab(i) != null) replaced.Add(label2);
+                    }
+                    var kept = AvmpSceneSync.NotPrefabInstances(avatar.gameObject);
                     var result = AvmpSceneSync.Sync(family, v, avatar.gameObject, LastOps(family, v));
+                    FailForTest?.Invoke(v);
+                    // 元の scene を複製して登録した場合など、別の scene を指したまま(または無い)だと、ビルドがその scene の物にならない
+                    AvmpEdit.Bind(avatar.gameObject, family, v);
                     EditorSceneManager.SaveScene(scene);
                     if (p.firstTime)
                     {
@@ -199,12 +237,23 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                     if (p.firstTime) lines.Add($"{p.sourcePath} をコピーして作成しました");
                     if (backupPath != null) lines.Add($"再生成の前にバックアップしました: {backupPath}");
                     lines.Add(Describe(result.ops));
+                    foreach (var r in replaced) lines.Add($"{r} を、Module の Prefab のインスタンスに置き換えました。");
+                    foreach (var i in kept.Where(i => i != null))
+                        lines.Add($"{i.name}(Module「{i.module.name}」)は Prefab のインスタンスではないので、scene での変更を記録できません。"
+                                  + (AvmpSceneSync.ReplaceProblem(i) is string why ? $"置き換えられません: {why}" : ""));
                     lines.AddRange(result.messages);
                     report.scenes.Add(($"{label}({p.destPath})", lines));
                 }
                 catch (Exception e)
                 {
-                    report.errors.Add($"{label}: {e.Message}");
+                    var reverted = false;
+                    if (undoStart >= 0)
+                    {
+                        try { Undo.RevertAllDownToGroup(undoStart); reverted = true; }
+                        catch (Exception e2) { Debug.LogException(e2); }
+                    }
+                    Debug.LogException(e);
+                    report.errors.Add($"{label}: {e.Message}" + (reverted ? "(途中で止まったので、この scene への変更は取り消しました)" : ""));
                 }
                 finally
                 {

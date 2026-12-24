@@ -13,6 +13,9 @@ namespace MonakaLabo.AVMP.Editor.EditScene
     /// </summary>
     public static class AvmpInstanceRecorder
     {
+        /// <summary>Prefab のインスタンスではない物を記録したときのヒント。</summary>
+        public const string NotPrefabHint = "Prefab のインスタンスではないので、scene での変更を記録できません(有効に戻すと、Prefab から置き直します)";
+
         public static string Now() => DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
 
         /// <summary>ファイル名に使う日時(例: 20261204-1830。: は使えない)。</summary>
@@ -31,6 +34,12 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                 siblingIndex = instance.transform.GetSiblingIndex(),
                 recordedAt = Now(),
             };
+            // scene で作った物にそのまま印が付いている場合など。Prefab との違いが無いので、何も記録できない
+            if (!PrefabUtility.IsPartOfPrefabInstance(instance))
+            {
+                record.hints.Add(NotPrefabHint);
+                return record;
+            }
 
             var source = PrefabUtility.GetCorrespondingObjectFromSource(instance);
             var sourceRoot = source != null ? source.transform : null;

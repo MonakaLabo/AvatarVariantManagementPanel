@@ -191,9 +191,5 @@ namespace MonakaLabo.AVMP.Editor.Windows
             if (newName == Safe(oldName) || AssetDatabase.IsValidFolder($"{parent}/{newName}")) return;
             AssetDatabase.RenameAsset(dir, newName);
         }
-
-        /// <summary>path がフォルダの直下にあるか。</summary>
-        static bool InFolder(string path, string folder) =>
-            !string.IsNullOrEmpty(path) && Path.GetDirectoryName(path)?.Replace('\\', '/') == folder;
     }
 }

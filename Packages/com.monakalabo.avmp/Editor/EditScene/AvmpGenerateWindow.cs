@@ -179,7 +179,9 @@ namespace MonakaLabo.AVMP.Editor.EditScene
 
         void DrawDone()
         {
-            Heading("ステップ 2 / 2  生成結果", "編集用 scene に反映して保存しました。AVMP ウィンドウの scene のカードの右クリックメニューから開けます。");
+            Heading("ステップ 2 / 2  生成結果", _report != null && _report.errors.Count > 0
+                ? "反映できなかった scene があります。下のエラーを確認してください。反映できた scene は保存しました。"
+                : "編集用 scene に反映して保存しました。AVMP ウィンドウの scene のカードの右クリックメニューから開けます。");
             if (_report == null) return;
             foreach (var e in _report.errors) AvmpGui.Error(e);
             foreach (var (scene, lines) in _report.scenes)
@@ -232,13 +234,29 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             return choice == 0 ? AvmpBackupChoice.Backup : choice == 2 ? AvmpBackupChoice.NoBackup : AvmpBackupChoice.Cancel;
         }
 
+        /// <summary>Module の印は付いているが Prefab のインスタンスではない物を、置き換えるか聞く。</summary>
+        AvmpReplaceChoice AskReplace(AvmpVariant v, List<AvmpModuleInstance> list)
+        {
+            EditorUtility.ClearProgressBar();
+            const int max = 8;
+            var names = string.Join("\n", list.Take(max).Select(i => $"・{i.name}(Module「{i.module.name}」)" + (AvmpSceneSync.ReplaceProblem(i) is string why ? $" ※ 置き換えられません: {why}" : "")))
+                        + (list.Count > max ? $"\n…ほか {list.Count - max} 件" : "");
+            var choice = EditorUtility.DisplayDialogComplex("AVMP: Prefab のインスタンスではない Module",
+                $"「{AvmpRollback.Label(v)}」の次の物は、Module の印は付いていますが、Prefab のインスタンスではありません。\n\n{names}\n\n" +
+                "このままでも再生成できますが、scene での変更は記録されません。無効化してから有効に戻すと、Prefab の状態で置き直します。\n\n" +
+                "Module の Prefab のインスタンスに置き換えますか？値と参照(アバター側への参照も)は、オーバーライドとして引き継ぎます。",
+                "置き換える", "キャンセル", "置き換えない");
+            EditorUtility.DisplayProgressBar("AVMP", "編集用 scene に反映しています…", 0.5f);
+            return choice == 0 ? AvmpReplaceChoice.Replace : choice == 2 ? AvmpReplaceChoice.Keep : AvmpReplaceChoice.Cancel;
+        }
+
         void Execute(List<AvmpVariant> targets)
         {
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
             try
             {
                 EditorUtility.DisplayProgressBar("AVMP", "編集用 scene に反映しています…", 0.5f);
-                _report = AvmpEditSceneGenerator.Run(family, targets, AskBackup);
+                _report = AvmpEditSceneGenerator.Run(family, targets, AskBackup, AskReplace);
                 step = Step.Done;
             }
             finally
