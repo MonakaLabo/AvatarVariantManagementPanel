@@ -18,6 +18,7 @@ using Object = UnityEngine.Object;
 /// <summary>
 /// Temp/avmp_run_test を作ると実行。テスト用の Family / Module / アバターを生成し、
 /// NDMF でビルドして結果を検証、Temp/avmp_test_result.txt に書き出す。
+/// Temp/avmp_run_test に言葉を書いておくと、名前にその言葉を含む単独のテスト(<see cref="Sections"/>)だけを回す(空なら全部)。
 /// </summary>
 [InitializeOnLoad]
 static class AvmpTestRunner
@@ -34,8 +35,10 @@ static class AvmpTestRunner
             if (EditorApplication.timeSinceStartup < _next || EditorApplication.isCompiling) return;
             _next = EditorApplication.timeSinceStartup + 1.0;
             if (!File.Exists(Trigger)) return;
+            var only = File.ReadAllText(Trigger).Trim();
             File.Delete(Trigger);
-            Run();
+            if (only.Length > 0) RunOnly(only);
+            else Run();
         };
     }
 
@@ -2659,6 +2662,67 @@ static class AvmpTestRunner
         }
 
         log.Insert(0, $"RESULT {(failed == 0 ? "OK" : $"{failed} FAILED")}\n");
+        File.WriteAllText(ResultPath, log.ToString());
+        Debug.Log("[AvmpTest]\n" + log);
+    }
+
+    /// <summary>単独で回せるテスト(ほかのテストの準備に頼らない物)。名前で選んで回せる。</summary>
+    static readonly (string name, Action<Action<bool, string>> run)[] Sections =
+    {
+        ("EditSceneBinding", CheckEditSceneBinding),
+        ("NotPrefabInstances", CheckNotPrefabInstances),
+        ("AvatarReferences", CheckAvatarReferences),
+    };
+
+    /// <summary>名前に words(空白区切り、どれか 1 つ)を含むテストだけを回す。</summary>
+    static void RunOnly(string words)
+    {
+        var log = new StringBuilder();
+        var failed = 0;
+        void Check(bool ok, string what)
+        {
+            log.AppendLine($"{(ok ? "PASS" : "FAIL")} {what}");
+            if (!ok) failed++;
+        }
+        var keys = words.Split(new[] { ' ', ',', '\n', '\r', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+        var chosen = Sections.Where(x => keys.Any(k => x.name.IndexOf(k, StringComparison.OrdinalIgnoreCase) >= 0)).ToList();
+        var lastFamily = EditorUserSettings.GetConfigValue("AVMP.LastFamily");
+        try
+        {
+            if (chosen.Count == 0)
+            {
+                failed++;
+                log.AppendLine($"FAIL no test matches \"{words}\" (tests: {string.Join(", ", Sections.Select(x => x.name))})");
+            }
+            else
+            {
+                for (var i = UnityEngine.SceneManagement.SceneManager.sceneCount - 1; i >= 0; i--)
+                {
+                    var left = UnityEngine.SceneManagement.SceneManager.GetSceneAt(i);
+                    if ((left.path.StartsWith(Dir + "/") || string.IsNullOrEmpty(left.path)) && UnityEngine.SceneManagement.SceneManager.sceneCount > 1)
+                        UnityEditor.SceneManagement.EditorSceneManager.CloseScene(left, true);
+                }
+                if (AssetDatabase.IsValidFolder(Dir)) AssetDatabase.DeleteAsset(Dir);
+                AssetDatabase.CreateFolder("Assets/AvmpTest", "Generated");
+                AvmpEditSceneGenerator.Folder = $"{Dir}/AVMPscenes";
+                foreach (var (name, run) in chosen)
+                {
+                    try { run(Check); }
+                    catch (Exception e)
+                    {
+                        failed++;
+                        log.AppendLine($"EXCEPTION ({name}) {e}");
+                    }
+                }
+            }
+        }
+        finally
+        {
+            AvmpEditSceneGenerator.Folder = AvmpEditSceneGenerator.DefaultFolder;
+            Undo.ClearAll();
+            EditorUserSettings.SetConfigValue("AVMP.LastFamily", lastFamily);
+        }
+        log.Insert(0, $"RESULT {(failed == 0 ? "OK" : $"{failed} FAILED")} (only: {string.Join(", ", chosen.Select(x => x.name))})\n");
         File.WriteAllText(ResultPath, log.ToString());
         Debug.Log("[AvmpTest]\n" + log);
     }
