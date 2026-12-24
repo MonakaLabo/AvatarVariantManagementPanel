@@ -107,14 +107,16 @@ namespace MonakaLabo.AVMP.Editor.Windows
             Undo.RecordObject(module, "AVMP: Module を作成");
             AvmpEdit.SetPrefab(module, prefab, go.name, slash < 0 ? "" : src.path.Substring(0, slash));
             module.menuRetargets.AddRange(AvmpIntegrationApplier.MenuRetargets(go, src.avatar.expressionsMenu));
+            var outside = new List<string>();
+            module.avatarReferences = EditScene.AvmpAvatarReferences.Collect(go, src.avatar.transform, outside);
             module.description = $"scene「{src.variant.displayName}」の {go.name} から作成";
             EditorUtility.SetDirty(module);
             log.Add($"Module「{module.name}」と Prefab「{prefabPath}」を作りました。");
-            var outside = OutsideReferences(go);
+            if (module.avatarReferences.Count > 0)
+                log.Add($"アバター側への参照を {module.avatarReferences.Count} 個記録しました。ほかの scene に置くときは、同じパスの物につなぎ直します。");
             if (outside.Count > 0)
             {
-                log.Add($"{go.name} には、外(アバター側)の物への参照が {outside.Count} 個あります。Prefab には保存できないので、"
-                        + "この scene の物には残りますが、ほかの scene に Prefab から置いたときは付け直してください。\n  "
+                log.Add($"{go.name} には、アバターの外の物への参照が {outside.Count} 個あります。記録できないので、ほかの scene に置いたときは付け直してください。\n  "
                         + string.Join("\n  ", outside.Take(8)) + (outside.Count > 8 ? $"\n  …ほか {outside.Count - 8} 個" : ""));
             }
 
@@ -163,29 +165,6 @@ namespace MonakaLabo.AVMP.Editor.Windows
             PrefabUtility.IsPartOfPrefabInstance(go)
                 ? PrefabUtility.SaveAsPrefabAsset(go, path)
                 : PrefabUtility.SaveAsPrefabAssetAndConnect(go, path, InteractionMode.UserAction);
-
-        /// <summary>中の Component から、外の scene の物への参照(「パス: Component.項目 → 参照先」)。Prefab には保存できない。</summary>
-        public static List<string> OutsideReferences(GameObject go)
-        {
-            var list = new List<string>();
-            var inside = new HashSet<Transform>(go.GetComponentsInChildren<Transform>(true));
-            foreach (var c in go.GetComponentsInChildren<Component>(true))
-            {
-                if (c == null || c is Transform) continue;
-                var p = new SerializedObject(c).GetIterator();
-                while (p.Next(true))
-                {
-                    if (p.propertyType != SerializedPropertyType.ObjectReference) continue;
-                    var r = p.objectReferenceValue;
-                    if (r == null || EditorUtility.IsPersistent(r)) continue;
-                    var rt = r is Component rc ? rc.transform : r is GameObject rg ? rg.transform : null;
-                    if (rt == null || inside.Contains(rt)) continue;
-                    var path = AnimationUtility.CalculateTransformPath(c.transform, go.transform);
-                    list.Add($"{(path == "" ? go.name : path)}: {c.GetType().Name}.{p.displayName} → {rt.name}");
-                }
-            }
-            return list;
-        }
 
         static void Mark(GameObject go, AvatarModule module)
         {

@@ -281,6 +281,8 @@ namespace MonakaLabo.AVMP.Editor.Integrate
                     var slash = rep.prefabInstancePath.LastIndexOf('/');
                     module.prefabParentPath = slash < 0 ? "" : rep.prefabInstancePath.Substring(0, slash);
                     module.menuRetargets.AddRange(MenuRetargets(go, ctx.desc.expressionsMenu));
+                    // アバター側への参照(ほかの scene に置くときにつなぎ直す)
+                    module.avatarReferences = EditScene.AvmpAvatarReferences.Collect(go, ctx.desc.transform);
                     break;
             }
 

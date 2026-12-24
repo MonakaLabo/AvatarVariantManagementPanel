@@ -51,6 +51,27 @@ namespace MonakaLabo.AVMP
     /// Module の Prefab に入っている MA Menu Installer の入れ先を、メニュー名のパスで持つ。
     /// scene ごとにメニューのアセットが違っても(コピーして改変していても)、ビルド時にそのアバターのメニューから同じ場所を探して付け替える。
     /// </summary>
+    /// <summary>
+    /// Prefab の中の Component から、アバター側の物への参照(Prefab には保存できない)。
+    /// Module を scene に置くとき・ビルドで置くときに、そのアバターで同じパスの物を探してつなぎ直す。
+    /// </summary>
+    [Serializable]
+    public class AvmpAvatarReference
+    {
+        [Tooltip("参照を持つ Component の、Prefab のルートからのパス(空欄ならルート)")]
+        public string targetPath;
+        public string targetType;
+        [Tooltip("同じ GameObject に同じ型の Component が複数ある時の番号")]
+        public int targetIndex;
+        public string propertyPath;
+        [Tooltip("参照先の、アバタールートからのパス(空欄ならルート)")]
+        public string referencePath;
+        [Tooltip("参照先の型の名前(GameObject なら GameObject)")]
+        public string referenceType;
+        [Tooltip("同じ GameObject に同じ型の Component が複数ある時の番号")]
+        public int referenceIndex;
+    }
+
     [Serializable]
     public class AvmpMenuRetarget
     {

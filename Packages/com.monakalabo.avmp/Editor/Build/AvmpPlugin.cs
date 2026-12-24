@@ -129,6 +129,7 @@ namespace MonakaLabo.AVMP.Editor.Build
                     }
                     instance = Object.Instantiate(module.prefab, parent != null ? parent : avatarRoot.transform);
                     instance.name = string.IsNullOrEmpty(module.prefabObjectName) ? module.prefab.name : module.prefabObjectName;
+                    foreach (var p in EditScene.AvmpAvatarReferences.Link(module, instance, avatarRoot.transform, false)) Debug.LogWarning("[AVMP] " + p);
                     Retarget(instance, module, avatarRoot.GetComponent<VRCAvatarDescriptor>());
                 }
 
