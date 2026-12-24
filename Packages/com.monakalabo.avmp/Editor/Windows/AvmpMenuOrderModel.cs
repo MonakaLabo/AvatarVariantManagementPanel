@@ -140,9 +140,12 @@ namespace MonakaLabo.AVMP.Editor.Windows
             paths.AddRange(family.menuOrders.Where(o => o.items.Count > 0).Select(o => o.path ?? ""));
             paths.AddRange(Snapshots(family, v).Select(s => s.path ?? ""));
             // 作る Sub Menu は、空でも出す(ここへ項目を移すため)
-            var created = NewSubMenuPaths(family);
+            var created = new HashSet<string>(NewSubMenuPaths(family).Where(p => !HiddenSubMenu(family, v, p)));
             paths.AddRange(created);
+            // この scene では出さない作る Sub Menu(と、その中)は出さない
+            var hidden = NewSubMenuPaths(family).Where(p => !created.Contains(p)).ToList();
             return paths.Distinct()
+                .Where(p => !hidden.Any(h => p == h || p.StartsWith(h + "/")))
                 .Where(p => created.Contains(p) || family.menuOrders.Any(o => (o.path ?? "") == p && o.items.Count > 0) || Rows(family, v, p).Count >= 2)
                 .OrderBy(p => p.Length == 0 ? 0 : 1).ThenBy(p => p)
                 .ToList();
@@ -153,13 +156,42 @@ namespace MonakaLabo.AVMP.Editor.Windows
             new HashSet<string>(family.menuOrders.SelectMany(o => o.items.Where(i => i.newSubMenu && !string.IsNullOrEmpty(i.itemName))
                 .Select(i => AvmpMenuContent.Join(o.path ?? "", i.itemName))));
 
+        /// <summary>
+        /// 移す項目が、この scene の元の階層にあるか。分からないとき(全部の scene を見ている、一度もビルドしていない、
+        /// 元の階層を知らない、元が作る Sub Menu)は、あると見なす。
+        /// </summary>
+        static bool Present(AvatarFamily family, AvmpVariant v, string fromPath, string name)
+        {
+            if (v == null || v.lastBuildMenus == null || v.lastBuildMenus.Count == 0) return true;
+            fromPath = fromPath ?? "";
+            if (NewSubMenuPaths(family).Contains(fromPath)) return true;
+            var snaps = Snapshots(family, v).Where(s => (s.path ?? "") == fromPath).ToList();
+            var fromModules = Modules(family, v).Select(m => AvmpMenuContent.Of(family, m, v).TryGetValue(fromPath, out var n) ? n : null).Where(n => n != null).ToList();
+            if (snaps.Count == 0 && fromModules.Count == 0) return true;
+            return snaps.Any(s => s.names.Contains(name)) || fromModules.Any(n => n.Contains(name));
+        }
+
+        /// <summary>
+        /// 作る Sub Menu を、この scene では出さないか(移す項目が決めてあるのに、どれもこの scene に無いとき。ビルドでも作らない)。
+        /// まだ何も移していない作りたての Sub Menu は出す(項目を入れるため)。
+        /// </summary>
+        public static bool HiddenSubMenu(AvatarFamily family, AvmpVariant v, string subPath, int depth = 0)
+        {
+            if (v == null || depth > 8) return false;
+            var order = Find(family, subPath);
+            if (order == null || !order.items.Any(i => i.moveFrom || i.newSubMenu)) return false;
+            return Rows(family, v, subPath, depth + 1).Count == 0;
+        }
+
         /// <summary>このメニューから別のメニューへ移した項目の名前。</summary>
         static HashSet<string> MovedAway(AvatarFamily family, string path) =>
             new HashSet<string>(family.menuOrders.Where(o => (o.path ?? "") != path)
                 .SelectMany(o => o.items).Where(i => i.moveFrom && (i.fromPath ?? "") == path).Select(i => i.itemName));
 
         /// <summary>メニューの行(並びの順。並びにない物は後ろに)。</summary>
-        public static List<AvmpMenuOrderRow> Rows(AvatarFamily family, AvmpVariant v, string path)
+        public static List<AvmpMenuOrderRow> Rows(AvatarFamily family, AvmpVariant v, string path) => Rows(family, v, path, 0);
+
+        static List<AvmpMenuOrderRow> Rows(AvatarFamily family, AvmpVariant v, string path, int depth)
         {
             path = path ?? "";
             var rows = new List<AvmpMenuOrderRow>();
@@ -191,11 +223,14 @@ namespace MonakaLabo.AVMP.Editor.Windows
             {
                 foreach (var i in order.items.Where(i => i.moveFrom && !string.IsNullOrEmpty(i.itemName)))
                 {
+                    // この scene に無い項目は出さない(並びのデータは、ほかの scene のために残す)
+                    if (!Present(family, v, i.fromPath, i.itemName)) continue;
                     rows.Add(new AvmpMenuOrderRow { itemName = i.itemName, moveFrom = true, fromPath = i.fromPath ?? "", names = { i.itemName } });
                 }
                 // 作る Sub Menu
                 foreach (var i in order.items.Where(i => i.newSubMenu && !string.IsNullOrEmpty(i.itemName)))
                 {
+                    if (HiddenSubMenu(family, v, AvmpMenuContent.Join(path, i.itemName), depth)) continue;
                     rows.Add(new AvmpMenuOrderRow { itemName = i.itemName, newSubMenu = true, names = { i.itemName } });
                 }
             }
