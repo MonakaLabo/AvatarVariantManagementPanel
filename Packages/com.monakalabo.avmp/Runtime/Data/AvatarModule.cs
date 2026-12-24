@@ -29,6 +29,9 @@ namespace MonakaLabo.AVMP
         [Tooltip("Prefab 内の MA Menu Installer の配置先(Menu 名のパス)")]
         public List<AvmpMenuRetarget> menuRetargets = new List<AvmpMenuRetarget>();
 
+        [Tooltip("Prefab の中からアバター側の物への参照。置くときに、そのアバターの同じパスの物につなぎ直す")]
+        public List<AvmpAvatarReference> avatarReferences = new List<AvmpAvatarReference>();
+
         [Tooltip("編集用 scene で、Scene ビューの表示だけを隠す(Hierarchy の目のアイコン)。ビルドには影響しない")]
         public bool hideWhileEditing;
 

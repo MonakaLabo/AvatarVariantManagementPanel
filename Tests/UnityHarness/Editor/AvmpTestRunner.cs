@@ -894,6 +894,12 @@ static class AvmpTestRunner
                 }
                 finally { exportWin.Close(); }
 
+                // 前の回が途中で止まって残した、保存していない新しい scene を閉じる(新しい scene を足せなくなるため)
+                for (var si = UnityEngine.SceneManagement.SceneManager.sceneCount - 1; si >= 0; si--)
+                {
+                    var stray = UnityEngine.SceneManagement.SceneManager.GetSceneAt(si);
+                    if (string.IsNullOrEmpty(stray.path) && UnityEngine.SceneManagement.SceneManager.sceneCount > 1) UnityEditor.SceneManagement.EditorSceneManager.CloseScene(stray, true);
+                }
                 // 一括アップロードの対象: 編集用 scene と Blueprint ID があり、ID が重ならない物だけ
                 var upScene = UnityEditor.SceneManagement.EditorSceneManager.NewScene(UnityEditor.SceneManagement.NewSceneSetup.EmptyScene, UnityEditor.SceneManagement.NewSceneMode.Additive);
                 UnityEditor.SceneManagement.EditorSceneManager.SaveScene(upScene, $"{Dir}/UpTest.unity");
@@ -928,6 +934,7 @@ static class AvmpTestRunner
             {
                 CheckEditSceneBinding(Check);
                 CheckNotPrefabInstances(Check);
+                CheckAvatarReferences(Check);
 
                 var gA = new GameObject("GenA");
                 created.Add(gA);
@@ -2845,6 +2852,181 @@ static class AvmpTestRunner
         check(why != null && why.Contains("Extra") && AvmpSceneSync.ReplaceWithPrefab(oddMark) == null && odd != null,
             $"not prefab: one whose structure differs from the prefab is not replaced ({why})");
         Object.DestroyImmediate(odd);
+    }
+
+    /// <summary>Module の中からアバター側への参照を記録し、ほかの scene に置いたときにつなぎ直す。</summary>
+    static void CheckAvatarReferences(System.Action<bool, string> check)
+    {
+        void Body(GameObject av, bool dupChest, bool noBody)
+        {
+            av.AddComponent<VRCAvatarDescriptor>();
+            var arm = new GameObject("Armature").transform;
+            arm.SetParent(av.transform);
+            new GameObject("Chest", typeof(Rigidbody)).transform.SetParent(arm);
+            if (dupChest) new GameObject("Chest", typeof(Rigidbody)).transform.SetParent(arm);
+            new GameObject("Hand", typeof(Rigidbody)).transform.SetParent(arm);
+            if (!noBody) new GameObject("Body").AddComponent<SkinnedMeshRenderer>().transform.SetParent(av.transform);
+        }
+        string MakeScene(string name, bool withGimmick, bool dupChest = false, bool noBody = false)
+        {
+            var sc = UnityEditor.SceneManagement.EditorSceneManager.NewScene(UnityEditor.SceneManagement.NewSceneSetup.EmptyScene, UnityEditor.SceneManagement.NewSceneMode.Additive);
+            var path = $"{Dir}/Ref_{name}.unity";
+            try
+            {
+            var av = new GameObject("RefAv");
+            UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(av, sc);
+            Body(av, dupChest, noBody);
+            if (withGimmick)
+            {
+                var gim = new GameObject("RefGim");
+                gim.transform.SetParent(av.transform);
+                var chest = av.transform.Find("Armature/Chest");
+                var hand = av.transform.Find("Armature/Hand");
+                // 配列の中の参照
+                var pc = gim.AddComponent<UnityEngine.Animations.ParentConstraint>();
+                pc.AddSource(new UnityEngine.Animations.ConstraintSource { sourceTransform = chest, weight = 1 });
+                pc.AddSource(new UnityEngine.Animations.ConstraintSource { sourceTransform = hand, weight = 1 });
+                // 同じ型の Component が 2 つ
+                var socket = new GameObject("Socket");
+                socket.transform.SetParent(gim.transform);
+                socket.AddComponent<FixedJoint>().connectedBody = chest.GetComponent<Rigidbody>();
+                socket.AddComponent<FixedJoint>().connectedBody = hand.GetComponent<Rigidbody>();
+                // Component(SkinnedMeshRenderer)への参照
+                socket.AddComponent<LODGroup>().SetLODs(new[] { new LOD(0.5f, new Renderer[] { av.transform.Find("Body").GetComponent<SkinnedMeshRenderer>() }) });
+            }
+            UnityEditor.SceneManagement.EditorSceneManager.SaveScene(sc, path);
+            }
+            finally { UnityEditor.SceneManagement.EditorSceneManager.CloseScene(sc, true); }
+            return path;
+        }
+        var family = ScriptableObject.CreateInstance<AvatarFamily>();
+        AssetDatabase.CreateAsset(family, $"{Dir}/Ref.family.asset");
+        foreach (var (id, path) in new[] { ("ra", MakeScene("a", true)), ("rb", MakeScene("b", false)), ("rc", MakeScene("c", false, dupChest: true)), ("rd", MakeScene("d", false, noBody: true)) })
+        {
+            var sa = AssetDatabase.LoadAssetAtPath<SceneAsset>(path);
+            family.variants.Add(new AvmpVariant { id = id, displayName = id, sceneHint = sa, originalScene = sa });
+        }
+        EditorUtility.SetDirty(family);
+        AssetDatabase.SaveAssetIfDirty(family);
+
+        // scene の物から Module を作る
+        AvatarModule module = null;
+        var log = new List<string>();
+        var scA = UnityEditor.SceneManagement.EditorSceneManager.OpenScene($"{Dir}/Ref_a.unity", UnityEditor.SceneManagement.OpenSceneMode.Additive);
+        try
+        {
+            var gim = scA.GetRootGameObjects().First(r => r.name == "RefAv").transform.Find("RefGim").gameObject;
+            var src = MonakaLabo.AVMP.Editor.Windows.AvmpModuleFromScene.Find(gim, out var reason);
+            check(src != null, $"avatar refs: the gimmick can become a module ({reason})");
+            if (src == null) return;
+            var others = MonakaLabo.AVMP.Editor.Windows.AvmpModuleFromScene.Scan(src);
+            module = MonakaLabo.AVMP.Editor.Windows.AvmpModuleFromScene.Apply(src, "RefGim", true, others, log);
+            UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scA);
+        }
+        finally { UnityEditor.SceneManagement.EditorSceneManager.CloseScene(scA, true); }
+        var refs = module.avatarReferences;
+        check(refs.Count == 5 && refs.Count(r => r.targetType == "ParentConstraint") == 2 && refs.Any(r => r.targetType == "FixedJoint" && r.targetIndex == 1 && r.referencePath == "Armature/Hand" && r.referenceType == "Rigidbody")
+              && refs.Any(r => r.targetType == "LODGroup" && r.referenceType == "SkinnedMeshRenderer" && r.referencePath == "Body") && log.Any(l => l.Contains("記録")),
+            $"avatar refs: the module records its references to the avatar ({string.Join(", ", refs.Select(r => $"{r.targetPath}/{r.targetType}#{r.targetIndex}.{r.propertyPath}->{r.referencePath}({r.referenceType})"))})");
+
+        string Copy(string id) => AssetDatabase.GetAssetPath(family.FindVariant(id).sceneHint);
+        // つながっている先(アバタールートからのパス)。空なら null
+        string P(Transform root, Object o)
+        {
+            var t = o is Component c ? c.transform : o is GameObject g ? g.transform : null;
+            return t == null ? null : t.IsChildOf(root) ? AvmpInstanceRecorder.PathFrom(root, t) : "outside:" + t.name;
+        }
+        string Links(string scenePath)
+        {
+            var sc = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(scenePath, UnityEditor.SceneManagement.OpenSceneMode.Additive);
+            try
+            {
+                var av = sc.GetRootGameObjects().First(r => r.name == "RefAv").transform;
+                return Read(av);
+            }
+            finally { UnityEditor.SceneManagement.EditorSceneManager.CloseScene(sc, true); }
+        }
+        string Read(Transform av)
+        {
+            var gim = av.Find("RefGim");
+            if (gim == null) return "none";
+            var pc = gim.GetComponent<UnityEngine.Animations.ParentConstraint>();
+            var la = gim.Find("Socket").GetComponents<FixedJoint>();
+            var lod = gim.Find("Socket").GetComponent<LODGroup>().GetLODs();
+            return string.Join(",", new[] { P(av, pc.GetSource(0).sourceTransform), P(av, pc.GetSource(1).sourceTransform), P(av, la[0].connectedBody), P(av, la[1].connectedBody),
+                P(av, lod.Length > 0 && lod[0].renderers.Length > 0 ? lod[0].renderers[0] : null) }.Select(x => x ?? "null"));
+        }
+        const string all = "Armature/Chest,Armature/Hand,Armature/Chest,Armature/Hand,Body";
+
+        // 作った scene 以外に置く
+        var rep = AvmpEditSceneGenerator.Run(family);
+        var msgs = rep.scenes.SelectMany(x => x.lines).ToList();
+        check(rep.errors.Count == 0 && family.variants.All(x => x.HasEditScene), $"avatar refs: generated ({string.Join(" / ", rep.errors)})");
+        if (rep.errors.Count > 0) return;
+        check(rep.errors.Count == 0 && Links(Copy("ra")) == all && Links(Copy("rb")) == all,
+            $"avatar refs: placed in another scene, every reference points at that avatar ({Links(Copy("rb"))}; {string.Join(" / ", rep.errors)})");
+        check(Links(Copy("rc")) == "null,Armature/Hand,null,Armature/Hand,Body" && msgs.Count(l => l.Contains("RefGim") && l.Contains("Armature/Chest") && l.Contains("決められない")) == 2,
+            $"avatar refs: an ambiguous path stays empty and is reported ({Links(Copy("rc"))}; {string.Join(" / ", msgs.Where(l => l.Contains("Chest")))})");
+        check(msgs.Any(l => l.Contains("LODGroup") && l.Contains("Body") && l.Contains("見つからない")),
+            $"avatar refs: a missing target is reported ({string.Join(" / ", msgs.Where(l => l.Contains("Body")))})");
+
+        // scene で変えた参照・空にした参照は、無効 → 有効にしても変えない
+        void EditB(System.Action<Transform> edit)
+        {
+            var sc = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(Copy("rb"), UnityEditor.SceneManagement.OpenSceneMode.Additive);
+            try
+            {
+                edit(sc.GetRootGameObjects().First(r => r.name == "RefAv").transform);
+                UnityEditor.SceneManagement.EditorSceneManager.SaveScene(sc);
+            }
+            finally { UnityEditor.SceneManagement.EditorSceneManager.CloseScene(sc, true); }
+        }
+        void SetSource(Component c, int i, Transform t)
+        {
+            var so = new SerializedObject(c);
+            so.FindProperty($"m_Sources.Array.data[{i}].sourceTransform").objectReferenceValue = t;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            PrefabUtility.RecordPrefabInstancePropertyModifications(c);
+        }
+        EditB(av =>
+        {
+            SetSource(av.Find("RefGim").GetComponent<UnityEngine.Animations.ParentConstraint>(), 0, av.Find("Armature/Hand"));
+            var joint = av.Find("RefGim/Socket").GetComponents<FixedJoint>()[1];
+            joint.connectedBody = null;
+            PrefabUtility.RecordPrefabInstancePropertyModifications(joint);
+        });
+        var rb = family.FindVariant("rb");
+        family.FindVariant("rb").excludedCommon.Add(module);
+        EditorUtility.SetDirty(family);
+        rep = AvmpEditSceneGenerator.Run(family, new[] { rb });
+        var removed = Links(Copy("rb"));
+        family.FindVariant("rb").excludedCommon.Remove(module);
+        EditorUtility.SetDirty(family);
+        rep = AvmpEditSceneGenerator.Run(family, new[] { rb });
+        check(removed == "none" && Links(Copy("rb")) == "Armature/Hand,Armature/Hand,Armature/Chest,null,Body",
+            $"avatar refs: disabling and enabling keeps a changed and an emptied reference ({removed} -> {Links(Copy("rb"))}; {string.Join(" / ", rep.errors)})");
+
+        // 前から置いてあるインスタンスで、Prefab のまま空の参照はつなぐ
+        EditB(av =>
+        {
+            var so = new SerializedObject(av.Find("RefGim/Socket").GetComponent<LODGroup>());
+            var prop = so.FindProperty("m_LODs.Array.data[0].renderers.Array.data[0].renderer");
+            PrefabUtility.RevertPropertyOverride(prop, InteractionMode.AutomatedAction);
+        });
+        var reverted = Links(Copy("rb"));
+        rep = AvmpEditSceneGenerator.Run(family, new[] { rb });
+        check(reverted.EndsWith(",null") && Links(Copy("rb")) == "Armature/Hand,Armature/Hand,Armature/Chest,null,Body",
+            $"avatar refs: an existing instance gets an empty reference linked ({reverted} -> {Links(Copy("rb"))})");
+
+        // scene を複製しても、つながったまま
+        var dup = AvmpNewScene.Duplicate(family, family.FindVariant("ra"), "Ref_dup", out var dupRep);
+        check(dup != null && dupRep.errors.Count == 0 && Links(AssetDatabase.GetAssetPath(dup.sceneHint)) == all,
+            $"avatar refs: a duplicated scene keeps the references ({string.Join(" / ", dupRep.errors)})");
+
+        // ビルドで Prefab から置くときもつなぐ
+        var built = BuildAvatar(family, "rb", new List<GameObject>(), null, go => Body(go, false, false));
+        check(Read(built.transform) == all, $"avatar refs: a build places the module with its references linked ({Read(built.transform)})");
+        Object.DestroyImmediate(built.gameObject);
     }
 
     static void CheckEditSceneBinding(System.Action<bool, string> check)

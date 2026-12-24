@@ -219,12 +219,21 @@ namespace MonakaLabo.AVMP.Editor.EditScene
                 Undo.DestroyObjectImmediate(inst.gameObject);
             }
 
-            // 置く(記録があれば戻す)
+            // 置く(記録があれば戻す。アバター側への参照もつなぐ)
+            var placedNow = new HashSet<GameObject>();
             foreach (var m in plan.toPlace)
             {
                 var record = AvmpInstanceRecorder.TakeRemoved(variant, m);
                 var go = Place(m, avatar.transform, record, result.messages);
+                placedNow.Add(go);
                 ops.placed.Add(AvmpInstanceRecorder.Capture(go, avatar.transform));
+            }
+
+            // 前から置いてあるインスタンスでも、アバター側への参照が空(Prefab のまま)の所はつなぐ。
+            // Prefab のインスタンスではない物は、空にしたのか区別できないので触らない
+            foreach (var inst in Instances(avatar).Where(i => i.module != null && !placedNow.Contains(i.gameObject) && PrefabUtility.IsPartOfPrefabInstance(i.gameObject)))
+            {
+                result.messages.AddRange(AvmpAvatarReferences.Link(inst.module, inst.gameObject, avatar.transform));
             }
 
             // 子 Module: 親のインスタンスの中の部分を、有効・無効に合わせて表示・非表示にする
@@ -278,12 +287,16 @@ namespace MonakaLabo.AVMP.Editor.EditScene
             var marker = go.GetComponent<AvmpModuleInstance>();
             if (marker == null) marker = go.AddComponent<AvmpModuleInstance>();
             marker.module = m;
+            if (record != null)
+            {
+                foreach (var f in AvmpInstanceRecorder.Apply(record, go, avatarRoot))
+                {
+                    messages.Add($"{m.name}: 復元できなかった変更 — {f}");
+                }
+            }
+            messages.AddRange(AvmpAvatarReferences.Link(m, go, avatarRoot));
             if (record == null) return go;
 
-            foreach (var f in AvmpInstanceRecorder.Apply(record, go, avatarRoot))
-            {
-                messages.Add($"{m.name}: 復元できなかった変更 — {f}");
-            }
             if (record.siblingIndex >= 0) go.transform.SetSiblingIndex(Mathf.Min(record.siblingIndex, parent.childCount - 1));
             if (record.hints.Count > 0)
             {
