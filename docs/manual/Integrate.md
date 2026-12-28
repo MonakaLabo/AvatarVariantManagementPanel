@@ -20,7 +20,7 @@ AVMPウィンドウの右上「統合…」をクリックしてください。
 
 ### 基準となるFXとは
 
-改変済みのアバターから元のアバターに入っていたものを探索するための基準です。基準となるFXに入っているLayer(例として、表情やAFKモーションなど)は、全sceneで適用する共通Moduleとして登録します。逆に、基準となるFXに入っていないもの(改変時に作成した衣装の切替や、追加したギミックなど)は、入っているsceneにのみ有効にする個別Moduleとして登録します。
+改変済みのアバターから元のアバターに入っていたものを探索するための基準です。基準となるFXに入っているLayer(例として、表情やAFKモーションなど)は、アバター標準としてアバターにそのまま残します。逆に、基準となるFXに入っていないもの(改変時に作成した衣装の切替や、追加したギミックなど)は、Moduleとして登録します。全sceneに同一の内容が含まれるものは共通Moduleに、そうでないものは入っているsceneにのみ有効にする個別Moduleになります。
 
 ### 基準となるFXの選び方
 
@@ -49,7 +49,7 @@ AVMPが発見したギミックなどを表示します。
 
 Modular AvatarのComponentが付いているPrefabは、アバターの中のどこに置かれていても、Prefab毎に1つのModuleと見做します。この中にMA Merge Armatureを含む場合、これを衣装と見做して階層構造のModuleとします。衣装のPrefabの直下にある、メッシュを持つGameObject(Armatureを除く)を子Moduleとして提案します。子Moduleはステップ3で個別にチェックを外せます。
 
-→[Moduleについて:未作成](Module.md)
+→[Module](Module.md)
 
 アバターのFX, Menu, Parametersについて、同一名のParameterを共有している繋がりを辿り、それを1つのギミックとして判定し、Moduleとして扱います。
 ただし、VRChat組み込みのParameter(`GestureLeft`のような、読み取り専用の変数)はこの判定に用いません。
@@ -98,29 +98,35 @@ Moduleの候補が一覧で表示されます。チェックボックスにチ�
 
 - `Modules/`：Moduleの実体
     - アバターのFX, Menu, Parameterによるもの：元のFXのコピーからそのギミックのLayer以外を削除したもの、移したMenuの項目のコピー、Parameterの内容が含まれます。
-    - Prefabによるもの：Prefabそのものを流用します。sceneでOverrideしていなければPrefab Variantとして保存します。
+    - Prefabによるもの：Prefabそのものを流用します。sceneでOverrideした内容は、sceneにそのまま残ります。
     - GameObjectによるもの：それ自体をPrefab化して保存します。
 - `Scenes/{scene名}/`：上記で移動したものを除去したFX, Expression Parameters/Menuのコピーです。
 
 ### sceneの変更
 
 - アバターのDescriptorのFX, Parameters, Menuを上記のコピーに差し替えます。
-- 移動したPrefabやGameObjectをsceneから除去します。
-- アバタールートにAVMP Vatiant(管理用Component)を付けます。
+- 移行したPrefabやGameObjectは除去せず、Moduleとしてsceneに残します。
+- アバタールートにAVMP Variant(管理用Component)を付けます。
 - scene毎にDefault, Saved, Syncedの違うParameterは、そのsceneの元の値や設定で上書きします。
 
 ### 元と同じ動作を保つために
 
 - Prefabは、元の場所に同名で生成します。
-- Menuも同様に、元の場所に同名で生成します(→[Menuの配置と並び順](Menu.md))。
-- Write Defaultには触れません(元の状態を維持します)。
+- Menuも同様に、元の場所に同名で生成します。
+
+    →[Menuの配置と並び順](Menu.md)
+
+- Write Defaultsには触れません(元の状態を維持します)。
 
 <a id="done"></a>
 
 ## 完了
 
-0. 編集用sceneを生成…でModuleが配置されたsceneを生成してください。
+0. 変更されたsceneの内容を確認し、保存してください。適用しただけでは保存されません。
+1. 編集用sceneを生成…でModuleが配置されたsceneを生成してください。
+
     →[編集用sceneと履歴](EditScene.md)
-1. AVMPウィンドウのsceneカードを右クリックして表示されるメニューから各sceneを開き、内容を確認してください。
-2. その際、有効化したModuleが生成されているか確認してください。
-3. PlayモードやVRChat SDKのBuild&Testなどで、各アセットが元の通りに動作しているか確認してください。
+
+2. AVMPウィンドウのsceneカードを右クリックして表示されるメニューから各sceneを開き、内容を確認してください。
+3. その際、有効化したModuleが生成されているか確認してください。
+4. PlayモードやVRChat SDKのBuild&Testなどで、各アセットが元の通りに動作しているか確認してください。

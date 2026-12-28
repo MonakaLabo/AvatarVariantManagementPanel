@@ -19,6 +19,7 @@ nav:
   - はじめに: GettingStarted.md
   - 導入: Install.md
   - 用語とメイン画面: Terms.md
+  - Module: Module.md
   - 統合ウィザード: Integrate.md
   - 編集用sceneと履歴: EditScene.md
   - 基準となるFX: Base.md

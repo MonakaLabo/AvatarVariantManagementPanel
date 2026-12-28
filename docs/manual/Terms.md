@@ -25,15 +25,15 @@ Familyが持っているModule一覧のことです。AVMPウィンドウでは�
 
 ### 共通部分・共通Module
 
-共通部分とは、全てのsceneに適用される「基準となるFX」とModule群です。
+共通部分とは、全てのsceneで有効になる「基準となるFX」とModule群です。
 
-→[基準となるFXについて](Base.md)
+→[基準となるFX](Base.md)
 
-共通Moduleはデフォルトで全てのsceneに適用されます。特定のsceneで除外や位置調整をすることができます。他のsceneの共通部分に手を加えないまま、特定のsceneだけを変更することができます。
+共通Moduleはデフォルトで全てのsceneで有効になります。特定のsceneで無効化や位置調整をすることができます。他のsceneの共通部分に手を加えないまま、特定のsceneだけを変更することができます。
 
 ### scene別Module
 
-ライブラリのModuleのうち、共通ModuleではないModule群のことです。各scene毎に適用することができ、これを個別Moduleと呼びます。
+ライブラリのModuleのうち、共通ModuleではないModule群のことです。scene毎に有効にすることができ、これを個別Moduleと呼びます。
 
 ### 有効・無効 (Module)
 
@@ -56,11 +56,11 @@ AVMPウィンドウのメイン画面は左右の2ペインに分かれていま
 
 ### 左ペイン：sceneカード
 
-- bit数：Synced parameterのbit数です。最低xxbitsや推定xxbitsのように表示します。256bitsを超過すると検証でエラーを表示します。
+- bit数：Synced Parameterのbit数です。最低xxbitsや推定xxbitsのように表示します。256bitsを超過すると検証でエラーを表示します。
 
-    →[Synced parameterのbit数](SyncedBits.md)
+    →[Synced Parameterのbit数](SyncedBits.md)
 
-    ここで「うち個別」は、そのsceneの個別Moduleによるbit数です。
+    ここで「うち個別」は、そのsceneの個別Moduleと、sceneに直接配置したものなどによるbit数です。
 
 - Blueprint ID：1回以上アップロード済みのアバターに割り当てられるBlueprint IDです。他のsceneのBlueprint IDと重複している場合、赤く表示されます。Blueprint IDが重複しているアバターは同一アバターと見做され、最新のアップロードで上書きされます。
 
