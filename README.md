@@ -1,57 +1,63 @@
-# AVMP — Avatar Variant Management Panel
+# AVMP - VRChat用アバター改変管理支援ツール
 
-同じ VRChat アバターの「衣装違い」改変を、**共通 / 個別** の Parameter・Menu・FX の Layer に分けて一元管理するツールです。
-定義はアセットにまとめ、ビルド時に [NDMF](https://github.com/bdunderscore/ndmf) + [Modular Avatar](https://modular-avatar.nadena.dev/) で非破壊に合成します。
+AVMP, Avatar Variant Management Panel は、同じアバターをベースとした複数の改変を、まとめて管理するUnity用のアバター改変支援ツールです。
 
-> 開発中(v0.9)。
+sceneを複製しても、FXやMenu、Parametersは複製されません。同じファイルを使っているので、片方のアバターに合わせると、もう片方と一致しなくなります。
+AVMPは、この「アバターの裏側」の管理をまとめて行います。
+
+> [!NOTE]
+> 本ツールは、開発とマニュアルの作成にAI(Claude)を利用しています。ご了承の上ご利用ください。
+
+## できること
+
+- **衣装やアクセサリーを「Module」というパーツに分けて管理**：全てのsceneで使うものは共通Module、そのsceneだけで使うものは個別Moduleとして扱います。
+- **ビルド時に自動で合成**：FX, Menu, Parametersは、[NDMF](https://github.com/bdunderscore/ndmf)と[Modular Avatar](https://modular-avatar.nadena.dev/ja/)を利用してアップロードの時に合成します。元のファイルは書き換えません。
+- **改変済みのProjectもそのまま移行**：統合ウィザードが各sceneを調べて、アセットを自動でModule化します。
+- **履歴とロールバック**：変更は自動で記録されます。やり直したくなったら、履歴からロールバックできます。
 
 ## マニュアル
 
-使い方と仕組みは、マニュアルにまとめています。
+使い方は、マニュアルをご覧ください。
 
-**https://monakalabo.github.io/AvatarVariantManagementPanel/**
+→[AVMP マニュアル](https://monakalabo.github.io/AvatarVariantManagementPanel/)
 
-- [はじめに](https://monakalabo.github.io/AvatarVariantManagementPanel/GettingStarted.html) — AVMP の概要、できること
-- [導入](https://monakalabo.github.io/AvatarVariantManagementPanel/Install.html) — 必要なもの、インストール、最初の設定
-- [統合ウィザード](https://monakalabo.github.io/AvatarVariantManagementPanel/Integrate.html) — 今の改変から Module を作る
-- [編集用 scene と履歴](https://monakalabo.github.io/AvatarVariantManagementPanel/EditScene.html) — 生成・再生成、ロールバック、バックアップ
+UnityのAVMPウィンドウの「?」ボタンからも、その画面の説明を開けます。
 
-Unity の AVMP ウィンドウの「?」ボタンからも、その画面の説明を開けます。
+## 動作条件
 
-## 仕組み
-
-- **Module**: 1 ギミック分の「Parameter + Animator の Layer + Menu + 付随 Prefab」の束
-- **Avatar Family**: アバター 1 体分(同じアバターのパッケージの改変 1 まとまり)の定義。Base(アバター標準)、Menu Slot(Menu の差し込み口)、共通 Module、scene の一覧を持つ
-- **AVMP Variant**: scene のアバターに付ける Component。「どの Family のどの scene か」だけを指す
-
-共通 Module を直せば、全 scene を開かなくても、次のビルドから反映されます。
-
-v0.9 から、各 scene をコピーした **編集用 scene**(`Assets/AVMPscenes/`)に、入っている Module の Prefab を置くようになりました。scene に見えている物が、そのままアップロードされる物になります。Parameter / Menu / FX の合成は今まで通りビルド時に行います。
+- Unity 2022.3
+- VRChat Avatars SDK 3.7.0以上
+- NDMF 1.5.0以上
+- Modular Avatar 1.10.0以上
 
 ## 導入
 
-### ALCOM / VCC(推奨)
+> [!IMPORTANT]
+> AVMPを導入する前に、必ずProjectのバックアップを取ってください。
 
-1. ALCOM / VCC の Packages → Add Repository に `https://monakalabo.github.io/vpm/index.json` を追加
-2. プロジェクトの Manage Project から **AVMP** を追加
+### VCC / ALCOM (推奨)
 
-依存パッケージ(VRChat Avatars SDK / NDMF / Modular Avatar)は自動で入ります。
+0. [Modular Avatar](https://modular-avatar.nadena.dev/ja/docs/intro)をProjectに追加してください。
+1. [VPMのページ](https://monakalabo.github.io/Monaka/vpm/)にて、「Avatar Variant Management Panel」の「VCC / ALCOMに追加」をクリックします。若しくは、Packages → Add Repositoryに`https://monakalabo.github.io/vpm/index.json`を追加します。
+2. 使いたいProjectのManage Project / 管理からAVMPを追加します。
 
 ### unitypackage
 
-[Releases](https://github.com/MonakaLabo/AvatarVariantManagementPanel/releases) から `AVMP-x.y.z.unitypackage` をダウンロードしてインポートします。NDMF と Modular Avatar は別途導入が必要です。
+NDMFとModular Avatarを導入した上で、[Releases](https://github.com/MonakaLabo/AvatarVariantManagementPanel/releases)から`AVMP_x.y.z.unitypackage`をダウンロードし、Projectにimportします。VCC / ALCOMで導入したProjectには、importしないでください。
 
-入れた後の設定は、マニュアルの [導入](https://monakalabo.github.io/AvatarVariantManagementPanel/Install.html#最初の設定) を見てください。
+導入した後の設定は、マニュアルをご覧ください。
+
+→[初回設定](https://monakalabo.github.io/AvatarVariantManagementPanel/Install.html#初回設定)
 
 ## 開発者向け
 
-- 設計: [docs/Design.md](docs/Design.md)
-- マニュアルの原稿: [docs/manual/](docs/manual/)(MkDocs Material で組み、`main` に push すると GitHub Pages に公開されます)
+- 設計：[docs/Design.md](docs/Design.md)
+- マニュアルの原稿：[docs/manual/](docs/manual/)(MkDocs Materialで組み、`main`にpushするとGitHub Pagesに公開されます)
 
 ### リリース手順
 
-`package.json` の version を上げてコミットし、同じ番号のタグ(`v0.1.0` など)を push すると、GitHub Actions が zip / unitypackage を Release に添付します。VPM リスティングは [MonakaLabo/vpm](https://github.com/MonakaLabo/vpm) が全パッケージの Release から生成します。
+`package.json`のversionを上げてコミットし、同じ番号のタグ(`v0.1.0`など)をpushすると、GitHub Actionsがzip / unitypackageをReleaseに添付します。VPMリスティングは[MonakaLabo/vpm](https://github.com/MonakaLabo/vpm)が全パッケージのReleaseから生成します。
 
 ## ライセンス
 
-MIT
+[MIT License](LICENSE)
